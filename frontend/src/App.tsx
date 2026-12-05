@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { currentUser, getToken, saveToken } from "./api";
 import AppShell, { type PageKey } from "./components/AppShell";
 import LoginPage from "./components/LoginPage";
+import { PointOfSalePage } from "./pages/PointOfSalePage";
 import type { User } from "./types";
 
 export default function App() {
@@ -48,7 +49,9 @@ export default function App() {
 
   return (
     <AppShell user={user} page={page} onPageChange={setPage} onLogout={handleLogout}>
-      <WorkspacePreview page={page} user={user} />
+      {page === "pos"
+        ? <PointOfSalePage user={user} />
+        : <WorkspacePreview page={page} user={user} />}
     </AppShell>
   );
 }

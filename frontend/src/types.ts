@@ -68,6 +68,10 @@ export interface DashboardSummary {
   recent_sales: Sale[];
 }
 
+export interface CheckoutSettings {
+  tax_rate_percent: number;
+}
+
 export interface NewMedicine {
   barcode: string;
   name: string;

@@ -65,3 +65,23 @@ Routers do not query the database or implement business rules. The service depen
 - Where would an admin-only rule be enforced, and why must it be enforced by the API as well as the UI?
 
 All three members should trace this flow in the code, explain the answer in their own words, then change one small behavior and explain how they checked it.
+
+## POS checkout, end to end
+
+1. The POS search field receives either a typed query or a barcode scanner's keyboard input. Pressing Enter searches exact barcodes first, then presents name and generic-name matches.
+2. Before an item enters the cart, the interface blocks products that are expired or have no stock. The backend repeats those checks; browser state is never trusted to authorize a sale.
+3. The cart computes quantities, discount eligibility, configured tax, and the displayed total. The F2 shortcut opens payment review.
+4. The browser sends medicine IDs and quantities to **POST /api/sales**. It does not send a price to trust.
+5. **SaleService** reloads the current medicine prices, verifies expiry and stock, enforces admin-only discounts, calculates totals, and checks that cash covers the amount due.
+6. **SQLAlchemySaleRepository** conditionally decrements each stock row and inserts the invoice in one database transaction. If any update fails, it rolls the transaction back so no partial sale is saved.
+7. A successful response includes the invoice number and saved line-item prices. The browser displays the receipt and can open the system print dialog.
+
+The demo catalog contains ordinary, low-stock, and expired records so the team can see the different states. For example, barcode **6229988776655** resolves to Cataflam; **6229012345678** is an expired demo item and must be rejected.
+
+### POS walkthrough questions
+
+- Why does the API accept a medicine ID and quantity instead of a unit price from the browser?
+- Which condition in the SQL update protects stock when two cashiers try to sell the last unit?
+- What does the rollback protect if one cart item succeeds but a later item is unavailable?
+- Why does the admin discount control disappear for a staff account, and where is the real permission check?
+- Which steps should the cashier be able to complete without moving a mouse?
