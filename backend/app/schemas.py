@@ -42,6 +42,7 @@ class MedicineCreate(BaseModel):
 class MedicineRead(MedicineCreate):
     id: int
     is_active: bool = True
+    unit_price: float
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -64,9 +65,9 @@ class SaleItemRead(BaseModel):
     medicine_id: int
     medicine_name: str
     barcode: str
-    unit_price: Decimal
+    unit_price: float
     quantity: int
-    line_total: Decimal
+    line_total: float
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -77,12 +78,12 @@ class SaleRead(BaseModel):
     customer_name: str | None
     customer_phone: str | None
     payment_method: str
-    subtotal: Decimal
-    tax: Decimal
-    discount: Decimal
-    total: Decimal
-    amount_received: Decimal
-    change_due: Decimal
+    subtotal: float
+    tax: float
+    discount: float
+    total: float
+    amount_received: float
+    change_due: float
     created_at: datetime
     items: list[SaleItemRead]
 
@@ -96,3 +97,7 @@ class DashboardSummary(BaseModel):
     low_stock_count: int
     expiring_soon_count: int
     recent_sales: list[SaleRead]
+
+
+class CheckoutSettingsRead(BaseModel):
+    tax_rate_percent: float

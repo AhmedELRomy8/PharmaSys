@@ -5,7 +5,7 @@ class Settings(BaseSettings):
     app_name: str = "PharmaSys API"
     secret_key: str = "local-development-key-change-before-deployment"
     database_url: str = "sqlite+aiosqlite:///./pharmasys.db"
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     access_token_minutes: int = 480
     tax_rate_percent: float = 0
     default_pharmacy_id: str = "damanhour-university-hospital"

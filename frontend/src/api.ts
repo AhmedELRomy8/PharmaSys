@@ -1,5 +1,6 @@
 import type {
   DashboardSummary,
+  CheckoutSettings,
   LoginResult,
   Medicine,
   NewMedicine,
@@ -94,4 +95,8 @@ export function createSale(
 
 export function dashboardSummary(): Promise<DashboardSummary> {
   return request<DashboardSummary>("/dashboard/summary");
+}
+
+export function checkoutSettings(): Promise<CheckoutSettings> {
+  return request<CheckoutSettings>("/sales/settings");
 }
