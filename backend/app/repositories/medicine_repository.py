@@ -1,6 +1,8 @@
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import DomainError
 from app.models import Medicine
 
 
@@ -35,3 +37,13 @@ class SQLAlchemyMedicineRepository:
             )
         )
         return result.scalar_one_or_none()
+
+    async def add(self, medicine: Medicine) -> Medicine:
+        self.session.add(medicine)
+        try:
+            await self.session.commit()
+        except IntegrityError as error:
+            await self.session.rollback()
+            raise DomainError(409, "A medicine with this barcode already exists.") from error
+        await self.session.refresh(medicine)
+        return medicine

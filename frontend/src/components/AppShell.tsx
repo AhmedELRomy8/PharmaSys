@@ -86,7 +86,6 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
               >
                 <Icon size={18} strokeWidth={1.8} />
                 <span>{item.label}</span>
-                {item.id === "inventory" && <span className="nav-count">2</span>}
               </button>
             );
           })}

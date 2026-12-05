@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { currentUser, getToken, saveToken } from "./api";
 import AppShell, { type PageKey } from "./components/AppShell";
 import LoginPage from "./components/LoginPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { InventoryPage } from "./pages/InventoryPage";
 import { PointOfSalePage } from "./pages/PointOfSalePage";
 import type { User } from "./types";
 
@@ -49,24 +51,9 @@ export default function App() {
 
   return (
     <AppShell user={user} page={page} onPageChange={setPage} onLogout={handleLogout}>
-      {page === "pos"
-        ? <PointOfSalePage user={user} />
-        : <WorkspacePreview page={page} user={user} />}
+      {page === "pos" ? <PointOfSalePage user={user} />
+        : page === "inventory" ? <InventoryPage />
+          : <DashboardPage onOpenInventory={() => setPage("inventory")} />}
     </AppShell>
-  );
-}
-
-function WorkspacePreview({ page, user }: { page: PageKey; user: User }) {
-  const title = page === "pos" ? "Point of sale" : page === "inventory" ? "Inventory" : "Overview";
-  const description = page === "pos"
-    ? "Barcode checkout is being added as the next full-stack slice."
-    : "This workspace will appear as its backend and role rules are completed.";
-  return (
-    <section className="workspace-preview">
-      <p className="eyebrow">{user.role === "ADMIN" ? "ADMIN WORKSPACE" : "STAFF WORKSPACE"}</p>
-      <h1>{title}</h1>
-      <p>{description}</p>
-      <div className="preview-progress"><span /> Signed in securely as {user.full_name}</div>
-    </section>
   );
 }
