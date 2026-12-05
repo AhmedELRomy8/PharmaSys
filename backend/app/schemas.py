@@ -91,7 +91,7 @@ class SaleRead(BaseModel):
 
 
 class DashboardSummary(BaseModel):
-    sales_today: Decimal
+    sales_today: float
     orders_today: int
     items_in_stock: int
     low_stock_count: int

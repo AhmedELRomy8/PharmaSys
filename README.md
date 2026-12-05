@@ -1,8 +1,8 @@
 # PharmaSys
 
-**A SaaS pharmacy management platform — built for the Damanhour University Hospital pharmacy.**
+**A pharmacy management MVP for the Damanhour University Hospital pharmacy.**
 
-PharmaSys gives hospital pharmacies a barcode-driven point of sale, live inventory with expiry tracking, invoicing and barcode label printing, staff shift management, and sales reports — delivered as a web app (SaaS, multi-tenant) and as an installable Windows desktop application.
+The current web MVP includes secure sign-in, a barcode-friendly point of sale, transactional checkout, an admin inventory workspace, and a live daily dashboard. Multi-tenant deployment, staff shifts, extended reports, barcode label printing, and the Windows desktop installer remain planned work.
 
 > Software Engineering Final Project · Faculty of Computers and Information, Damanhour University · 2027
 
@@ -65,17 +65,17 @@ During Lab 01, the team created and merged pull requests for changes to `TEAM.md
 
 ## Vision
 
-Hospital pharmacies lose time and money to manual sales logs, expired stock sold by mistake, and no visibility over revenue. PharmaSys digitizes the whole counter: the default screen is the **sales invoice** — the cashier scans a barcode, the item and price appear instantly, the bill totals itself, and stock decrements safely. Admins get a live dashboard, expiry and low-stock alerts, staff working hours, and period reports. The platform is multi-tenant by design: one deployment serves many pharmacies — the first tenant is the Damanhour University Hospital pharmacy.
+Hospital pharmacies lose time to manual sales logs, expired stock, and limited revenue visibility. The MVP digitizes the counter: cashiers can scan a barcode, review a calculated bill, take cash or card, and print a receipt. Checkout rechecks expiry and stock on the server and saves the invoice and stock changes in one transaction. Admins can review daily metrics, search inventory, see low-stock and expiry states, and add medicines.
 
 ## Features
 
-- Login with role-based access control (super admin / admin / staff)
-- Barcode-driven POS — scan → item + price in the cart; expired and out-of-stock items are blocked
-- Inventory with dosage forms (tablets, syrup, drops, ointment…), package units, prices, expiry dates and low-stock thresholds
-- Invoices (A4 + 80 mm thermal receipt) and printable barcode labels for medicines
-- Admin dashboard, sales and inventory reports, staff working hours, shifts
-- Devices (barcode scanner, thermal printer) detected automatically
-- Ships as a standard Windows desktop app — `PharmaSys-Setup.exe`, desktop shortcut, zero prerequisites
+- Email and password sign-in with admin/staff role checks
+- Barcode and text search, cart editing, cash/card checkout, change calculation, and a printable receipt
+- Server-side stock and expiry checks with atomic stock decrement and invoice creation
+- Admin inventory list with search, low-stock/expiry filters, and medicine creation
+- Admin dashboard with daily sales, order count, sellable units, low-stock and expiry metrics, and recent invoices
+- Responsive layouts, keyboard scanner input, F2 checkout, visible focus states, and accessible status messages
+- SQLite demo database and seeded sample accounts/catalog for local development
 
 ## UI/UX Design
 
@@ -85,9 +85,9 @@ Hospital pharmacies lose time and money to manual sales logs, expired stock sold
 
 | Member | GitHub | Lab roles | Responsibility |
 |:---|:---|:---|:---|
-| **Ahmed Tamer ELromy** | [@AhmedELRomy8](https://github.com/AhmedELRomy8) | Team Lead · Git Master | Coordinate team, branch protection & release tags |
-| **Ali Mahmoud Ali** | [@AliMahmoud25845](https://github.com/AliMahmoud25845) | QA Lead · Doc Lead | Test strategy, quality gates & lab reports |
-| **Abdelrahman Mahmoud Ali** | [@AbdelrahmanMahmoud312005](https://github.com/AbdelrahmanMahmoud312005) | Architect | Diagrams, ADRs & design consistency |
+| **Ahmed Tamer ELromy** | [@AhmedELRomy8](https://github.com/AhmedELRomy8) | Team Lead · Git Master | Authentication, authorization, and app shell |
+| **Ali Mahmoud Ali** | [@AliMahmoud25845](https://github.com/AliMahmoud25845) | QA Lead · Doc Lead | POS checkout, transaction safety, and sale walkthrough |
+| **Abdelrahman Mahmoud Ali** | [@AbdelrahmanMahmoud312005](https://github.com/AbdelrahmanMahmoud312005) | Architect | Inventory management, admin dashboard, and data summaries |
 
 The working agreement — rules, story ownership, sprints — lives in [`docs/team/TEAM-PLAN.md`](docs/team/TEAM-PLAN.md), with one personal playbook per member in `docs/team/`.
 
@@ -96,7 +96,7 @@ The working agreement — rules, story ownership, sprints — lives in [`docs/te
 | Layer | Choice |
 | --- | --- |
 | Backend | Python · FastAPI · SQLAlchemy — layered: router → service → repository |
-| Database | SQLite (development) · PostgreSQL (production) |
+| Database | SQLite (current demo) · PostgreSQL (planned production target) |
 | Frontend | React · Vite · TypeScript · Tailwind CSS |
 | Devices | WebHID / WebUSB with keyboard-mode fallback |
 | Packaging | Electron + PyInstaller → NSIS installer |
@@ -120,10 +120,37 @@ PharmaSys/
 │   ├── requirements.md        # 27 user stories with Gherkin acceptance criteria
 │   ├── use-cases.md           # Fully-dressed use case specifications
 │   └── traceability.md        # Bidirectional requirements-to-design matrix
-├── tests/                     # unit + integration tests (Labs 7–8)
-├── TEAM.md                    # Team profiles and roles
-└── .github/workflows          # CI pipeline (Lab 9)
+├── backend/
+│   ├── app/                    # FastAPI layers: API, services, repositories, models
+│   └── tests/                  # pytest unit and SQLite integration tests
+├── frontend/src/               # React + TypeScript application
+├── pytest.ini
+├── TEAM.md                     # Team profiles and roles
+└── .github/workflows/          # Repository automation, when configured
 ```
+
+## Run the MVP locally
+
+Start the API from one terminal:
+
+```powershell
+cd backend
+Copy-Item .env.example .env
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+uvicorn app.main:app --reload
+```
+
+Start the web app from a second terminal:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. Local demo logins are listed in [the application walkthrough](docs/APP-WALKTHROUGH.md). The API schema is available at `http://127.0.0.1:8000/docs`.
 
 ## Workflow
 
@@ -136,7 +163,7 @@ Every change reaches `main` through a reviewed pull request (GitHub Flow):
 
 ## Status
 
-Sprint 0, 1, 2 & 3 — Repository bootstrap (Lab 01), Requirements Engineering (Lab 02), UML Modelling I (Lab 03), and Modelling II & Architecture (Lab 04) complete.
+Labs 01–04 — repository workflow, requirements, UML, and architecture — are complete. The current working MVP covers sign-in, POS checkout, inventory management, and the admin dashboard. The next development scope includes staff shifts, period reports, device integrations, and desktop packaging; the production database migration is also pending.
 
 ### Lab Deliverables Index
 * **Lab 01 (Version Control & Team Collaboration):**
