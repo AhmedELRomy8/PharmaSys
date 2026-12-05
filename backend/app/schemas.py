@@ -1,0 +1,98 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class UserRead(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    role: Literal["ADMIN", "STAFF"]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserRead
+
+
+class MedicineCreate(BaseModel):
+    barcode: str = Field(min_length=3, max_length=80)
+    name: str = Field(min_length=2, max_length=180)
+    generic_name: str = Field(default="", max_length=180)
+    dosage: str = Field(default="", max_length=80)
+    dosage_form: str = Field(default="Tablet", max_length=40)
+    package_unit: str = Field(default="Box", max_length=60)
+    manufacturer: str = Field(default="", max_length=120)
+    unit_price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    stock_quantity: int = Field(ge=0)
+    min_stock: int = Field(ge=0)
+    expiry_date: date
+
+
+class MedicineRead(MedicineCreate):
+    id: int
+    is_active: bool = True
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SaleLineCreate(BaseModel):
+    medicine_id: int
+    quantity: int = Field(gt=0, le=999)
+
+
+class SaleCreate(BaseModel):
+    items: list[SaleLineCreate] = Field(min_length=1)
+    payment_method: Literal["CASH", "CARD"]
+    amount_received: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    discount: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
+    customer_name: str | None = Field(default=None, max_length=160)
+    customer_phone: str | None = Field(default=None, max_length=40)
+
+
+class SaleItemRead(BaseModel):
+    medicine_id: int
+    medicine_name: str
+    barcode: str
+    unit_price: Decimal
+    quantity: int
+    line_total: Decimal
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SaleRead(BaseModel):
+    id: int
+    invoice_number: str
+    customer_name: str | None
+    customer_phone: str | None
+    payment_method: str
+    subtotal: Decimal
+    tax: Decimal
+    discount: Decimal
+    total: Decimal
+    amount_received: Decimal
+    change_due: Decimal
+    created_at: datetime
+    items: list[SaleItemRead]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class DashboardSummary(BaseModel):
+    sales_today: Decimal
+    orders_today: int
+    items_in_stock: int
+    low_stock_count: int
+    expiring_soon_count: int
+    recent_sales: list[SaleRead]

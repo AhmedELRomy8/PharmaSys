@@ -1,0 +1,97 @@
+import type {
+  DashboardSummary,
+  LoginResult,
+  Medicine,
+  NewMedicine,
+  Sale,
+  SaleLine,
+  User,
+} from "./types";
+
+const API_BASE = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
+const TOKEN_KEY = "pharmasys.access-token";
+
+export function getToken(): string | null {
+  return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function saveToken(token: string | null): void {
+  if (token) {
+    window.localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    window.localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  headers.set("Accept", "application/json");
+  if (options.body && !(options.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const token = getToken();
+  if (token) headers.set("Authorization", "Bearer " + token);
+
+  let response: Response;
+  try {
+    response = await fetch(API_BASE + path, { ...options, headers });
+  } catch {
+    throw new Error("The PharmaSys API is not reachable. Start the backend and try again.");
+  }
+
+  const payload = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = payload && typeof payload.detail === "string" ? payload.detail : "Something went wrong.";
+    throw new Error(detail);
+  }
+  return payload as T;
+}
+
+export function login(email: string, password: string): Promise<LoginResult> {
+  return request<LoginResult>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function currentUser(): Promise<User> {
+  return request<User>("/auth/me");
+}
+
+export function listMedicines(search = ""): Promise<Medicine[]> {
+  const query = search ? "?search=" + encodeURIComponent(search) : "";
+  return request<Medicine[]>("/medicines" + query);
+}
+
+export function addMedicine(medicine: NewMedicine): Promise<Medicine> {
+  return request<Medicine>("/medicines", {
+    method: "POST",
+    body: JSON.stringify(medicine),
+  });
+}
+
+export function createSale(
+  items: SaleLine[],
+  paymentMethod: "CASH" | "CARD",
+  amountReceived: number,
+  discount: number,
+  customerName: string,
+  customerPhone: string,
+): Promise<Sale> {
+  return request<Sale>("/sales", {
+    method: "POST",
+    body: JSON.stringify({
+      items,
+      payment_method: paymentMethod,
+      amount_received: amountReceived,
+      discount,
+      customer_name: customerName || null,
+      customer_phone: customerPhone || null,
+    }),
+  });
+}
+
+export function dashboardSummary(): Promise<DashboardSummary> {
+  return request<DashboardSummary>("/dashboard/summary");
+}
