@@ -406,8 +406,8 @@ In Software Engineering, requirements are divided into two fundamental categorie
 
 ### 5.1 MoSCoW Distribution Summary (27 Stories Total)
 - **Must Have (7 Stories):** US-01, US-02, US-03, US-06, US-07, US-08, US-10.
-- **Should Have (10 Stories):** US-04, US-05, US-09, US-11, US-12, US-13, US-14, US-15, US-16, US-19, US-21.
-- **Could Have (10 Stories):** US-17, US-18, US-20, US-22, US-23, US-24, US-25, US-26, US-27.
+- **Should Have (11 Stories):** US-04, US-05, US-09, US-11, US-12, US-13, US-14, US-15, US-16, US-19, US-21.
+- **Could Have (9 Stories):** US-17, US-18, US-20, US-22, US-23, US-24, US-25, US-26, US-27.
 - **Won't Have (Deferred to Future Releases):** Direct electronic integration with Egyptian Universal Health Insurance (UHI) servers, robotic automated pill dispenser hardware integration.
 
 ### 5.2 Formal MVP Scope Definition (Lab 10 Demo Target)
