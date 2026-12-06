@@ -20,12 +20,34 @@ class SQLAlchemyUserRepository:
     async def count(self) -> int:
         return int((await self.session.scalar(select(func.count(User.id)))) or 0)
 
+    async def list_for_pharmacy(self, pharmacy_id: str) -> list[User]:
+        result = await self.session.execute(
+            select(User).where(User.pharmacy_id == pharmacy_id).order_by(User.full_name)
+        )
+        return list(result.scalars().all())
+
     async def add(self, user: User) -> User:
         self.session.add(user)
+        return await self._commit(user)
+
+    async def save(self, user: User) -> User:
+        return await self._commit(user)
+
+    async def active_admin_count(self, pharmacy_id: str) -> int:
+        result = await self.session.execute(
+            select(func.count(User.id)).where(
+                User.pharmacy_id == pharmacy_id,
+                User.role == "ADMIN",
+                User.is_active.is_(True),
+            )
+        )
+        return int(result.scalar_one())
+
+    async def _commit(self, user: User) -> User:
         try:
             await self.session.commit()
         except IntegrityError as error:
             await self.session.rollback()
-            raise DomainError(409, "The initial administrator already exists. Sign in to continue.") from error
+            raise DomainError(409, "An account with this email already exists.") from error
         await self.session.refresh(user)
         return user
