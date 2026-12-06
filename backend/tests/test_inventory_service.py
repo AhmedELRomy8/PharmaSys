@@ -6,9 +6,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.errors import DomainError
-from app.models import Base, Medicine, User
+from app.models import Base, Medicine, Sale, SaleItem, User
 from app.repositories.medicine_repository import SQLAlchemyMedicineRepository
-from app.schemas import MedicineCreate
+from app.schemas import MedicineCreate, MedicineUpdate
 from app.services.medicine_service import MedicineService
 
 
@@ -22,10 +22,16 @@ class MemoryMedicineRepository:
         return medicine
 
     async def list_for_pharmacy(self, pharmacy_id: str, search: str | None = None) -> list[Medicine]:
-        return self.items
+        return [item for item in self.items if item.pharmacy_id == pharmacy_id and item.is_active]
 
     async def by_id(self, medicine_id: int, pharmacy_id: str) -> Medicine | None:
-        return next((item for item in self.items if item.id == medicine_id), None)
+        return next(
+            (item for item in self.items if item.id == medicine_id and item.pharmacy_id == pharmacy_id and item.is_active),
+            None,
+        )
+
+    async def save(self, medicine: Medicine) -> Medicine:
+        return medicine
 
 
 def admin_user() -> User:
@@ -56,6 +62,15 @@ def medicine_details(expiry: date) -> MedicineCreate:
     )
 
 
+def sample_medicine() -> Medicine:
+    return Medicine(
+        id=1,
+        pharmacy_id="demo-pharmacy",
+        is_active=True,
+        **medicine_details(date.today() + timedelta(days=120)).model_dump(),
+    )
+
+
 @pytest.mark.asyncio
 async def test_create_medicine_assigns_the_signed_in_pharmacy() -> None:
     repository = MemoryMedicineRepository()
@@ -82,6 +97,62 @@ async def test_create_medicine_rejects_expiry_today() -> None:
 
 
 @pytest.mark.asyncio
+async def test_update_medicine_changes_price_dosage_and_stock_threshold() -> None:
+    medicine = sample_medicine()
+    repository = MemoryMedicineRepository()
+    repository.items.append(medicine)
+
+    updated = await MedicineService(repository).update(
+        admin_user(),
+        medicine.id,
+        MedicineUpdate(unit_price=Decimal("31.25"), dosage="20 mg", min_stock=9),
+    )
+
+    assert updated.unit_price == Decimal("31.25")
+    assert updated.dosage == "20 mg"
+    assert updated.min_stock == 9
+
+
+@pytest.mark.asyncio
+async def test_update_rejects_an_expiry_date_that_is_not_in_the_future() -> None:
+    medicine = sample_medicine()
+    repository = MemoryMedicineRepository()
+    repository.items.append(medicine)
+
+    with pytest.raises(DomainError) as error:
+        await MedicineService(repository).update(admin_user(), medicine.id, MedicineUpdate(expiry_date=date.today()))
+
+    assert error.value.status_code == 422
+    assert medicine.expiry_date > date.today()
+
+
+@pytest.mark.asyncio
+async def test_update_and_discontinue_are_scoped_to_the_signed_in_pharmacy() -> None:
+    medicine = sample_medicine()
+    medicine.pharmacy_id = "another-pharmacy"
+    repository = MemoryMedicineRepository()
+    repository.items.append(medicine)
+
+    with pytest.raises(DomainError) as error:
+        await MedicineService(repository).update(admin_user(), medicine.id, MedicineUpdate(name="Changed name"))
+
+    assert error.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_discontinue_soft_deletes_medicine_from_the_active_catalog() -> None:
+    medicine = sample_medicine()
+    repository = MemoryMedicineRepository()
+    repository.items.append(medicine)
+
+    discontinued = await MedicineService(repository).deactivate(admin_user(), medicine.id)
+    active_items = await repository.list_for_pharmacy("demo-pharmacy")
+
+    assert discontinued.is_active is False
+    assert active_items == []
+
+
+@pytest.mark.asyncio
 async def test_duplicate_barcode_rolls_back_and_returns_conflict() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
@@ -102,3 +173,49 @@ async def test_duplicate_barcode_rolls_back_and_returns_conflict() -> None:
     await engine.dispose()
     assert error.value.status_code == 409
     assert count == 1
+
+
+@pytest.mark.asyncio
+async def test_discontinue_preserves_existing_invoice_items() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+    async with sessions() as session:
+        user = admin_user()
+        medicine = sample_medicine()
+        session.add_all([user, medicine])
+        await session.flush()
+        sale = Sale(
+            pharmacy_id=user.pharmacy_id,
+            invoice_number="INV-HISTORY-00001",
+            cashier_id=user.id,
+            payment_method="CASH",
+            subtotal=Decimal("25.50"),
+            tax=Decimal("0.00"),
+            discount=Decimal("0.00"),
+            total=Decimal("25.50"),
+            amount_received=Decimal("30.00"),
+            change_due=Decimal("4.50"),
+            items=[
+                SaleItem(
+                    medicine_id=medicine.id,
+                    medicine_name=medicine.name,
+                    barcode=medicine.barcode,
+                    unit_price=medicine.unit_price,
+                    quantity=1,
+                    line_total=medicine.unit_price,
+                )
+            ],
+        )
+        session.add(sale)
+        await session.commit()
+
+        await MedicineService(SQLAlchemyMedicineRepository(session)).deactivate(user, medicine.id)
+        active_items = await SQLAlchemyMedicineRepository(session).list_for_pharmacy(user.pharmacy_id)
+        historical_items = await session.scalar(select(func.count(SaleItem.id)))
+
+    await engine.dispose()
+    assert active_items == []
+    assert historical_items == 1

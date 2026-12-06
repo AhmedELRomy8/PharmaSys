@@ -39,6 +39,20 @@ class MedicineCreate(BaseModel):
     expiry_date: date
 
 
+class MedicineUpdate(BaseModel):
+    barcode: str | None = Field(default=None, min_length=3, max_length=80)
+    name: str | None = Field(default=None, min_length=2, max_length=180)
+    generic_name: str | None = Field(default=None, max_length=180)
+    dosage: str | None = Field(default=None, max_length=80)
+    dosage_form: str | None = Field(default=None, max_length=40)
+    package_unit: str | None = Field(default=None, max_length=60)
+    manufacturer: str | None = Field(default=None, max_length=120)
+    unit_price: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    stock_quantity: int | None = Field(default=None, ge=0)
+    min_stock: int | None = Field(default=None, ge=0)
+    expiry_date: date | None = None
+
+
 class MedicineRead(MedicineCreate):
     id: int
     is_active: bool = True

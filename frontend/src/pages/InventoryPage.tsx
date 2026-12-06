@@ -1,6 +1,6 @@
-import { CalendarClock, CircleAlert, Download, PackagePlus, Search, X } from "lucide-react";
+import { Archive, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { addMedicine, listMedicines } from "../api";
+import { addMedicine, discontinueMedicine, listMedicines, updateMedicine } from "../api";
 import { formatCurrency, formatDate } from "../format";
 import type { Medicine, NewMedicine } from "../types";
 
@@ -24,7 +24,8 @@ export function InventoryPage() {
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InventoryFilter>("All medicines");
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showMedicineForm, setShowMedicineForm] = useState(false);
+  const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
   const [draft, setDraft] = useState<NewMedicine>(emptyMedicine);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -86,21 +87,68 @@ export function InventoryPage() {
     });
   }, [filter, medicines, search]);
 
-  async function handleAddMedicine(event: FormEvent<HTMLFormElement>) {
+  function openAddForm() {
+    setEditingMedicine(null);
+    setDraft(emptyMedicine);
+    setError("");
+    setMessage("");
+    setShowMedicineForm(true);
+  }
+
+  function openEditForm(medicine: Medicine) {
+    setEditingMedicine(medicine);
+    setDraft({
+      barcode: medicine.barcode,
+      name: medicine.name,
+      generic_name: medicine.generic_name,
+      dosage: medicine.dosage,
+      dosage_form: medicine.dosage_form,
+      package_unit: medicine.package_unit,
+      manufacturer: medicine.manufacturer,
+      unit_price: medicine.unit_price,
+      stock_quantity: medicine.stock_quantity,
+      min_stock: medicine.min_stock,
+      expiry_date: medicine.expiry_date,
+    });
+    setError("");
+    setMessage("");
+    setShowMedicineForm(true);
+  }
+
+  async function handleSaveMedicine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const wasEditing = editingMedicine !== null;
     setSaving(true);
     setError("");
     setMessage("");
     try {
-      await addMedicine(draft);
+      if (editingMedicine) await updateMedicine(editingMedicine.id, draft);
+      else await addMedicine(draft);
       setDraft(emptyMedicine);
-      setShowAddForm(false);
-      setMessage("Medicine added to the catalog.");
+      setEditingMedicine(null);
+      setShowMedicineForm(false);
+      setMessage(wasEditing ? "Medicine details updated." : "Medicine added to the catalog.");
       await refresh();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not save medicine.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDiscontinue(medicine: Medicine) {
+    const confirmed = window.confirm(
+      `Discontinue ${medicine.name}? It will be removed from inventory search and checkout. Existing invoices will be kept.`,
+    );
+    if (!confirmed) return;
+    setError("");
+    setMessage("");
+    try {
+      await discontinueMedicine(medicine.id);
+      setMessage(`${medicine.name} was discontinued. Historical invoices remain available.`);
+      await refresh();
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : "Could not discontinue this medicine.");
     }
   }
 
@@ -121,7 +169,7 @@ export function InventoryPage() {
           <button className="button button-secondary" type="button" onClick={() => void refresh()}>
             <Download size={16} /> Refresh list
           </button>
-          <button className="button button-primary" type="button" onClick={() => setShowAddForm(true)}>
+          <button className="button button-primary" type="button" onClick={openAddForm}>
             <PackagePlus size={17} /> Add medicine
           </button>
         </div>
@@ -174,6 +222,7 @@ export function InventoryPage() {
                   <th>Price</th>
                   <th>Expiry date</th>
                   <th>Status</th>
+                  <th className="align-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -205,6 +254,14 @@ export function InventoryPage() {
                           {expired ? "Expired" : low ? "Low stock" : soon ? "Expiring" : "In stock"}
                         </span>
                       </td>
+                      <td className="align-right inventory-actions">
+                        <button type="button" className="button button-small button-secondary" onClick={() => openEditForm(medicine)} aria-label={`Edit ${medicine.name}`}>
+                          <Pencil size={14} /> Edit
+                        </button>
+                        <button type="button" className="button button-small button-quiet-danger" onClick={() => void handleDiscontinue(medicine)} aria-label={`Discontinue ${medicine.name}`}>
+                          <Archive size={14} /> Discontinue
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -225,24 +282,24 @@ export function InventoryPage() {
         </div>
       </section>
 
-      {showAddForm && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowAddForm(false)}>
+      {showMedicineForm && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowMedicineForm(false)}>
           <section
             className="modal-card medicine-modal"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="add-medicine-title"
+            aria-labelledby="medicine-form-title"
             onMouseDown={(event) => event.stopPropagation()}
           >
             <div className="modal-heading">
               <div>
                 <p className="eyebrow">CATALOG MANAGEMENT</p>
-                <h2 id="add-medicine-title">Add a medicine</h2>
-                <p>Enter product details and the starting stock level.</p>
+                <h2 id="medicine-form-title">{editingMedicine ? "Edit medicine" : "Add a medicine"}</h2>
+                <p>{editingMedicine ? "Update catalog details while keeping existing invoices intact." : "Enter product details and the starting stock level."}</p>
               </div>
-              <button className="icon-button" type="button" aria-label="Close add medicine form" onClick={() => setShowAddForm(false)}><X size={19} /></button>
+              <button className="icon-button" type="button" aria-label="Close medicine form" onClick={() => setShowMedicineForm(false)}><X size={19} /></button>
             </div>
-            <form className="medicine-form" onSubmit={handleAddMedicine}>
+            <form className="medicine-form" onSubmit={handleSaveMedicine}>
               <label className="field-span-two">Medicine name<input required minLength={2} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
               <label>Generic name<input value={draft.generic_name} onChange={(e) => setDraft({ ...draft, generic_name: e.target.value })} /></label>
               <label>Barcode<input required minLength={3} value={draft.barcode} onChange={(e) => setDraft({ ...draft, barcode: e.target.value })} /></label>
@@ -255,13 +312,13 @@ export function InventoryPage() {
               <label>Package unit<input required value={draft.package_unit} onChange={(e) => setDraft({ ...draft, package_unit: e.target.value })} /></label>
               <label>Manufacturer<input value={draft.manufacturer} onChange={(e) => setDraft({ ...draft, manufacturer: e.target.value })} /></label>
               <label>Unit price (EGP)<input required type="number" min="0.01" step="0.01" value={draft.unit_price || ""} onChange={(e) => setDraft({ ...draft, unit_price: Number(e.target.value) })} /></label>
-              <label>Starting stock<input required type="number" min="0" step="1" value={draft.stock_quantity} onChange={(e) => setDraft({ ...draft, stock_quantity: Number(e.target.value) })} /></label>
+              <label>{editingMedicine ? "Stock quantity" : "Starting stock"}<input required type="number" min="0" step="1" value={draft.stock_quantity} onChange={(e) => setDraft({ ...draft, stock_quantity: Number(e.target.value) })} /></label>
               <label>Low-stock threshold<input required type="number" min="0" step="1" value={draft.min_stock} onChange={(e) => setDraft({ ...draft, min_stock: Number(e.target.value) })} /></label>
               <label className="field-span-two">Expiry date<input required type="date" min={new Date().toISOString().slice(0, 10)} value={draft.expiry_date} onChange={(e) => setDraft({ ...draft, expiry_date: e.target.value })} /></label>
               {error && <p className="form-error field-span-two" role="alert">{error}</p>}
               <div className="modal-actions field-span-two">
-                <button className="button button-secondary" type="button" onClick={() => setShowAddForm(false)}>Cancel</button>
-                <button className="button button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save medicine"}</button>
+                <button className="button button-secondary" type="button" onClick={() => setShowMedicineForm(false)}>Cancel</button>
+                <button className="button button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : editingMedicine ? "Save changes" : "Save medicine"}</button>
               </div>
             </form>
           </section>

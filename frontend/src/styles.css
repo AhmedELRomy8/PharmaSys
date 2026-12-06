@@ -382,6 +382,9 @@ kbd { display: inline-flex; min-width: 21px; min-height: 18px; align-items: cent
 .table-search kbd { min-width: 16px; min-height: 16px; }
 .inventory-table th:first-child, .inventory-table td:first-child { padding-left: 16px; }
 .inventory-table td { height: 64px; }
+.inventory-table { min-width: 940px; }
+.inventory-actions { white-space: nowrap; }
+.inventory-actions .button + .button { margin-left: 5px; }
 .medicine-table-name { display: flex; align-items: center; gap: 9px; }
 .medicine-avatar { display: grid; width: 31px; height: 31px; flex: 0 0 auto; place-items: center; border-radius: 8px; color: #467e85; background: #eef7f6; }
 .medicine-glyph { display: grid; width: 16px; height: 16px; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: 8px; font-weight: 750; }

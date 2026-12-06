@@ -4,7 +4,7 @@ from app.core.errors import DomainError
 from app.core.config import settings
 from app.models import Medicine, User
 from app.repositories.contracts import MedicineRepository
-from app.schemas import MedicineCreate
+from app.schemas import MedicineCreate, MedicineUpdate
 
 
 class MedicineService:
@@ -22,3 +22,27 @@ class MedicineService:
             **details.model_dump(),
         )
         return await self.medicines.add(medicine)
+
+    async def update(self, user: User, medicine_id: int, changes: MedicineUpdate) -> Medicine:
+        medicine = await self.medicines.by_id(medicine_id, user.pharmacy_id)
+        if medicine is None:
+            raise DomainError(404, "Medicine was not found in this pharmacy.")
+
+        values = changes.model_dump(exclude_unset=True)
+        if not values:
+            raise DomainError(422, "Provide at least one medicine field to update.")
+        if any(value is None for value in values.values()):
+            raise DomainError(422, "Medicine fields cannot be empty.")
+        if "expiry_date" in values and values["expiry_date"] <= date.today():
+            raise DomainError(422, "Expiry date must be in the future.")
+
+        for field, value in values.items():
+            setattr(medicine, field, value)
+        return await self.medicines.save(medicine)
+
+    async def deactivate(self, user: User, medicine_id: int) -> Medicine:
+        medicine = await self.medicines.by_id(medicine_id, user.pharmacy_id)
+        if medicine is None:
+            raise DomainError(404, "Medicine was not found in this pharmacy.")
+        medicine.is_active = False
+        return await self.medicines.save(medicine)
