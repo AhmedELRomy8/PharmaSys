@@ -66,6 +66,21 @@ Routers do not query the database or implement business rules. The service depen
 
 All three members should trace this flow in the code, explain the answer in their own words, then change one small behavior and explain how they checked it.
 
+## Staff shifts and drawer reconciliation
+
+1. A staff member opens **My shift** and records the cash float in the drawer. `POST /api/shifts/start` creates an attendance record for that signed-in user and pharmacy.
+2. The shift screen shows cash sales and the expected drawer amount. The expected amount is the opening cash plus cash sale totals during the shift; card transactions do not add to the drawer.
+3. When work ends, the staff member counts the drawer and submits `POST /api/shifts/{id}/end`. The API records the end time and counted cash, then calculates the difference from the expected amount.
+4. Admins can review the latest 100 staff shift records and their cash differences. Staff can read and close only their own shift, and all queries are scoped to the current pharmacy.
+5. A database partial unique index and a service check prevent a team member from opening a second shift before ending the first one.
+
+### Shift walkthrough questions
+
+- Why is the opening cash float included in expected drawer cash?
+- Why are card sales excluded from the drawer calculation?
+- Which layer checks that staff can close only their own shift?
+- How does the database protect against two simultaneous open shifts for one person?
+
 ## POS checkout, end to end
 
 1. The POS search field receives either a typed query or a barcode scanner's keyboard input. Pressing Enter searches exact barcodes first, then presents name and generic-name matches.

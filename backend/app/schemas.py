@@ -101,3 +101,25 @@ class DashboardSummary(BaseModel):
 
 class CheckoutSettingsRead(BaseModel):
     tax_rate_percent: float
+
+
+class ShiftStart(BaseModel):
+    opening_cash: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
+
+
+class ShiftEnd(BaseModel):
+    closing_cash: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+
+class ShiftRead(BaseModel):
+    id: int
+    user_id: int
+    user_full_name: str
+    started_at: datetime
+    ended_at: datetime | None
+    opening_cash: float
+    closing_cash: float | None
+    cash_sales_total: float
+    invoice_count: int
+    expected_cash: float
+    variance: float | None

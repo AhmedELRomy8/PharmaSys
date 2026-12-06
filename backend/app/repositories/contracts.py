@@ -1,8 +1,8 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol
 
-from app.models import Medicine, Sale, User
+from app.models import Medicine, Sale, Shift, User
 
 
 class UserRepository(Protocol):
@@ -30,3 +30,12 @@ class SaleRepository(Protocol):
 
 class DashboardRepository(Protocol):
     async def inventory_counts(self, pharmacy_id: str, today: date, expiry_cutoff: date) -> tuple[int, int, int]: ...
+
+
+class ShiftRepository(Protocol):
+    async def active_for_user(self, pharmacy_id: str, user_id: int) -> Shift | None: ...
+    async def by_id(self, shift_id: int) -> Shift | None: ...
+    async def add(self, shift: Shift) -> Shift: ...
+    async def close_open(self, shift: Shift, ended_at: datetime, closing_cash: Decimal) -> Shift: ...
+    async def detail_for_shift(self, shift_id: int, pharmacy_id: str) -> tuple[Shift, str, Decimal, int] | None: ...
+    async def list_for_pharmacy(self, pharmacy_id: str, limit: int = 100) -> list[tuple[Shift, str, Decimal, int]]: ...
