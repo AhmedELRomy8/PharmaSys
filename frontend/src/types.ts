@@ -1,0 +1,103 @@
+export type Role = "ADMIN" | "STAFF";
+
+export interface User {
+  id: number;
+  email: string;
+  full_name: string;
+  role: Role;
+}
+
+export interface LoginResult {
+  access_token: string;
+  token_type: string;
+  user: User;
+}
+
+export interface Medicine {
+  id: number;
+  barcode: string;
+  name: string;
+  generic_name: string;
+  dosage: string;
+  dosage_form: string;
+  package_unit: string;
+  manufacturer: string;
+  unit_price: number;
+  unit_cost: number | null;
+  stock_quantity: number;
+  min_stock: number;
+  expiry_date: string;
+  is_active: boolean;
+}
+
+export interface SaleLine {
+  medicine_id: number;
+  quantity: number;
+}
+
+export interface SaleItem {
+  medicine_id: number;
+  medicine_name: string;
+  barcode: string;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+}
+
+export interface Sale {
+  id: number;
+  invoice_number: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  payment_method: string;
+  subtotal: number;
+  tax: number;
+  discount: number;
+  total: number;
+  amount_received: number;
+  change_due: number;
+  created_at: string;
+  items: SaleItem[];
+}
+
+export interface DashboardSummary {
+  sales_today: number;
+  orders_today: number;
+  items_in_stock: number;
+  low_stock_count: number;
+  expiring_soon_count: number;
+  recent_sales: Sale[];
+}
+
+export interface CheckoutSettings {
+  tax_rate_percent: number;
+}
+
+export interface ShiftRecord {
+  id: number;
+  user_id: number;
+  user_full_name: string;
+  started_at: string;
+  ended_at: string | null;
+  opening_cash: number;
+  closing_cash: number | null;
+  cash_sales_total: number;
+  invoice_count: number;
+  expected_cash: number;
+  variance: number | null;
+}
+
+export interface NewMedicine {
+  barcode: string;
+  name: string;
+  generic_name: string;
+  dosage: string;
+  dosage_form: string;
+  package_unit: string;
+  manufacturer: string;
+  unit_price: number;
+  unit_cost?: number | null;
+  stock_quantity: number;
+  min_stock: number;
+  expiry_date: string;
+}

@@ -1,0 +1,103 @@
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(String(80), index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(160))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(20), default="STAFF")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Medicine(Base):
+    __tablename__ = "medicines"
+    __table_args__ = (UniqueConstraint("pharmacy_id", "barcode", name="uq_medicine_pharmacy_barcode"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(String(80), index=True)
+    barcode: Mapped[str] = mapped_column(String(80), index=True)
+    name: Mapped[str] = mapped_column(String(180), index=True)
+    generic_name: Mapped[str] = mapped_column(String(180), default="")
+    dosage: Mapped[str] = mapped_column(String(80), default="")
+    dosage_form: Mapped[str] = mapped_column(String(40), default="Tablet")
+    package_unit: Mapped[str] = mapped_column(String(60), default="Box")
+    manufacturer: Mapped[str] = mapped_column(String(120), default="")
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    stock_quantity: Mapped[int] = mapped_column(Integer, default=0)
+    min_stock: Mapped[int] = mapped_column(Integer, default=10)
+    expiry_date: Mapped[date] = mapped_column(Date)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Sale(Base):
+    __tablename__ = "sales"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(String(80), index=True)
+    invoice_number: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    cashier_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    customer_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    customer_phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    payment_method: Mapped[str] = mapped_column(String(20))
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    tax: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    discount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    amount_received: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    change_due: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    items: Mapped[list["SaleItem"]] = relationship(
+        back_populates="sale",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+
+class Shift(Base):
+    __tablename__ = "shifts"
+    __table_args__ = (
+        Index(
+            "uq_active_shift_per_user",
+            "pharmacy_id",
+            "user_id",
+            unique=True,
+            sqlite_where=text("ended_at IS NULL"),
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(String(80), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    opening_cash: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
+    closing_cash: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+
+
+class SaleItem(Base):
+    __tablename__ = "sale_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"), index=True)
+    medicine_id: Mapped[int] = mapped_column(ForeignKey("medicines.id"))
+    medicine_name: Mapped[str] = mapped_column(String(180))
+    barcode: Mapped[str] = mapped_column(String(80))
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    sale: Mapped[Sale] = relationship(back_populates="items")
