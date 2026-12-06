@@ -94,12 +94,16 @@ The demo catalog contains ordinary, low-stock, and expired records so the team c
 4. **POST /api/medicines** requires an admin token. **MedicineService** rejects an expiry date that is today or earlier and builds the record for the admin's pharmacy.
 5. **SQLAlchemyMedicineRepository** saves the record. The pharmacy/barcode uniqueness rule becomes a useful conflict response instead of a database traceback.
 6. The page reloads the catalog after a successful save, so the summary, filters, and table all show the same persisted record.
+7. **Edit** sends **PATCH /api/medicines/{id}**. The API validates changed fields and rejects an expiry date that is today or earlier.
+8. **Discontinue** sends **DELETE /api/medicines/{id}**, which sets `is_active` to false. Inactive medicines disappear from inventory search and checkout, while invoice line snapshots remain stored.
 
 Inventory supports a `/` keyboard shortcut to focus search and Escape to clear and leave the search field. Expiry comparisons use the same calendar-day rule as checkout: an item is expired starting on its expiry date.
 
 ### Inventory walkthrough questions
 
 - Which dependency prevents a staff token from adding a medicine, and why is hiding the button alone insufficient?
+- How do catalog search and the checkout stock update prevent a discontinued medicine from being sold?
+- Why does discontinuation update `is_active` instead of deleting the row?
 - Where does the service reject a past or same-day expiry date?
 - How does the database enforce a unique barcode within one pharmacy?
 - Why do expired units stay visible in the table but not count as sellable stock?

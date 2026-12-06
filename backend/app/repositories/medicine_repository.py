@@ -40,6 +40,12 @@ class SQLAlchemyMedicineRepository:
 
     async def add(self, medicine: Medicine) -> Medicine:
         self.session.add(medicine)
+        return await self._commit(medicine)
+
+    async def save(self, medicine: Medicine) -> Medicine:
+        return await self._commit(medicine)
+
+    async def _commit(self, medicine: Medicine) -> Medicine:
         try:
             await self.session.commit()
         except IntegrityError as error:

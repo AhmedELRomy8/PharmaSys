@@ -72,7 +72,7 @@ Hospital pharmacies lose time to manual sales logs, expired stock, and limited r
 - Email and password sign-in with admin/staff role checks
 - Barcode and text search, cart editing, cash/card checkout, change calculation, and a printable receipt
 - Server-side stock and expiry checks with atomic stock decrement and invoice creation
-- Admin inventory list with search, low-stock/expiry filters, and medicine creation
+- Admin inventory list with search, low-stock/expiry filters, medicine editing, and soft-discontinuation that preserves invoice history
 - Admin dashboard with daily sales, order count, sellable units, low-stock and expiry metrics, and recent invoices
 - Responsive layouts, keyboard scanner input, F2 checkout, visible focus states, and accessible status messages
 - SQLite demo database and seeded sample accounts/catalog for local development

@@ -72,6 +72,17 @@ export function addMedicine(medicine: NewMedicine): Promise<Medicine> {
   });
 }
 
+export function updateMedicine(medicineId: number, changes: Partial<NewMedicine>): Promise<Medicine> {
+  return request<Medicine>(`/medicines/${medicineId}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+export function discontinueMedicine(medicineId: number): Promise<void> {
+  return request<void>(`/medicines/${medicineId}`, { method: "DELETE" });
+}
+
 export function createSale(
   items: SaleLine[],
   paymentMethod: "CASH" | "CARD",
