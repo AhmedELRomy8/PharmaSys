@@ -140,6 +140,35 @@ Inventory supports a `/` keyboard shortcut to focus search and Escape to clear a
 - Why are dashboard and inventory routes restricted to admins even if staff cannot see those navigation items?
 - What would change if the dashboard needed a date range instead of “today”?
 
+## Windows desktop installer
+
+The desktop package runs the same React interface inside Electron and starts a local FastAPI process from a bundled PyInstaller executable. Each launch selects an unused loopback port, waits for `/api/health`, then opens the secure `app://pharmasys` origin. The backend binds only to `127.0.0.1`.
+
+### Build on Windows
+
+From the repository root, install the backend packaging dependency and create the Windows installer:
+
+~~~powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-desktop.txt
+cd ..\frontend
+npm install
+npm run desktop:installer
+~~~
+
+The installer is written to `frontend/release/PharmaSys-Setup.exe`. It installs per-machine under Program Files and creates Start Menu and desktop shortcuts. On first launch, create the initial admin account; desktop databases are not seeded with the public demo credentials. Pharmacy data and the signing key live in `%APPDATA%\PharmaSys` and remain after uninstall. A custom local Electron protocol, context isolation, disabled renderer Node integration, sandboxing, and a restrictive content security policy isolate the UI from the local API process.
+
+The installer is currently unsigned, so Windows may show its normal publisher verification prompt. The desktop build stores data locally and supports local checkout; automatic synchronization with a cloud service and production database migrations are separate unfinished requirements.
+
+### Desktop walkthrough questions
+
+- Why does the app choose a free loopback port instead of assuming port 8000 is unused?
+- Which files remain after uninstall, and where would a backup/restore flow fit?
+- Why does the desktop install use an initial-admin setup screen instead of the development demo accounts?
+- Which renderer settings keep application JavaScript from accessing Node.js directly?
+
 ## Team learning sequence
 
 - **Ahmed:** trace sign-in through the password hash, JWT, `get_current_user`, and role dependencies. Explain the boundary between frontend navigation and backend authorization.

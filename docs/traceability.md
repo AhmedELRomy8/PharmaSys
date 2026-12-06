@@ -43,6 +43,7 @@ It guarantees that every functional requirement has architectural representation
 | **US-13** Generate Sales Reports | **Should** | Admin | **UC-12** Generate Sales & Financial Reports | `Sale`, `SaleItem`, `Payment` | Daily/weekly revenue aggregations, export CSV |
 | **US-15** Manage Staff Accounts | **Should** | Admin | **UC-13** Manage Staff Accounts & RBAC | `User`, `UserRole` | Admin creates staff credentials, deactivate account |
 | **US-19** Generate & Print Barcode Labels | **Should** | Staff | **UC-08** Print Invoices & Labels | `Medicine`, `Barcode` | Blank barcode receives a unique internal value; staff previews and prints Code 128 labels |
+| **US-21** Windows Desktop Installer | **Should** | Admin | **UC-15** Install & Initialize Desktop Workspace | `User`, `Pharmacy`, `LocalDatabase` | NSIS installer creates shortcuts; first-run setup creates the initial admin and keeps database in user data |
 | **US-22** Drug-to-Drug Interaction Warning | **Could** | Staff | **UC-07** Alert Drug-to-Drug Interaction | `Medicine`, `SaleItem` | Interaction detection (e.g., Warfarin + Aspirin), critical warning banner |
 | **US-25** Shift Handover and Cash Drawer Reconciliation | **Could** | Admin | **UC-09** Manage Staff Shift & Drawer | `Shift`, `Payment` | Expected cash vs actual counted cash audit log |
 

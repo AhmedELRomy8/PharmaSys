@@ -6,10 +6,11 @@ import type {
   NewMedicine,
   Sale,
   SaleLine,
+  SetupStatus,
   User,
 } from "./types";
 
-const API_BASE = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
+const API_BASE = window.pharmasys?.apiBaseUrl ?? import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
 const TOKEN_KEY = "pharmasys.access-token";
 
 export function getToken(): string | null {
@@ -77,6 +78,17 @@ export function login(email: string, password: string): Promise<LoginResult> {
 
 export function currentUser(): Promise<User> {
   return request<User>("/auth/me");
+}
+
+export function setupStatus(): Promise<SetupStatus> {
+  return request<SetupStatus>("/setup/status");
+}
+
+export function createInitialAdmin(email: string, fullName: string, password: string): Promise<LoginResult> {
+  return request<LoginResult>("/setup/admin", {
+    method: "POST",
+    body: JSON.stringify({ email, full_name: fullName, password }),
+  });
 }
 
 export function listMedicines(search = ""): Promise<Medicine[]> {

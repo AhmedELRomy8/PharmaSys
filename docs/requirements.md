@@ -304,6 +304,32 @@ Feature: Generate and print barcode labels
 
 ---
 
+### US-21: Install the Windows Desktop Application (Should Have)
+```gherkin
+Feature: Install PharmaSys on Windows
+
+  Scenario: Install and launch on a Windows 10 or 11 x64 computer
+    Given the user has the PharmaSys setup executable
+    When the user completes the guided installation
+    Then PharmaSys is installed under Program Files
+    And Start Menu and desktop shortcuts are created
+    And the application launches without a preinstalled Python or Node.js runtime
+
+  Scenario: Configure a new desktop installation
+    Given the local database has no user accounts
+    When the application is opened for the first time
+    Then the user can create the initial administrator account with a 12-character minimum password
+    And the database and signing key are stored in the current Windows user's application data folder
+
+  Scenario: Uninstall while retaining pharmacy data
+    Given the application has saved pharmacy data
+    When the user uninstalls PharmaSys
+    Then the program files and shortcuts are removed
+    And the user's local database remains available for recovery
+```
+
+---
+
 ### US-22: Drug-to-Drug Interaction Warning (Could Have)
 ```gherkin
 Feature: Drug-to-Drug Interaction Warning
