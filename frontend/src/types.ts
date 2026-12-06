@@ -7,6 +7,25 @@ export interface User {
   role: Role;
 }
 
+export interface StaffMember extends User {
+  is_active: boolean;
+}
+
+export interface NewStaffMember {
+  email: string;
+  full_name: string;
+  password: string;
+  role: Role;
+}
+
+export interface StaffUpdate {
+  email?: string;
+  full_name?: string;
+  password?: string;
+  role?: Role;
+  is_active?: boolean;
+}
+
 export interface LoginResult {
   access_token: string;
   token_type: string;
@@ -67,6 +86,36 @@ export interface DashboardSummary {
   low_stock_count: number;
   expiring_soon_count: number;
   recent_sales: Sale[];
+}
+
+export interface SalesReportPeriod {
+  total_revenue: number;
+  invoice_count: number;
+  cash_revenue: number;
+  card_revenue: number;
+  gross_profit: number | null;
+  costed_invoice_count: number;
+  uncosted_invoice_count: number;
+  profit_coverage_percent: number;
+}
+
+export interface DailySalesReport extends SalesReportPeriod {
+  report_date: string;
+}
+
+export interface WeeklySalesReport extends SalesReportPeriod {
+  start_date: string;
+  end_date: string;
+  is_partial: boolean;
+}
+
+export interface SalesReport extends SalesReportPeriod {
+  start_date: string;
+  end_date: string;
+  timezone_name: string;
+  average_invoice: number;
+  daily: DailySalesReport[];
+  weekly: WeeklySalesReport[];
 }
 
 export interface CheckoutSettings {

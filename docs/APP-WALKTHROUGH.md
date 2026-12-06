@@ -66,6 +66,21 @@ Routers do not query the database or implement business rules. The service depen
 
 All three members should trace this flow in the code, explain the answer in their own words, then change one small behavior and explain how they checked it.
 
+## Staff accounts, end to end
+
+1. An admin opens **Staff** and requests **GET /api/staff**. The route requires `AdminUser` and the repository scopes the results to that admin's pharmacy.
+2. **Add team member** collects a normalized email, name, role, and initial password. **POST /api/staff** validates the input and stores only a bcrypt password hash.
+3. **PATCH /api/staff/{id}** updates the selected account. Passwords can be reset without reading the old password, and a member can be deactivated without deleting past sale records.
+4. The service rejects changes outside the admin's pharmacy, duplicate email addresses, and deactivating or demoting the final active administrator.
+5. `get_current_user` checks `is_active` on each request, so deactivated accounts lose access immediately even if a browser still has an unexpired token.
+
+### Staff account walkthrough questions
+
+- Why does the API enforce the admin role when the staff navigation does not show this page?
+- How can an account password be changed without exposing its current password?
+- What happens to a deactivated account's existing token on its next request?
+- Why does the service prevent the last active administrator from being deactivated?
+
 ## Staff shifts and drawer reconciliation
 
 1. A staff member opens **My shift** and records the cash float in the drawer. `POST /api/shifts/start` creates an attendance record for that signed-in user and pharmacy.
@@ -100,3 +115,18 @@ The demo catalog contains ordinary, low-stock, and expired records so the team c
 - What does the rollback protect if one cart item succeeds but a later item is unavailable?
 - Why does the admin discount control disappear for a staff account, and where is the real permission check?
 - Which steps should the cashier be able to complete without moving a mouse?
+
+## Sales reports, end to end
+
+1. An admin opens **Sales reports**, selects the first and last pharmacy-local dates, and applies the range. The API rejects future dates, reversed ranges, ranges longer than one year, and non-admin users.
+2. **GET /api/reports/sales** streams the matching invoices for the signed-in admin's pharmacy. Date boundaries are converted from Africa/Cairo to UTC so invoices near midnight land on the correct pharmacy day.
+3. The service groups collected invoice totals and cash/card payments by local day, then rolls the same values into Monday-to-Sunday weeks. The report page shows daily revenue, weekly summaries, and a CSV export.
+4. Gross profit uses the unit-cost snapshot saved on each sold line, not today's inventory cost. An invoice counts toward profit only when every line has a recorded cost; uncosted invoices remain visible in revenue and are shown in the coverage count.
+5. The additive startup migration adds nullable cost columns for older SQLite databases. Existing medicines and historical sale lines keep an unknown cost until a cost is entered or new sales are recorded.
+
+### Sales report walkthrough questions
+
+- Why is the sale-line cost copied at checkout instead of reading the medicine's current cost later?
+- How does the API keep one pharmacy's sales out of another pharmacy's report?
+- Why can an invoice contribute to revenue while being excluded from gross profit?
+- What happens to a sale recorded just before local midnight in Cairo?

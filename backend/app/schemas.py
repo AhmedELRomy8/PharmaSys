@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class UserRead(BaseModel):
@@ -12,6 +12,55 @@ class UserRead(BaseModel):
     role: Literal["ADMIN", "STAFF"]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class StaffRead(UserRead):
+    is_active: bool
+
+
+class StaffCreate(BaseModel):
+    email: str = Field(min_length=6, max_length=255)
+    full_name: str = Field(min_length=2, max_length=160)
+    password: str = Field(min_length=12, max_length=128)
+    role: Literal["ADMIN", "STAFF"] = "STAFF"
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if "@" not in normalized or "." not in normalized.rsplit("@", 1)[-1] or any(char.isspace() for char in normalized):
+            raise ValueError("Enter a valid email address.")
+        return normalized
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        normalized = " ".join(value.split())
+        if len(normalized) < 2:
+            raise ValueError("Enter the staff member's full name.")
+        return normalized
+
+
+class StaffUpdate(BaseModel):
+    email: str | None = Field(default=None, min_length=6, max_length=255)
+    full_name: str | None = Field(default=None, min_length=2, max_length=160)
+    password: str | None = Field(default=None, min_length=12, max_length=128)
+    role: Literal["ADMIN", "STAFF"] | None = None
+    is_active: bool | None = None
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return StaffCreate.normalize_email(value)
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return StaffCreate.normalize_name(value)
 
 
 class LoginRequest(BaseModel):
@@ -44,6 +93,7 @@ class MedicineRead(MedicineCreate):
     id: int
     is_active: bool = True
     unit_price: float
+    unit_cost: float | None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -124,3 +174,46 @@ class ShiftRead(BaseModel):
     invoice_count: int
     expected_cash: float
     variance: float | None
+
+
+class DailySalesReport(BaseModel):
+    report_date: date
+    total_revenue: float
+    invoice_count: int
+    cash_revenue: float
+    card_revenue: float
+    gross_profit: float | None
+    costed_invoice_count: int
+    uncosted_invoice_count: int
+    profit_coverage_percent: float
+
+
+class WeeklySalesReport(BaseModel):
+    start_date: date
+    end_date: date
+    is_partial: bool
+    total_revenue: float
+    invoice_count: int
+    cash_revenue: float
+    card_revenue: float
+    gross_profit: float | None
+    costed_invoice_count: int
+    uncosted_invoice_count: int
+    profit_coverage_percent: float
+
+
+class SalesReportRead(BaseModel):
+    start_date: date
+    end_date: date
+    timezone_name: str
+    total_revenue: float
+    invoice_count: int
+    average_invoice: float
+    cash_revenue: float
+    card_revenue: float
+    gross_profit: float | None
+    costed_invoice_count: int
+    uncosted_invoice_count: int
+    profit_coverage_percent: float
+    daily: list[DailySalesReport]
+    weekly: list[WeeklySalesReport]

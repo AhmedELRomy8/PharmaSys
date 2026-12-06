@@ -1,17 +1,19 @@
 import {
   Boxes,
+  ChartColumnIncreasing,
   Clock3,
   LayoutDashboard,
   LogOut,
   Menu,
   Pill,
   ShoppingBasket,
+  Users,
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { User } from "../types";
 
-export type PageKey = "dashboard" | "pos" | "inventory" | "shifts";
+export type PageKey = "dashboard" | "pos" | "inventory" | "staff" | "shifts" | "reports";
 
 interface AppShellProps {
   user: User;
@@ -25,7 +27,9 @@ const adminNavigation = [
   { id: "dashboard" as const, label: "Overview", icon: LayoutDashboard },
   { id: "pos" as const, label: "Point of sale", icon: ShoppingBasket },
   { id: "inventory" as const, label: "Inventory", icon: Pill },
+  { id: "staff" as const, label: "Staff", icon: Users },
   { id: "shifts" as const, label: "Shifts", icon: Clock3 },
+  { id: "reports" as const, label: "Sales reports", icon: ChartColumnIncreasing },
 ];
 
 const staffNavigation = [
