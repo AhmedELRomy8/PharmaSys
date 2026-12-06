@@ -28,6 +28,7 @@ const adminNavigation = [
 
 const staffNavigation = [
   { id: "pos" as const, label: "Point of sale", icon: ShoppingBasket },
+  { id: "inventory" as const, label: "Inventory", icon: Pill },
 ];
 
 export default function AppShell({ user, page, onPageChange, onLogout, children }: AppShellProps) {

@@ -110,6 +110,21 @@ Inventory supports a `/` keyboard shortcut to focus search and Escape to clear a
 - Why do expired units stay visible in the table but not count as sellable stock?
 - Why does checkout keep a cost snapshot on the sale item instead of reading the medicine's current cost later?
 
+### Barcode label printing, end to end
+
+1. An admin can leave the barcode blank when adding a medicine. **MedicineService** assigns a random pharmacy-internal value with a `PS` prefix and persists it under the same pharmacy/barcode uniqueness constraint as a supplied barcode.
+2. Staff can open the read-only inventory view. The staff view exposes catalog search and label printing, while add, edit, and discontinue actions remain admin-only.
+3. Choosing **Label** renders the saved barcode as Code 128 with **JsBarcode**, shows a preview, and lets staff choose up to 24 copies.
+4. **Print** opens the browser print dialog with an A4 layout of 24 labels arranged as 3 columns × 8 rows. Each 64 × 34 mm label includes the medicine name, strength/package, barcode, and readable barcode value.
+5. Scanning the printed value in the POS follows the existing exact-barcode lookup path because the internal value is stored in the medicine catalog.
+
+### Barcode label walkthrough questions
+
+- Which layer assigns an internal barcode, and why is it persisted before printing?
+- Which staff actions remain unavailable in the inventory view, and where does the API enforce admin permissions?
+- Why does the label use Code 128, and how does the scanner's keyboard input resolve the printed value?
+- What printer scaling option should be selected to align labels on the documented sheet layout?
+
 ## Admin dashboard, end to end
 
 1. The **Overview** page requests **GET /api/dashboard/summary** and the current medicine catalog. It refreshes automatically once a minute and can be refreshed manually.

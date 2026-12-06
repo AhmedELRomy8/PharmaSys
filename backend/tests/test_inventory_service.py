@@ -98,6 +98,33 @@ async def test_create_medicine_keeps_optional_unit_cost() -> None:
 
 
 @pytest.mark.asyncio
+async def test_create_medicine_assigns_internal_barcode_when_blank() -> None:
+    repository = MemoryMedicineRepository()
+    details = MedicineCreate.model_validate(
+        {
+            **medicine_details(date.today() + timedelta(days=120)).model_dump(),
+            "barcode": None,
+        }
+    )
+
+    result = await MedicineService(repository).create(admin_user(), details)
+
+    assert result.barcode.startswith("PS")
+    assert len(result.barcode) == 18
+    assert result.barcode.isascii()
+
+
+@pytest.mark.asyncio
+async def test_create_medicine_trims_manual_barcode() -> None:
+    repository = MemoryMedicineRepository()
+    details = medicine_details(date.today() + timedelta(days=120)).model_copy(update={"barcode": "  123456789  "})
+
+    result = await MedicineService(repository).create(admin_user(), details)
+
+    assert result.barcode == "123456789"
+
+
+@pytest.mark.asyncio
 async def test_create_medicine_rejects_expiry_today() -> None:
     repository = MemoryMedicineRepository()
 
