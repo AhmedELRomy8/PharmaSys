@@ -34,6 +34,7 @@ class MedicineCreate(BaseModel):
     package_unit: str = Field(default="Box", max_length=60)
     manufacturer: str = Field(default="", max_length=120)
     unit_price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    unit_cost: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     stock_quantity: int = Field(ge=0)
     min_stock: int = Field(ge=0)
     expiry_date: date
@@ -48,6 +49,7 @@ class MedicineUpdate(BaseModel):
     package_unit: str | None = Field(default=None, max_length=60)
     manufacturer: str | None = Field(default=None, max_length=120)
     unit_price: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    unit_cost: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     stock_quantity: int | None = Field(default=None, ge=0)
     min_stock: int | None = Field(default=None, ge=0)
     expiry_date: date | None = None
@@ -57,6 +59,7 @@ class MedicineRead(MedicineCreate):
     id: int
     is_active: bool = True
     unit_price: float
+    unit_cost: float | None
 
     model_config = ConfigDict(from_attributes=True)
 

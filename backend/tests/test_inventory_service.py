@@ -46,7 +46,7 @@ def admin_user() -> User:
     )
 
 
-def medicine_details(expiry: date) -> MedicineCreate:
+def medicine_details(expiry: date, unit_cost: Decimal | None = None) -> MedicineCreate:
     return MedicineCreate(
         barcode="123456789",
         name="Sample medicine",
@@ -56,6 +56,7 @@ def medicine_details(expiry: date) -> MedicineCreate:
         package_unit="Box of 10",
         manufacturer="Example Labs",
         unit_price=Decimal("25.50"),
+        unit_cost=unit_cost,
         stock_quantity=12,
         min_stock=3,
         expiry_date=expiry,
@@ -86,6 +87,17 @@ async def test_create_medicine_assigns_the_signed_in_pharmacy() -> None:
 
 
 @pytest.mark.asyncio
+async def test_create_medicine_keeps_optional_unit_cost() -> None:
+    repository = MemoryMedicineRepository()
+    result = await MedicineService(repository).create(
+        admin_user(),
+        medicine_details(date.today() + timedelta(days=120), Decimal("17.25")),
+    )
+
+    assert result.unit_cost == Decimal("17.25")
+
+
+@pytest.mark.asyncio
 async def test_create_medicine_rejects_expiry_today() -> None:
     repository = MemoryMedicineRepository()
 
@@ -111,6 +123,22 @@ async def test_update_medicine_changes_price_dosage_and_stock_threshold() -> Non
     assert updated.unit_price == Decimal("31.25")
     assert updated.dosage == "20 mg"
     assert updated.min_stock == 9
+
+
+@pytest.mark.asyncio
+async def test_update_can_clear_an_unknown_or_outdated_unit_cost() -> None:
+    medicine = sample_medicine()
+    medicine.unit_cost = Decimal("17.25")
+    repository = MemoryMedicineRepository()
+    repository.items.append(medicine)
+
+    updated = await MedicineService(repository).update(
+        admin_user(),
+        medicine.id,
+        MedicineUpdate(unit_cost=None),
+    )
+
+    assert updated.unit_cost is None
 
 
 @pytest.mark.asyncio

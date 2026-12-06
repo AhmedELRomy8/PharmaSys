@@ -23,6 +23,7 @@ export interface Medicine {
   package_unit: string;
   manufacturer: string;
   unit_price: number;
+  unit_cost: number | null;
   stock_quantity: number;
   min_stock: number;
   expiry_date: string;
@@ -81,6 +82,7 @@ export interface NewMedicine {
   package_unit: string;
   manufacturer: string;
   unit_price: number;
+  unit_cost: number | null;
   stock_quantity: number;
   min_stock: number;
   expiry_date: string;

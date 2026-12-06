@@ -31,7 +31,7 @@ class MedicineService:
         values = changes.model_dump(exclude_unset=True)
         if not values:
             raise DomainError(422, "Provide at least one medicine field to update.")
-        if any(value is None for value in values.values()):
+        if any(value is None for field, value in values.items() if field != "unit_cost"):
             raise DomainError(422, "Medicine fields cannot be empty.")
         if "expiry_date" in values and values["expiry_date"] <= date.today():
             raise DomainError(422, "Expiry date must be in the future.")

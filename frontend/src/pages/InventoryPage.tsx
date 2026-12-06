@@ -15,6 +15,7 @@ const emptyMedicine: NewMedicine = {
   package_unit: "Box",
   manufacturer: "",
   unit_price: 0,
+  unit_cost: null,
   stock_quantity: 0,
   min_stock: 10,
   expiry_date: "",
@@ -106,6 +107,7 @@ export function InventoryPage() {
       package_unit: medicine.package_unit,
       manufacturer: medicine.manufacturer,
       unit_price: medicine.unit_price,
+      unit_cost: medicine.unit_cost,
       stock_quantity: medicine.stock_quantity,
       min_stock: medicine.min_stock,
       expiry_date: medicine.expiry_date,
@@ -246,7 +248,12 @@ export function InventoryPage() {
                         <strong className={low ? "stock-low" : "stock-normal"}>{medicine.stock_quantity}</strong>
                         <small className="stock-threshold">Threshold {medicine.min_stock}</small>
                       </td>
-                      <td className="price-cell">{formatCurrency(medicine.unit_price)}</td>
+                      <td className="price-cell">
+                        <strong>{formatCurrency(medicine.unit_price)}</strong>
+                        <small className={medicine.unit_cost === null ? "cost-cell-detail cost-untracked" : "cost-cell-detail"}>
+                          {medicine.unit_cost === null ? "Cost not recorded" : `Cost ${formatCurrency(medicine.unit_cost)}`}
+                        </small>
+                      </td>
                       <td><span className="table-muted"><CalendarClock size={14} /> {formatDate(medicine.expiry_date)}</span></td>
                       <td>
                         <span className={"status-badge " + (expired ? "status-danger" : low || soon ? "status-warning" : "status-good")}>
@@ -312,6 +319,10 @@ export function InventoryPage() {
               <label>Package unit<input required value={draft.package_unit} onChange={(e) => setDraft({ ...draft, package_unit: e.target.value })} /></label>
               <label>Manufacturer<input value={draft.manufacturer} onChange={(e) => setDraft({ ...draft, manufacturer: e.target.value })} /></label>
               <label>Unit price (EGP)<input required type="number" min="0.01" step="0.01" value={draft.unit_price || ""} onChange={(e) => setDraft({ ...draft, unit_price: Number(e.target.value) })} /></label>
+              <label>Unit cost (EGP)
+                <input type="number" min="0.01" step="0.01" value={draft.unit_cost ?? ""} onChange={(e) => setDraft({ ...draft, unit_cost: e.target.value === "" ? null : Number(e.target.value) })} aria-describedby="medicine-cost-help" />
+                <small id="medicine-cost-help">Optional purchase cost per package; used for gross profit reports.</small>
+              </label>
               <label>{editingMedicine ? "Stock quantity" : "Starting stock"}<input required type="number" min="0" step="1" value={draft.stock_quantity} onChange={(e) => setDraft({ ...draft, stock_quantity: Number(e.target.value) })} /></label>
               <label>Low-stock threshold<input required type="number" min="0" step="1" value={draft.min_stock} onChange={(e) => setDraft({ ...draft, min_stock: Number(e.target.value) })} /></label>
               <label className="field-span-two">Expiry date<input required type="date" min={new Date().toISOString().slice(0, 10)} value={draft.expiry_date} onChange={(e) => setDraft({ ...draft, expiry_date: e.target.value })} /></label>
