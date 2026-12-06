@@ -13,6 +13,10 @@ export interface LoginResult {
   user: User;
 }
 
+export interface SetupStatus {
+  required: boolean;
+}
+
 export interface Medicine {
   id: number;
   barcode: string;

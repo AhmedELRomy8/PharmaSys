@@ -2,7 +2,7 @@
 
 **A pharmacy management MVP for the Damanhour University Hospital pharmacy.**
 
-The current web MVP includes secure sign-in, a barcode-friendly point of sale, transactional checkout, staff shifts, inventory and cost tracking, an admin dashboard, sales reports, and barcode label printing. Multi-tenant deployment, returns, device integrations, and the Windows desktop installer remain planned work.
+The current web MVP includes secure sign-in, a barcode-friendly point of sale, transactional checkout, staff shifts, inventory and cost tracking, an admin dashboard, sales reports, barcode label printing, and a Windows desktop installer. Multi-tenant deployment, returns, and device integrations remain planned work.
 
 > Software Engineering Final Project · Faculty of Computers and Information, Damanhour University · 2027
 
@@ -76,6 +76,7 @@ Hospital pharmacies lose time to manual sales logs, expired stock, and limited r
 - Admin dashboard with daily sales, order count, sellable units, low-stock and expiry metrics, and recent invoices
 - Daily and weekly sales reports with CSV export and gross profit coverage details
 - Internal barcode assignment for new medicines and printable 3 × 8 A4 adhesive labels; staff can print from the read-only inventory view
+- Windows x64 NSIS installer with an embedded local API, first-run administrator setup, and a per-user SQLite database
 - Responsive layouts, keyboard scanner input, F2 checkout, visible focus states, and accessible status messages
 - SQLite demo database and seeded sample accounts/catalog for local development
 
@@ -165,7 +166,7 @@ Every change reaches `main` through a reviewed pull request (GitHub Flow):
 
 ## Status
 
-Labs 01–04 — repository workflow, requirements, UML, and architecture — are complete. The current review branches cover sign-in, POS checkout, staff shifts and drawer reconciliation, inventory and cost capture, staff accounts, period reports, the admin dashboard, and barcode label printing. Remaining planned stories include returns, camera/device integration, interaction warnings, generic alternatives, purchase-order drafts, digital receipts, dark mode, and the Windows installer. A production database migration and final packaging checks are still pending.
+Labs 01–04 — repository workflow, requirements, UML, and architecture — are complete. The current review branches cover sign-in, POS checkout, staff shifts and drawer reconciliation, inventory and cost capture, staff accounts, period reports, the admin dashboard, barcode labels, and the Windows installer build. Remaining planned stories include returns, camera/device integration, interaction warnings, generic alternatives, purchase-order drafts, digital receipts, and dark mode. The installer has not been exercised on a clean Windows VM, and cloud sync, production database migrations, and code signing remain pending.
 
 ### Lab Deliverables Index
 * **Lab 01 (Version Control & Team Collaboration):**

@@ -1,6 +1,8 @@
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import DomainError
 from app.models import User
 
 
@@ -14,3 +16,16 @@ class SQLAlchemyUserRepository:
 
     async def by_id(self, user_id: int) -> User | None:
         return await self.session.get(User, user_id)
+
+    async def count(self) -> int:
+        return int((await self.session.scalar(select(func.count(User.id)))) or 0)
+
+    async def add(self, user: User) -> User:
+        self.session.add(user)
+        try:
+            await self.session.commit()
+        except IntegrityError as error:
+            await self.session.rollback()
+            raise DomainError(409, "The initial administrator already exists. Sign in to continue.") from error
+        await self.session.refresh(user)
+        return user

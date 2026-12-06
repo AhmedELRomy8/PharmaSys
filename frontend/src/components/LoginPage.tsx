@@ -8,8 +8,9 @@ interface LoginPageProps {
 }
 
 export default function LoginPage({ onSignedIn }: LoginPageProps) {
-  const [email, setEmail] = useState("cashier@pharmasys.app");
-  const [password, setPassword] = useState("Pharmacy123!");
+  const isDesktop = window.pharmasys?.isDesktop === true;
+  const [email, setEmail] = useState(isDesktop ? "" : "cashier@pharmasys.app");
+  const [password, setPassword] = useState(isDesktop ? "" : "Pharmacy123!");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -97,7 +98,7 @@ export default function LoginPage({ onSignedIn }: LoginPageProps) {
             </button>
           </form>
 
-          <div className="demo-access">
+          {!isDesktop && <div className="demo-access">
             <div className="demo-access-title">
               <span className="status-dot" />
               <div>
@@ -116,9 +117,9 @@ export default function LoginPage({ onSignedIn }: LoginPageProps) {
             >
               {email.startsWith("admin") ? "Use staff demo" : "Use admin demo"}
             </button>
-          </div>
+          </div>}
 
-          <p className="login-footnote">Demo credentials are for local development only.</p>
+          <p className="login-footnote">{isDesktop ? "Sign in with the admin account created for this installation." : "Demo credentials are for local development only."}</p>
         </div>
       </section>
       <footer className="login-footer">

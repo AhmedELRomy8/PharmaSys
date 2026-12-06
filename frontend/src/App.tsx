@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { currentUser, getToken, saveToken } from "./api";
+import { currentUser, getToken, saveToken, setupStatus } from "./api";
 import AppShell, { type PageKey } from "./components/AppShell";
 import LoginPage from "./components/LoginPage";
+import SetupPage from "./components/SetupPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { PointOfSalePage } from "./pages/PointOfSalePage";
@@ -9,17 +10,24 @@ import type { User } from "./types";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
+  const [setupRequired, setSetupRequired] = useState(false);
   const [page, setPage] = useState<PageKey>("pos");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (!getToken()) {
-      setReady(true);
+      setupStatus()
+        .then((status) => setSetupRequired(status.required))
+        .catch(() => setSetupRequired(false))
+        .finally(() => setReady(true));
       return;
     }
     currentUser()
       .then(setUser)
-      .catch(() => saveToken(null))
+      .catch(() => {
+        saveToken(null);
+        setSetupRequired(false);
+      })
       .finally(() => setReady(true));
   }, []);
 
@@ -39,6 +47,9 @@ export default function App() {
   }
 
   if (!user) {
+    if (setupRequired) {
+      return <SetupPage onSignedIn={(admin) => { setSetupRequired(false); setUser(admin); }} />;
+    }
     return (
       <LoginPage
         onSignedIn={(signedInUser) => {
