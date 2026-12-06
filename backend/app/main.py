@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, catalog, dashboard, medicines, sales, setup
+from app.api import auth, catalog, dashboard, medicines, reports, sales, setup, shifts, staff
 from app.core.config import settings
 from app.core.errors import DomainError
 from app.db import SessionFactory, create_schema
@@ -52,3 +52,6 @@ app.include_router(catalog.router, prefix="/api")
 app.include_router(medicines.router, prefix="/api")
 app.include_router(sales.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
+app.include_router(staff.router, prefix="/api")
+app.include_router(reports.router, prefix="/api")
+app.include_router(shifts.router, prefix="/api")

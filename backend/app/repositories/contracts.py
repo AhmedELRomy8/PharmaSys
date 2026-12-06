@@ -1,15 +1,20 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from typing import Protocol
 
-from app.models import Medicine, Sale, User
+from app.models import Medicine, Sale, Shift, User
 
 
 class UserRepository(Protocol):
     async def by_email(self, email: str) -> User | None: ...
     async def by_id(self, user_id: int) -> User | None: ...
     async def count(self) -> int: ...
+    async def list_for_pharmacy(self, pharmacy_id: str) -> list[User]: ...
     async def add(self, user: User) -> User: ...
+    async def save(self, user: User) -> User: ...
+    async def active_admin_count(self, pharmacy_id: str) -> int: ...
 
 
 class MedicineRepository(Protocol):
@@ -33,3 +38,33 @@ class SaleRepository(Protocol):
 
 class DashboardRepository(Protocol):
     async def inventory_counts(self, pharmacy_id: str, today: date, expiry_cutoff: date) -> tuple[int, int, int]: ...
+
+
+class ShiftRepository(Protocol):
+    async def active_for_user(self, pharmacy_id: str, user_id: int) -> Shift | None: ...
+    async def by_id(self, shift_id: int) -> Shift | None: ...
+    async def add(self, shift: Shift) -> Shift: ...
+    async def close_open(self, shift: Shift, ended_at: datetime, closing_cash: Decimal) -> Shift: ...
+    async def detail_for_shift(self, shift_id: int, pharmacy_id: str) -> tuple[Shift, str, Decimal, int] | None: ...
+    async def list_for_pharmacy(self, pharmacy_id: str, limit: int = 100) -> list[tuple[Shift, str, Decimal, int]]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SalesReportRow:
+    sale_id: int
+    created_at: datetime
+    total: Decimal
+    subtotal: Decimal
+    discount: Decimal
+    payment_method: str
+    quantity: int | None
+    unit_cost: Decimal | None
+
+
+class ReportingRepository(Protocol):
+    def iter_sale_rows(
+        self,
+        pharmacy_id: str,
+        start_at: datetime,
+        end_at: datetime,
+    ) -> AsyncIterator[SalesReportRow]: ...

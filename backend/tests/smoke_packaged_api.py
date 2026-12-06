@@ -1,20 +1,22 @@
 """Run against the bundled Windows API using a disposable database and account."""
 
 from contextlib import contextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 
-EXE = Path(__file__).resolve().parents[2] / "frontend/release/win-unpacked/resources/backend/PharmaSysBackend.exe"
+DEFAULT_EXE = Path(__file__).resolve().parents[2] / "frontend/release/win-unpacked/resources/backend/PharmaSysBackend.exe"
 
 
 def request(base, route, payload=None, token=None):
@@ -27,7 +29,7 @@ def request(base, route, payload=None, token=None):
 
 
 @contextmanager
-def running_api(directory, secret):
+def running_api(executable, directory, secret):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -35,7 +37,7 @@ def running_api(directory, secret):
                PHARMASYS_ALLOW_INITIAL_ADMIN_SETUP="true", PHARMASYS_SEED_DEMO_DATA="false",
                PHARMASYS_DATABASE_URL="sqlite+aiosqlite:///./smoke.db", PHARMASYS_SECRET_KEY=secret)
     base = f"http://127.0.0.1:{port}/api"
-    with subprocess.Popen([str(EXE)], cwd=directory, env=env, creationflags=subprocess.CREATE_NO_WINDOW) as process:
+    with subprocess.Popen([str(executable)], cwd=directory, env=env, creationflags=subprocess.CREATE_NO_WINDOW) as process:
         try:
             for _ in range(100):
                 if process.poll() is not None:
@@ -53,12 +55,12 @@ def running_api(directory, secret):
             process.wait(timeout=10)
 
 
-def main():
+def main(executable):
     with tempfile.TemporaryDirectory(prefix="PharmaSys smoke ") as directory:
         secret = secrets.token_urlsafe(40)
         credentials = {"email": "qa@example.test", "password": secrets.token_urlsafe(24)}
         admin = dict(credentials, full_name="Packaging QA")
-        with running_api(directory, secret) as base:
+        with running_api(executable, directory, secret) as base:
             assert request(base, "/setup/status")["required"]
             token = request(base, "/setup/admin", admin)["access_token"]
             assert request(base, "/auth/me", token=token)["role"] == "ADMIN"
@@ -73,16 +75,27 @@ def main():
                 "expiry_date": (date.today() + timedelta(days=400)).isoformat(),
             }, token)
             assert item["barcode"].startswith("PS")
+            staff = {"email": "cashier@example.test", "password": secrets.token_urlsafe(24)}
+            request(base, "/staff", dict(staff, full_name="Test Cashier", role="STAFF"), token)
+            cashier = request(base, "/auth/login", staff)["access_token"]
+            shift = request(base, "/shifts/start", {"opening_cash": 20}, cashier)
             sale = request(base, "/sales", {"payment_method": "CASH", "amount_received": 10,
-                           "items": [{"medicine_id": item["id"], "quantity": 1}]}, token)
+                           "items": [{"medicine_id": item["id"], "quantity": 1}]}, cashier)
             assert sale["total"] == 5 and sale["change_due"] == 5
-        with running_api(directory, secret) as base:
+            closed = request(base, f"/shifts/{shift['id']}/end", {"closing_cash": 25}, cashier)
+            assert closed["variance"] == 0 and closed["invoice_count"] == 1
+            # The API persists its sale timestamps as UTC, including with naive SQLite datetimes.
+            sold = datetime.fromisoformat(sale["created_at"]).replace(tzinfo=timezone.utc)
+            day = sold.astimezone(ZoneInfo("Africa/Cairo")).date().isoformat()
+            report = request(base, f"/reports/sales?start_date={day}&end_date={day}", token=token)
+            assert report["total_revenue"] == 5 and report["gross_profit"] == 3
+        with running_api(executable, directory, secret) as base:
             assert not request(base, "/setup/status")["required"]
             token = request(base, "/auth/login", credentials)["access_token"]
             catalog = request(base, "/medicines", token=token)
             assert len(catalog) == 1 and catalog[0]["stock_quantity"] == 2
-    print("Packaged API passed setup, login, checkout, and restart checks.")
+    print("Packaged API passed setup, staff login, checkout, drawer, reporting, and restart checks.")
 
 
 if __name__ == "__main__":
-    main()
+    main(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else DEFAULT_EXE)

@@ -7,6 +7,25 @@ export interface User {
   role: Role;
 }
 
+export interface StaffMember extends User {
+  is_active: boolean;
+}
+
+export interface NewStaffMember {
+  email: string;
+  full_name: string;
+  password: string;
+  role: Role;
+}
+
+export interface StaffUpdate {
+  email?: string;
+  full_name?: string;
+  password?: string;
+  role?: Role;
+  is_active?: boolean;
+}
+
 export interface LoginResult {
   access_token: string;
   token_type: string;
@@ -73,8 +92,52 @@ export interface DashboardSummary {
   recent_sales: Sale[];
 }
 
+export interface SalesReportPeriod {
+  total_revenue: number;
+  invoice_count: number;
+  cash_revenue: number;
+  card_revenue: number;
+  gross_profit: number | null;
+  costed_invoice_count: number;
+  uncosted_invoice_count: number;
+  profit_coverage_percent: number;
+}
+
+export interface DailySalesReport extends SalesReportPeriod {
+  report_date: string;
+}
+
+export interface WeeklySalesReport extends SalesReportPeriod {
+  start_date: string;
+  end_date: string;
+  is_partial: boolean;
+}
+
+export interface SalesReport extends SalesReportPeriod {
+  start_date: string;
+  end_date: string;
+  timezone_name: string;
+  average_invoice: number;
+  daily: DailySalesReport[];
+  weekly: WeeklySalesReport[];
+}
+
 export interface CheckoutSettings {
   tax_rate_percent: number;
+}
+
+export interface ShiftRecord {
+  id: number;
+  user_id: number;
+  user_full_name: string;
+  started_at: string;
+  ended_at: string | null;
+  opening_cash: number;
+  closing_cash: number | null;
+  cash_sales_total: number;
+  invoice_count: number;
+  expected_cash: number;
+  variance: number | null;
 }
 
 export interface NewMedicine {
@@ -86,7 +149,7 @@ export interface NewMedicine {
   package_unit: string;
   manufacturer: string;
   unit_price: number;
-  unit_cost: number | null;
+  unit_cost?: number | null;
   stock_quantity: number;
   min_stock: number;
   expiry_date: string;
