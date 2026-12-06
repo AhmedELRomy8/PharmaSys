@@ -163,7 +163,7 @@ Every change reaches `main` through a reviewed pull request (GitHub Flow):
 
 ## Status
 
-Labs 01–04 — repository workflow, requirements, UML, and architecture — are complete. The current working MVP covers sign-in, POS checkout, inventory management, and the admin dashboard. The next development scope includes staff shifts, period reports, device integrations, and desktop packaging; the production database migration is also pending.
+Labs 01–04 — repository workflow, requirements, UML, and architecture — are complete. The current review branches cover sign-in, POS checkout, staff shifts and drawer reconciliation, inventory and cost capture, staff accounts, period reports, and the admin dashboard. Remaining planned stories include barcode labels, returns, device integration, generic alternatives, purchase-order drafts, WhatsApp/SMS receipts, dark mode, and the Windows installer. A production database migration and final packaging checks are still pending.
 
 ### Lab Deliverables Index
 * **Lab 01 (Version Control & Team Collaboration):**

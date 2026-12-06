@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date
 from decimal import Decimal
 from typing import cast
 from uuid import uuid4
@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.errors import DomainError
+from app.core.clock import pharmacy_day_bounds_utc
 from app.models import Medicine, Sale
 
 
@@ -64,8 +65,7 @@ class SQLAlchemySaleRepository:
         return list(result.scalars().all())
 
     async def totals_for_day(self, pharmacy_id: str, start: date, end: date) -> tuple[Decimal, int]:
-        start_at = datetime.combine(start, time.min, tzinfo=timezone.utc)
-        end_at = datetime.combine(end + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        start_at, end_at = pharmacy_day_bounds_utc(start, end)
         result = await self.session.execute(
             select(func.coalesce(func.sum(Sale.total), 0), func.count(Sale.id)).where(
                 Sale.pharmacy_id == pharmacy_id,

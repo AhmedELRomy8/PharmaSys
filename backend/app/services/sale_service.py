@@ -1,7 +1,8 @@
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from app.core.config import settings
+from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.models import Sale, SaleItem, User
 from app.repositories.contracts import MedicineRepository, SaleRepository
@@ -20,7 +21,7 @@ class SaleService:
         self.sales = sales
 
     async def checkout(self, user: User, request: SaleCreate) -> Sale:
-        today = date.today()
+        today = pharmacy_today()
         consolidated: dict[int, int] = {}
         for line in request.items:
             consolidated[line.medicine_id] = consolidated.get(line.medicine_id, 0) + line.quantity

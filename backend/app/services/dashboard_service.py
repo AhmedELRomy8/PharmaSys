@@ -1,5 +1,6 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
+from app.core.clock import pharmacy_today
 from app.models import User
 from app.repositories.contracts import DashboardRepository, SaleRepository
 from app.schemas import DashboardSummary
@@ -11,7 +12,7 @@ class DashboardService:
         self.sales = sales
 
     async def summary(self, user: User) -> DashboardSummary:
-        today = date.today()
+        today = pharmacy_today()
         stock, low_stock, expiring = await self.dashboard.inventory_counts(
             user.pharmacy_id,
             today,

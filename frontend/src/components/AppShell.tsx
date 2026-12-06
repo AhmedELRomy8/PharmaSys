@@ -43,6 +43,7 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
     weekday: "short",
     day: "numeric",
     month: "short",
+    timeZone: "Africa/Cairo",
   }).format(new Date());
 
   function navigate(nextPage: PageKey) {
