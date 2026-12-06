@@ -285,6 +285,25 @@ Feature: Complete Sale and Print Invoice
 
 ---
 
+### US-19: Generate and Print Barcode Labels (Should Have)
+```gherkin
+Feature: Generate and print barcode labels
+
+  Scenario: Assign an internal barcode to a medicine without one
+    Given an admin adds a medicine and leaves the barcode field empty
+    When the medicine is saved
+    Then the catalog stores a unique internal Code 128 barcode
+    And the new barcode is available to POS barcode search
+
+  Scenario: Staff prints adhesive labels for a medicine
+    Given a staff member opens the inventory catalog
+    When the staff member chooses Label for a medicine and selects a copy count from 1 to 24
+    Then the system previews the medicine name, strength, and scannable barcode
+    And the print layout places copies on an A4 sheet with 3 columns and 8 rows of 64 by 34 mm labels
+```
+
+---
+
 ### US-22: Drug-to-Drug Interaction Warning (Could Have)
 ```gherkin
 Feature: Drug-to-Drug Interaction Warning

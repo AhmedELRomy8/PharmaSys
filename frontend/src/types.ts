@@ -74,7 +74,7 @@ export interface CheckoutSettings {
 }
 
 export interface NewMedicine {
-  barcode: string;
+  barcode: string | null;
   name: string;
   generic_name: string;
   dosage: string;

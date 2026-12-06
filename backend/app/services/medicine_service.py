@@ -1,3 +1,5 @@
+import secrets
+
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.core.config import settings
@@ -16,9 +18,15 @@ class MedicineService:
     async def create(self, user: User, details: MedicineCreate) -> Medicine:
         if details.expiry_date <= pharmacy_today():
             raise DomainError(422, "Expiry date must be in the future.")
+        barcode = (details.barcode or "").strip()
+        if barcode and len(barcode) < 3:
+            raise DomainError(422, "Barcode must contain at least three characters.")
+        if not barcode:
+            barcode = f"PS{secrets.token_hex(8).upper()}"
         medicine = Medicine(
             pharmacy_id=user.pharmacy_id or settings.default_pharmacy_id,
-            **details.model_dump(),
+            barcode=barcode,
+            **details.model_dump(exclude={"barcode"}),
         )
         return await self.medicines.add(medicine)
 

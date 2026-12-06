@@ -43,10 +43,29 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
-    const detail = payload && typeof payload.detail === "string" ? payload.detail : "Something went wrong.";
-    throw new Error(detail);
+    throw new Error(readErrorDetail(payload));
   }
   return payload as T;
+}
+
+function readErrorDetail(payload: unknown): string {
+  if (!payload || typeof payload !== "object" || !("detail" in payload)) return "Something went wrong.";
+  const detail = payload.detail;
+  if (typeof detail === "string") return detail;
+  if (!Array.isArray(detail)) return "Something went wrong.";
+
+  const issues = detail.flatMap((issue: unknown) => {
+    if (!issue || typeof issue !== "object") return [];
+    const record = issue as { loc?: unknown; msg?: unknown };
+    if (typeof record.msg !== "string") return [];
+    const location = Array.isArray(record.loc) ? record.loc.at(-1) : null;
+    const field = typeof location === "string"
+      ? location.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())
+      : "";
+    return [field ? `${field}: ${record.msg}` : record.msg];
+  });
+
+  return issues.length ? issues.join("; ") : "Something went wrong.";
 }
 
 export function login(email: string, password: string): Promise<LoginResult> {
@@ -68,7 +87,7 @@ export function listMedicines(search = ""): Promise<Medicine[]> {
 export function addMedicine(medicine: NewMedicine): Promise<Medicine> {
   return request<Medicine>("/medicines", {
     method: "POST",
-    body: JSON.stringify(medicine),
+    body: JSON.stringify({ ...medicine, barcode: medicine.barcode?.trim() || null }),
   });
 }
 

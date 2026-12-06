@@ -1,10 +1,16 @@
-import { Archive, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Search, X } from "lucide-react";
+import { Archive, Barcode, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Printer, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import JsBarcode from "jsbarcode";
 import { addMedicine, discontinueMedicine, listMedicines, updateMedicine } from "../api";
 import { formatCurrency, formatDate } from "../format";
 import type { Medicine, NewMedicine } from "../types";
 
 type InventoryFilter = "All medicines" | "Low stock" | "Expiring soon";
+
+interface InventoryPageProps {
+  canManage: boolean;
+}
 
 const emptyMedicine: NewMedicine = {
   barcode: "",
@@ -21,18 +27,23 @@ const emptyMedicine: NewMedicine = {
   expiry_date: "",
 };
 
-export function InventoryPage() {
+export function InventoryPage({ canManage }: InventoryPageProps) {
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InventoryFilter>("All medicines");
   const [showMedicineForm, setShowMedicineForm] = useState(false);
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
   const [draft, setDraft] = useState<NewMedicine>(emptyMedicine);
+  const [labelMedicine, setLabelMedicine] = useState<Medicine | null>(null);
+  const [labelCopies, setLabelCopies] = useState(1);
+  const [barcodeError, setBarcodeError] = useState("");
+  const [barcodeReady, setBarcodeReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
+  const barcodePreview = useRef<SVGSVGElement>(null);
 
   async function refresh() {
     setLoading(true);
@@ -49,6 +60,32 @@ export function InventoryPage() {
   useEffect(() => {
     void refresh();
   }, []);
+
+  useEffect(() => {
+    if (!labelMedicine || !barcodePreview.current) return;
+    setBarcodeReady(false);
+    setBarcodeError("");
+    try {
+      JsBarcode(barcodePreview.current, labelMedicine.barcode, {
+        format: "CODE128",
+        displayValue: false,
+        lineColor: "#111827",
+        width: 1.55,
+        height: 54,
+        margin: 0,
+      });
+      setBarcodeReady(true);
+    } catch {
+      barcodePreview.current.replaceChildren();
+      setBarcodeError("This barcode contains characters that cannot be printed as Code 128.");
+    }
+  }, [labelMedicine]);
+
+  useEffect(() => {
+    if (!labelMedicine) return;
+    document.body.classList.add("printing-label-sheet");
+    return () => document.body.classList.remove("printing-label-sheet");
+  }, [labelMedicine]);
 
   useEffect(() => {
     function focusSearch(event: KeyboardEvent) {
@@ -117,6 +154,12 @@ export function InventoryPage() {
     setShowMedicineForm(true);
   }
 
+  function openLabelDialog(medicine: Medicine) {
+    setLabelMedicine(medicine);
+    setLabelCopies(1);
+    setBarcodeError("");
+  }
+
   async function handleSaveMedicine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const wasEditing = editingMedicine !== null;
@@ -124,12 +167,17 @@ export function InventoryPage() {
     setError("");
     setMessage("");
     try {
-      if (editingMedicine) await updateMedicine(editingMedicine.id, draft);
-      else await addMedicine(draft);
+      const savedMedicine = editingMedicine
+        ? await updateMedicine(editingMedicine.id, { ...draft, barcode: draft.barcode?.trim() || null })
+        : await addMedicine(draft);
       setDraft(emptyMedicine);
       setEditingMedicine(null);
       setShowMedicineForm(false);
-      setMessage(wasEditing ? "Medicine details updated." : "Medicine added to the catalog.");
+      setMessage(wasEditing
+        ? "Medicine details updated."
+        : draft.barcode?.trim()
+          ? "Medicine added to the catalog."
+          : `Medicine added with internal barcode ${savedMedicine.barcode}.`);
       await refresh();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not save medicine.");
@@ -165,15 +213,15 @@ export function InventoryPage() {
         <div>
           <p className="eyebrow">CATALOG & STOCK</p>
           <h1>Inventory</h1>
-          <p className="page-subtitle">A clear view of medicine availability, pricing, and expiry.</p>
+          <p className="page-subtitle">{canManage ? "A clear view of medicine availability, pricing, and expiry." : "Find medicines and print barcode labels for the pharmacy floor."}</p>
         </div>
         <div className="heading-actions">
           <button className="button button-secondary" type="button" onClick={() => void refresh()}>
             <Download size={16} /> Refresh list
           </button>
-          <button className="button button-primary" type="button" onClick={openAddForm}>
+          {canManage && <button className="button button-primary" type="button" onClick={openAddForm}>
             <PackagePlus size={17} /> Add medicine
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -262,12 +310,15 @@ export function InventoryPage() {
                         </span>
                       </td>
                       <td className="align-right inventory-actions">
-                        <button type="button" className="button button-small button-secondary" onClick={() => openEditForm(medicine)} aria-label={`Edit ${medicine.name}`}>
+                        <button type="button" className="button button-small button-secondary" onClick={() => openLabelDialog(medicine)} aria-label={`Print barcode label for ${medicine.name}`}>
+                          <Barcode size={14} /> Label
+                        </button>
+                        {canManage && <button type="button" className="button button-small button-secondary" onClick={() => openEditForm(medicine)} aria-label={`Edit ${medicine.name}`}>
                           <Pencil size={14} /> Edit
-                        </button>
-                        <button type="button" className="button button-small button-quiet-danger" onClick={() => void handleDiscontinue(medicine)} aria-label={`Discontinue ${medicine.name}`}>
+                        </button>}
+                        {canManage && <button type="button" className="button button-small button-quiet-danger" onClick={() => void handleDiscontinue(medicine)} aria-label={`Discontinue ${medicine.name}`}>
                           <Archive size={14} /> Discontinue
-                        </button>
+                        </button>}
                       </td>
                     </tr>
                   );
@@ -309,7 +360,11 @@ export function InventoryPage() {
             <form className="medicine-form" onSubmit={handleSaveMedicine}>
               <label className="field-span-two">Medicine name<input required minLength={2} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
               <label>Generic name<input value={draft.generic_name} onChange={(e) => setDraft({ ...draft, generic_name: e.target.value })} /></label>
-              <label>Barcode<input required minLength={3} value={draft.barcode} onChange={(e) => setDraft({ ...draft, barcode: e.target.value })} /></label>
+              <label>
+                Barcode
+                <input required={Boolean(editingMedicine)} minLength={editingMedicine ? 3 : undefined} value={draft.barcode ?? ""} onChange={(e) => setDraft({ ...draft, barcode: e.target.value })} aria-describedby={!editingMedicine ? "barcode-help" : undefined} />
+                {!editingMedicine && <small id="barcode-help">Leave blank to assign a unique internal barcode.</small>}
+              </label>
               <label>Strength / dosage<input placeholder="e.g. 500 mg" value={draft.dosage} onChange={(e) => setDraft({ ...draft, dosage: e.target.value })} /></label>
               <label>Dosage form
                 <select value={draft.dosage_form} onChange={(e) => setDraft({ ...draft, dosage_form: e.target.value })}>
@@ -335,8 +390,80 @@ export function InventoryPage() {
           </section>
         </div>
       )}
+
+      {labelMedicine && (
+        <>
+          <div className="modal-backdrop" role="presentation" onMouseDown={() => setLabelMedicine(null)}>
+            <section className="modal-card label-modal" role="dialog" aria-modal="true" aria-labelledby="label-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
+              <div className="modal-heading">
+                <div>
+                  <p className="eyebrow">INVENTORY LABELS</p>
+                  <h2 id="label-dialog-title">Print barcode label</h2>
+                  <p>{labelMedicine.name}{labelMedicine.dosage ? ` · ${labelMedicine.dosage}` : ""}</p>
+                </div>
+                <button className="icon-button" type="button" aria-label="Close label dialog" onClick={() => setLabelMedicine(null)}><X size={19} /></button>
+              </div>
+              <div className="label-dialog-content">
+                <div className="label-preview-card" aria-label="Barcode label preview">
+                  <strong>{labelMedicine.name}</strong>
+                  {labelMedicine.dosage && <span>{labelMedicine.dosage} · {labelMedicine.package_unit}</span>}
+                  <svg ref={barcodePreview} className="label-preview-barcode" role="img" aria-label={`Code 128 barcode ${labelMedicine.barcode}`} />
+                  <code>{labelMedicine.barcode}</code>
+                </div>
+                {barcodeError && <p className="inline-error" role="alert">{barcodeError}</p>}
+                <label className="label-copy-control">
+                  Number of labels
+                  <input type="number" min="1" max="24" step="1" value={labelCopies} onChange={(event) => setLabelCopies(Math.max(1, Math.min(24, Number(event.target.value) || 1)))} />
+                </label>
+                <p className="label-print-help">A4 sticker sheet · 3 columns × 8 rows · 64 × 34 mm labels. Print at 100% scale.</p>
+                <div className="modal-actions">
+                  <button className="button button-secondary" type="button" onClick={() => setLabelMedicine(null)}>Cancel</button>
+                  <button className="button button-primary" type="button" disabled={!barcodeReady || Boolean(barcodeError)} onClick={() => window.print()}>
+                    <Printer size={16} /> Print {labelCopies} {labelCopies === 1 ? "label" : "labels"}
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+          {createPortal(
+            <div className="label-print-sheet" aria-hidden="true">
+              {Array.from({ length: labelCopies }, (_, index) => (
+                <div className="print-label" key={`${labelMedicine.id}-${index}`}>
+                  <strong>{labelMedicine.name}</strong>
+                  {labelMedicine.dosage && <span>{labelMedicine.dosage} · {labelMedicine.package_unit}</span>}
+                  <LabelBarcode value={labelMedicine.barcode} />
+                  <code>{labelMedicine.barcode}</code>
+                </div>
+              ))}
+            </div>,
+            document.body,
+          )}
+        </>
+      )}
     </div>
   );
+}
+
+function LabelBarcode({ value }: { value: string }) {
+  const svg = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    if (!svg.current) return;
+    try {
+      JsBarcode(svg.current, value, {
+        format: "CODE128",
+        displayValue: false,
+        lineColor: "#000000",
+        width: 1.45,
+        height: 54,
+        margin: 0,
+      });
+    } catch {
+      svg.current.replaceChildren();
+    }
+  }, [value]);
+
+  return <svg ref={svg} className="print-label-barcode" role="img" aria-label={`Code 128 barcode ${value}`} />;
 }
 
 function SummaryTile({ label, value, sublabel, tone }: { label: string; value: string; sublabel: string; tone?: "warning" }) {

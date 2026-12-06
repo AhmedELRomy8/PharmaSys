@@ -52,7 +52,7 @@ export default function App() {
   return (
     <AppShell user={user} page={page} onPageChange={setPage} onLogout={handleLogout}>
       {page === "pos" ? <PointOfSalePage user={user} />
-        : page === "inventory" ? <InventoryPage />
+        : page === "inventory" ? <InventoryPage canManage={user.role === "ADMIN"} />
           : <DashboardPage onOpenInventory={() => setPage("inventory")} />}
     </AppShell>
   );

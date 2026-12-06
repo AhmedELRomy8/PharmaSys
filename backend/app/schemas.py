@@ -26,7 +26,7 @@ class LoginResponse(BaseModel):
 
 
 class MedicineCreate(BaseModel):
-    barcode: str = Field(min_length=3, max_length=80)
+    barcode: str | None = Field(default=None, min_length=3, max_length=80)
     name: str = Field(min_length=2, max_length=180)
     generic_name: str = Field(default="", max_length=180)
     dosage: str = Field(default="", max_length=80)
@@ -57,6 +57,7 @@ class MedicineUpdate(BaseModel):
 
 class MedicineRead(MedicineCreate):
     id: int
+    barcode: str
     is_active: bool = True
     unit_price: float
     unit_cost: float | None
