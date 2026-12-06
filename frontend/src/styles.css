@@ -395,6 +395,8 @@ kbd { display: inline-flex; min-width: 21px; min-height: 18px; align-items: cent
 .stock-normal { color: #446574; font-size: 10px; }
 .stock-threshold { display: block; margin-top: 4px; color: #9ba7ac; font-size: 8px; }
 .price-cell { color: #375667 !important; font-weight: 650; }
+.cost-cell-detail { display: block; margin-top: 4px; color: #82949b; font-size: 8px; font-weight: 500; }
+.cost-untracked { color: #82949b; }
 .row-menu { display: grid; width: 31px; height: 31px; place-items: center; border: 1px solid transparent; border-radius: 6px; color: #91a0a6; background: transparent; cursor: pointer; }
 .row-menu:hover { border-color: #e4ebed; color: #55717f; background: #fafcfc; }
 .table-footer { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 10px; padding: 0 16px; border-top: 1px solid #edf1f2; color: #9aa6ab; font-size: 9px; }
@@ -516,6 +518,7 @@ kbd { display: inline-flex; min-width: 21px; min-height: 18px; align-items: cent
 .medicine-modal { width: min(100%, 650px); }
 .medicine-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 13px; padding: 18px 22px 20px; }
 .medicine-form label { display: flex; flex-direction: column; gap: 6px; margin-bottom: 9px; }
+.medicine-form label small { color: #82949b; font-size: 9px; font-weight: 400; line-height: 1.4; }
 .medicine-form input, .medicine-form select { min-height: 40px; margin: 0; font-size: 11px; }
 .field-span-two { grid-column: span 2; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 7px; padding-top: 13px; border-top: 1px solid #edf1f2; }

@@ -96,6 +96,7 @@ The demo catalog contains ordinary, low-stock, and expired records so the team c
 6. The page reloads the catalog after a successful save, so the summary, filters, and table all show the same persisted record.
 7. **Edit** sends **PATCH /api/medicines/{id}**. The API validates changed fields and rejects an expiry date that is today or earlier.
 8. **Discontinue** sends **DELETE /api/medicines/{id}**, which sets `is_active` to false. Inactive medicines disappear from inventory search and checkout, while invoice line snapshots remain stored.
+9. The optional **Unit cost** is the purchase cost per package. When the medicine is sold, **SaleService** snapshots that value on each sale item, so a later catalog edit cannot rewrite the cost of an older invoice. Existing invoices with no recorded cost remain unknown and must not be treated as zero-cost sales.
 
 Inventory supports a `/` keyboard shortcut to focus search and Escape to clear and leave the search field. Expiry comparisons use the same calendar-day rule as checkout: an item is expired starting on its expiry date.
 
@@ -107,6 +108,7 @@ Inventory supports a `/` keyboard shortcut to focus search and Escape to clear a
 - Where does the service reject a past or same-day expiry date?
 - How does the database enforce a unique barcode within one pharmacy?
 - Why do expired units stay visible in the table but not count as sellable stock?
+- Why does checkout keep a cost snapshot on the sale item instead of reading the medicine's current cost later?
 
 ## Admin dashboard, end to end
 
