@@ -47,6 +47,7 @@ class SaleService:
                     medicine_name=medicine.name,
                     barcode=medicine.barcode,
                     unit_price=medicine.unit_price,
+                    unit_cost=medicine.unit_cost,
                     quantity=quantity,
                     line_total=line_total,
                 )

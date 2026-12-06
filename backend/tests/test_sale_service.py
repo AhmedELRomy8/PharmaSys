@@ -119,6 +119,19 @@ async def test_checkout_totals_cash_change_and_stock_quantities() -> None:
 
 
 @pytest.mark.asyncio
+async def test_checkout_keeps_unit_cost_snapshot_for_margin_reports() -> None:
+    medicine = sample_medicine()
+    medicine.unit_cost = Decimal("27.50")
+    sales = FakeSales()
+    service = SaleService(FakeMedicines([medicine]), sales)
+
+    result = await service.checkout(sample_user(), sale_request(2))
+
+    assert result.items[0].unit_cost == Decimal("27.50")
+    assert result.items[0].unit_price == Decimal("42.00")
+
+
+@pytest.mark.asyncio
 async def test_staff_cannot_apply_admin_discount() -> None:
     service = SaleService(FakeMedicines([sample_medicine()]), FakeSales())
 
