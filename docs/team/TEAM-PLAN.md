@@ -40,9 +40,9 @@ Doc Lead rotates per sprint (see §6). With 3 people and 5 lab roles, some membe
 9. **Honesty rule:** if you cannot finish your story in a sprint, say it in the weekly meeting and re-assign it visibly in this file. Silently dropping work breaks the team grade, not just yours.
 10. **Shared-computer collaboration:** all three members may develop and publish from the same computer and environment. Each member uses their own authorized GitHub identity for their actual commits and PRs; never fabricate authorship, timestamps, reviews, or contributions. AI assistance must be disclosed where required, and every author must be able to explain and change their contribution.
 
-## 4. Story ownership — 21 user stories, 7 per member
+## 4. Story ownership — 27 user stories, 9 per member
 
-Every story is a **full-stack slice** (model + repository + service + API + UI + tests) owned end-to-end by one member. This satisfies the course rule *"every team member must actively contribute to all layers"*.
+The owner coordinates requirements, design, implementation, tests and documentation for the story. Rotate implementation and review across layers using the [team practice guide](ORAL-PRACTICE.md). These assignments describe planned responsibilities. Actual work is recorded in commits, review notes and demonstrations.
 
 | Story | GitHub issue | Priority | Owner | Sprint |
 |---|---|---|---|---|
@@ -67,6 +67,12 @@ Every story is a **full-stack slice** (model + repository + service + API + UI +
 | US-19 Generate & print barcode labels | new — Ahmed creates | Should | Ahmed | S6 |
 | US-20 Device hub (scanner & printer auto-detection) | new — Ali creates | Could | Ali | S7 |
 | US-21 Desktop installer (setup.exe) | new — Abdelrahman creates | Should | Abdelrahman | S7–S8 |
+| US-22 Interaction warnings | Planned | Could | Ali | S6 |
+| US-23 Generic alternatives | Planned | Could | Abdelrahman | S6 |
+| US-24 Digital receipts | Planned | Could | Ahmed | S7 |
+| US-25 Drawer reconciliation | See shift implementation | Could | Ali | S7 |
+| US-26 Purchase order drafts | Planned | Could | Ahmed | S7 |
+| US-27 Night shift theme | Planned | Could | Abdelrahman | S6 |
 
 **MVP scope (demoed from S4 onward):** US-01, US-02, US-03, US-06, US-07, US-08, US-10 + NFR-02 (bcrypt). Everything else layers on top.
 

@@ -166,6 +166,8 @@ Every change reaches `main` through a reviewed pull request (GitHub Flow):
 
 ## Status
 
+The [course project report](docs/FINAL-REPORT.md) includes the integrated demo and verification results. See the [database ERD](docs/diagrams/database.md) and [Arabic team practice guide](docs/team/ORAL-PRACTICE.md) for the oral examination.
+
 Labs 01–04 — repository workflow, requirements, UML, and architecture — are complete. The current review branches cover sign-in, POS checkout, staff shifts and drawer reconciliation, inventory and cost capture, staff accounts, period reports, the admin dashboard, barcode labels, and the Windows installer build. Remaining planned stories include returns, camera/device integration, interaction warnings, generic alternatives, purchase-order drafts, digital receipts, and dark mode. The installer has not been exercised on a clean Windows VM, and cloud sync, production database migrations, and code signing remain pending.
 
 ### Lab Deliverables Index
