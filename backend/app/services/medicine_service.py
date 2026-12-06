@@ -1,5 +1,4 @@
-from datetime import date
-
+from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.core.config import settings
 from app.models import Medicine, User
@@ -15,7 +14,7 @@ class MedicineService:
         return await self.medicines.list_for_pharmacy(user.pharmacy_id, search)
 
     async def create(self, user: User, details: MedicineCreate) -> Medicine:
-        if details.expiry_date <= date.today():
+        if details.expiry_date <= pharmacy_today():
             raise DomainError(422, "Expiry date must be in the future.")
         medicine = Medicine(
             pharmacy_id=user.pharmacy_id or settings.default_pharmacy_id,
@@ -33,7 +32,7 @@ class MedicineService:
             raise DomainError(422, "Provide at least one medicine field to update.")
         if any(value is None for field, value in values.items() if field != "unit_cost"):
             raise DomainError(422, "Medicine fields cannot be empty.")
-        if "expiry_date" in values and values["expiry_date"] <= date.today():
+        if "expiry_date" in values and values["expiry_date"] <= pharmacy_today():
             raise DomainError(422, "Expiry date must be in the future.")
 
         for field, value in values.items():

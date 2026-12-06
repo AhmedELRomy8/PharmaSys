@@ -1,5 +1,5 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Clock3, PackageCheck, Pill, ReceiptText, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Clock3, PackageCheck, Pill, ReceiptText, RefreshCw, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { dashboardSummary, listMedicines } from "../api";
 import { formatCompactCurrency, formatTime } from "../format";
 import type { DashboardSummary, Medicine } from "../types";
@@ -11,67 +11,100 @@ interface DashboardPageProps {
 export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [medicines, setMedicines] = useState<Medicine[]>([]);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
-  useEffect(() => {
-    Promise.all([dashboardSummary(), listMedicines()])
-      .then(([dashboard, catalog]) => {
-        setSummary(dashboard);
-        setMedicines(catalog);
-      })
-      .catch((loadError: unknown) => {
-        setError(loadError instanceof Error ? loadError.message : "Could not load dashboard.");
-      });
+  const refresh = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
+    setError("");
+    const [dashboardResult, catalogResult] = await Promise.allSettled([dashboardSummary(), listMedicines()]);
+    const failures: string[] = [];
+    if (dashboardResult.status === "fulfilled") {
+      setSummary(dashboardResult.value);
+      setUpdatedAt(new Date());
+    } else {
+      failures.push(dashboardResult.reason instanceof Error ? dashboardResult.reason.message : "Sales metrics could not be loaded.");
+    }
+    if (catalogResult.status === "fulfilled") {
+      setMedicines(catalogResult.value);
+      setCatalogLoaded(true);
+    } else {
+      failures.push(catalogResult.reason instanceof Error ? catalogResult.reason.message : "Inventory alerts could not be loaded.");
+    }
+    setError(failures.join(" "));
+    setLoading(false);
   }, []);
 
-  const needsAttention = medicines
-    .filter((medicine) => isLowStock(medicine) || isExpiringSoon(medicine.expiry_date))
-    .slice(0, 5);
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(false), 60_000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+
+  const today = cairoToday();
+  const needsAttention = useMemo(() => medicines
+    .filter((medicine) => isLowStock(medicine, today) || isExpiringSoon(medicine.expiry_date, today))
+    .sort((left, right) => {
+      const leftLow = isLowStock(left, today);
+      const rightLow = isLowStock(right, today);
+      if (leftLow !== rightLow) return leftLow ? -1 : 1;
+      if (leftLow) return left.stock_quantity - right.stock_quantity;
+      return daysUntil(left.expiry_date, today) - daysUntil(right.expiry_date, today);
+    })
+    .slice(0, 5), [medicines, today]);
 
   return (
     <div className="page-stack">
       <div className="page-heading dashboard-heading">
         <div>
-          <p className="eyebrow">{new Intl.DateTimeFormat("en-EG", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).format(new Date()).toUpperCase()}</p>
-          <h1>Good morning</h1>
+          <p className="eyebrow">{new Intl.DateTimeFormat("en-EG", { weekday: "long", day: "2-digit", month: "long", year: "numeric", timeZone: "Africa/Cairo" }).format(new Date()).toUpperCase()}</p>
+          <h1>{cairoGreeting()}</h1>
           <p className="page-subtitle">Here’s the pulse of your pharmacy today.</p>
         </div>
-        <button className="button button-secondary" onClick={onOpenInventory}>
-          <Pill size={16} /> Open inventory
-        </button>
+        <div className="dashboard-heading-actions">
+          <span className="dashboard-updated" aria-live="polite">{updatedAt ? `Updated ${formatTime(updatedAt.toISOString())}` : loading ? "Updating dashboard…" : "Update unavailable"}</span>
+          <button className="button button-secondary" type="button" onClick={() => void refresh()} disabled={loading}>
+            <RefreshCw size={15} className={loading ? "dashboard-refreshing" : ""} /> Refresh
+          </button>
+          <button className="button button-secondary" type="button" onClick={onOpenInventory}>
+            <Pill size={16} /> Open inventory
+          </button>
+        </div>
       </div>
 
-      {error && <p className="inline-error" role="alert">{error}</p>}
+      {error && <p className="inline-error" role="alert">{summary ? `Some dashboard data may be out of date. ${error}` : error}</p>}
 
-      <section className="metric-grid" aria-label="Today's pharmacy metrics">
+      <section className="metric-grid" aria-label="Today's pharmacy metrics" aria-busy={loading}>
         <MetricCard
           label="Sales today"
-          value={formatCompactCurrency(summary?.sales_today ?? 0)}
-          detail={summary ? summary.orders_today + " completed orders" : "Loading…"}
+          value={summary ? formatCompactCurrency(summary.sales_today) : loading ? "—" : "Unavailable"}
+          detail={summary ? summary.orders_today + " completed orders" : loading ? "Loading today's total…" : "Sales data could not be loaded"}
           icon={ReceiptText}
           tint="teal"
-          trend={summary && summary.sales_today > 0 ? "Live total" : "No sales yet"}
+          trend={summary ? summary.sales_today > 0 ? "Live total" : "No sales yet" : loading ? "Updating" : "Unavailable"}
         />
         <MetricCard
           label="Orders today"
-          value={String(summary?.orders_today ?? "—")}
-          detail="Completed at the counter"
+          value={summary ? String(summary.orders_today) : "—"}
+          detail={summary ? "Completed at the counter" : loading ? "Loading…" : "Unavailable"}
           icon={PackageCheck}
           tint="blue"
           trend="Today"
         />
         <MetricCard
           label="Units in stock"
-          value={new Intl.NumberFormat("en-EG").format(summary?.items_in_stock ?? 0)}
-          detail="Across active medicines"
+          value={summary ? new Intl.NumberFormat("en-EG").format(summary.items_in_stock) : "—"}
+          detail={summary ? "Across active medicines" : loading ? "Loading inventory…" : "Unavailable"}
           icon={Pill}
           tint="violet"
           trend="Live inventory"
         />
         <MetricCard
           label="Needs attention"
-          value={String((summary?.low_stock_count ?? 0) + (summary?.expiring_soon_count ?? 0))}
-          detail={(summary?.low_stock_count ?? 0) + " low stock · " + (summary?.expiring_soon_count ?? 0) + " expiring"}
+          value={summary ? String(summary.low_stock_count + summary.expiring_soon_count) : "—"}
+          detail={summary ? summary.low_stock_count + " low stock · " + summary.expiring_soon_count + " expiring" : loading ? "Loading alerts…" : "Unavailable"}
           icon={TriangleAlert}
           tint="amber"
           trend="Review"
@@ -87,7 +120,11 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
             </div>
             <span className="recent-live-label">Live</span>
           </div>
-          {summary?.recent_sales.length ? (
+          {!summary && loading ? (
+            <div className="empty-state compact-empty" aria-live="polite"><span className="empty-state-icon"><Clock3 size={22} /></span><strong>Loading recent sales</strong><span>Fetching the latest completed invoices.</span></div>
+          ) : !summary ? (
+            <div className="empty-state compact-empty"><span className="empty-state-icon"><TriangleAlert size={22} /></span><strong>Sales data unavailable</strong><span>Refresh the dashboard after checking the API connection.</span></div>
+          ) : summary.recent_sales.length ? (
             <div className="table-wrap">
               <table className="data-table recent-sales-table">
                 <thead>
@@ -125,10 +162,21 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
               <ArrowRight size={17} />
             </button>
           </div>
-          {needsAttention.length ? (
+          {!catalogLoaded && loading ? (
+            <div className="empty-state compact-empty" aria-live="polite"><span className="empty-state-icon"><Clock3 size={22} /></span><strong>Checking inventory</strong><span>Reviewing stock and upcoming expiry dates.</span></div>
+          ) : !catalogLoaded ? (
+            <div className="empty-state compact-empty"><span className="empty-state-icon"><TriangleAlert size={22} /></span><strong>Inventory alerts unavailable</strong><span>Refresh the dashboard to try again.</span></div>
+          ) : needsAttention.length ? (
             <div className="attention-list">
               {needsAttention.map((medicine) => {
-                const low = isLowStock(medicine);
+                const low = isLowStock(medicine, today);
+                const expiring = isExpiringSoon(medicine.expiry_date, today);
+                const alertLabel = low && expiring ? "Low · Expiring" : low ? "Low stock" : "Expiring";
+                const detail = low && expiring
+                  ? medicine.stock_quantity + " left · expires in " + daysUntil(medicine.expiry_date, today) + " days"
+                  : low
+                    ? medicine.stock_quantity + " left · threshold " + medicine.min_stock
+                    : "Expires in " + daysUntil(medicine.expiry_date, today) + " days · " + medicine.expiry_date;
                 return (
                   <button key={medicine.id} className="attention-row" onClick={onOpenInventory}>
                     <span className={"attention-icon " + (low ? "attention-low" : "attention-expiry")}>
@@ -136,10 +184,10 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
                     </span>
                     <span className="attention-copy">
                       <strong>{medicine.name}</strong>
-                      <small>{low ? medicine.stock_quantity + " left · threshold " + medicine.min_stock : "Expires " + medicine.expiry_date}</small>
+                      <small>{detail}</small>
                     </span>
                     <span className={"status-badge " + (low ? "status-warning" : "status-neutral")}>
-                      {low ? "Low stock" : "Expiring"}
+                      {alertLabel}
                     </span>
                   </button>
                 );
@@ -190,20 +238,37 @@ function MetricCard({
   );
 }
 
-function isExpiringSoon(dateText: string): boolean {
-  const expiry = new Date(dateText + "T00:00:00");
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const daysAway = (expiry.getTime() - now.getTime()) / 86_400_000;
+function cairoToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${value.year}-${value.month}-${value.day}`;
+}
+
+function cairoGreeting(): string {
+  const hour = Number(new Intl.DateTimeFormat("en", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+
+function daysUntil(expiryDate: string, today = cairoToday()): number {
+  const expiry = Date.parse(`${expiryDate}T00:00:00Z`);
+  const current = Date.parse(`${today}T00:00:00Z`);
+  return Math.round((expiry - current) / 86_400_000);
+}
+
+function isExpiringSoon(dateText: string, today: string): boolean {
+  const daysAway = daysUntil(dateText, today);
   return daysAway > 0 && daysAway <= 90;
 }
 
-function isLowStock(medicine: Medicine): boolean {
-  return !isExpired(medicine.expiry_date) && medicine.stock_quantity <= medicine.min_stock;
+function isLowStock(medicine: Medicine, today: string): boolean {
+  return !isExpired(medicine.expiry_date, today) && medicine.stock_quantity <= medicine.min_stock;
 }
 
-function isExpired(dateText: string): boolean {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return new Date(dateText + "T00:00:00") <= today;
+function isExpired(dateText: string, today: string): boolean {
+  return dateText <= today;
 }

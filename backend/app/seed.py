@@ -1,10 +1,11 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.clock import pharmacy_today
 from app.core.security import hash_password
 from app.models import Medicine, User
 
@@ -34,7 +35,7 @@ async def seed_demo_data(session: AsyncSession) -> None:
 
     medicine_query = await session.execute(select(Medicine.id).limit(1))
     if medicine_query.scalar_one_or_none() is None:
-        today = date.today()
+        today = pharmacy_today()
         medicines = [
             ("6229988776655", "Cataflam", "Diclofenac potassium", "50 mg", "Tablet", "Box of 20", "Novartis", "42.00", 64, 12, 730),
             ("6221122334456", "Amoclan", "Amoxicillin + clavulanic acid", "1 g", "Tablet", "Box of 14", "Hikma", "118.50", 28, 10, 400),

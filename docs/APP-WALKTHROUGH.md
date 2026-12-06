@@ -112,11 +112,11 @@ Inventory supports a `/` keyboard shortcut to focus search and Escape to clear a
 
 ## Admin dashboard, end to end
 
-1. The **Overview** page requests **GET /api/dashboard/summary** and the current medicine catalog.
+1. The **Overview** page requests **GET /api/dashboard/summary** and the current medicine catalog. It refreshes automatically once a minute and can be refreshed manually.
 2. The dashboard router requires the admin role before it calls **DashboardService**.
-3. The service asks **SQLAlchemyDashboardRepository** for sellable unit, low-stock, and upcoming-expiry counts. It asks **SQLAlchemySaleRepository** for today's revenue, order count, and latest invoices.
+3. The service asks **SQLAlchemyDashboardRepository** for sellable unit, low-stock, and upcoming-expiry counts. It asks **SQLAlchemySaleRepository** for today's revenue, order count, and latest invoices. The day starts and ends at Africa/Cairo midnight, converted to UTC for invoice queries.
 4. The repository performs the counts and sums in SQLite. The API returns one typed **DashboardSummary**, then the page renders metric cards, recent sales, and links to inventory follow-up.
-5. “Expiring soon” means after today and within 90 days. Expired products do not increase sellable-stock or low-stock figures.
+5. “Expiring soon” means after today and within 90 days. Expired products do not increase sellable-stock or low-stock figures. Empty loading and failed-request states stay distinct from a real zero-sales result.
 
 ### Dashboard walkthrough questions
 
