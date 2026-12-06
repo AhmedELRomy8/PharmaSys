@@ -7,6 +7,25 @@ export interface User {
   role: Role;
 }
 
+export interface StaffMember extends User {
+  is_active: boolean;
+}
+
+export interface NewStaffMember {
+  email: string;
+  full_name: string;
+  password: string;
+  role: Role;
+}
+
+export interface StaffUpdate {
+  email?: string;
+  full_name?: string;
+  password?: string;
+  role?: Role;
+  is_active?: boolean;
+}
+
 export interface LoginResult {
   access_token: string;
   token_type: string;

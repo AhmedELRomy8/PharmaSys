@@ -3,8 +3,11 @@ import type {
   LoginResult,
   Medicine,
   NewMedicine,
+  NewStaffMember,
   Sale,
   SaleLine,
+  StaffMember,
+  StaffUpdate,
   User,
 } from "./types";
 
@@ -57,6 +60,24 @@ export function login(email: string, password: string): Promise<LoginResult> {
 
 export function currentUser(): Promise<User> {
   return request<User>("/auth/me");
+}
+
+export function listStaff(): Promise<StaffMember[]> {
+  return request<StaffMember[]>("/staff");
+}
+
+export function createStaff(member: NewStaffMember): Promise<StaffMember> {
+  return request<StaffMember>("/staff", {
+    method: "POST",
+    body: JSON.stringify(member),
+  });
+}
+
+export function updateStaff(userId: number, changes: StaffUpdate): Promise<StaffMember> {
+  return request<StaffMember>(`/staff/${userId}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
 }
 
 export function listMedicines(search = ""): Promise<Medicine[]> {

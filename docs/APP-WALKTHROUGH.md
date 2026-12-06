@@ -65,3 +65,18 @@ Routers do not query the database or implement business rules. The service depen
 - Where would an admin-only rule be enforced, and why must it be enforced by the API as well as the UI?
 
 All three members should trace this flow in the code, explain the answer in their own words, then change one small behavior and explain how they checked it.
+
+## Staff accounts, end to end
+
+1. An admin opens **Staff** and requests **GET /api/staff**. The route requires `AdminUser` and the repository scopes the results to that admin's pharmacy.
+2. **Add team member** collects a normalized email, name, role, and initial password. **POST /api/staff** validates the input and stores only a bcrypt password hash.
+3. **PATCH /api/staff/{id}** updates the selected account. Passwords can be reset without reading the old password, and a member can be deactivated without deleting past sale records.
+4. The service rejects changes outside the admin's pharmacy, duplicate email addresses, and deactivating or demoting the final active administrator.
+5. `get_current_user` checks `is_active` on each request, so deactivated accounts lose access immediately even if a browser still has an unexpired token.
+
+### Staff account walkthrough questions
+
+- Why does the API enforce the admin role when the staff navigation does not show this page?
+- How can an account password be changed without exposing its current password?
+- What happens to a deactivated account's existing token on its next request?
+- Why does the service prevent the last active administrator from being deactivated?

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth
+from app.api import auth, staff
 from app.core.config import settings
 from app.core.errors import DomainError
 from app.db import SessionFactory, create_schema
@@ -46,3 +46,4 @@ async def health() -> dict[str, str]:
 
 
 app.include_router(auth.router, prefix="/api")
+app.include_router(staff.router, prefix="/api")
