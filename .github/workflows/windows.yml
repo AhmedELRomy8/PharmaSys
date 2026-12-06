@@ -1,0 +1,52 @@
+name: Windows desktop
+on:
+  push:
+    branches: [abdo, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Backend tests
+        run: |
+          python -m venv backend/.venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          backend/.venv/Scripts/python -m pip install -r backend/requirements-dev.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          backend/.venv/Scripts/python -m pytest -q
+      - name: Build the installer
+        working-directory: frontend
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run desktop:installer
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-Item release/PharmaSys-Setup.exe).Length -ge 150000000) { throw "Installer exceeds the 150 MB limit" }
+      - name: Exercise the installed backend on this disposable runner
+        run: |
+          $setup = Start-Process frontend/release/PharmaSys-Setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode) { exit $setup.ExitCode }
+          $installed = Join-Path $env:ProgramFiles 'PharmaSys'
+          if (!(Test-Path "$installed/PharmaSys.exe")) { throw "Desktop executable missing" }
+          backend/.venv/Scripts/python backend/tests/smoke_packaged_api.py "$installed/resources/backend/PharmaSysBackend.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $uninstall = Start-Process "$installed/Uninstall PharmaSys.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($uninstall.ExitCode) { exit $uninstall.ExitCode }
+          if (Test-Path "$installed/PharmaSys.exe") { throw "Desktop executable still installed" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PharmaSys-Windows-x64
+          path: frontend/release/PharmaSys-Setup.exe
+          if-no-files-found: error

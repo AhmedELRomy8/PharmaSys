@@ -34,6 +34,7 @@ const adminNavigation = [
 
 const staffNavigation = [
   { id: "pos" as const, label: "Point of sale", icon: ShoppingBasket },
+  { id: "inventory" as const, label: "Inventory", icon: Pill },
   { id: "shifts" as const, label: "My shift", icon: Clock3 },
 ];
 
@@ -50,6 +51,7 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
     weekday: "short",
     day: "numeric",
     month: "short",
+    timeZone: "Africa/Cairo",
   }).format(new Date());
 
   function navigate(nextPage: PageKey) {
@@ -93,7 +95,6 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
               >
                 <Icon size={18} strokeWidth={1.8} />
                 <span>{item.label}</span>
-                {item.id === "inventory" && <span className="nav-count">2</span>}
               </button>
             );
           })}

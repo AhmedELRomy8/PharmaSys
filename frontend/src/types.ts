@@ -32,6 +32,10 @@ export interface LoginResult {
   user: User;
 }
 
+export interface SetupStatus {
+  required: boolean;
+}
+
 export interface Medicine {
   id: number;
   barcode: string;
@@ -137,7 +141,7 @@ export interface ShiftRecord {
 }
 
 export interface NewMedicine {
-  barcode: string;
+  barcode: string | null;
   name: string;
   generic_name: string;
   dosage: string;

@@ -285,6 +285,51 @@ Feature: Complete Sale and Print Invoice
 
 ---
 
+### US-19: Generate and Print Barcode Labels (Should Have)
+```gherkin
+Feature: Generate and print barcode labels
+
+  Scenario: Assign an internal barcode to a medicine without one
+    Given an admin adds a medicine and leaves the barcode field empty
+    When the medicine is saved
+    Then the catalog stores a unique internal Code 128 barcode
+    And the new barcode is available to POS barcode search
+
+  Scenario: Staff prints adhesive labels for a medicine
+    Given a staff member opens the inventory catalog
+    When the staff member chooses Label for a medicine and selects a copy count from 1 to 24
+    Then the system previews the medicine name, strength, and scannable barcode
+    And the print layout places copies on an A4 sheet with 3 columns and 8 rows of 64 by 34 mm labels
+```
+
+---
+
+### US-21: Install the Windows Desktop Application (Should Have)
+```gherkin
+Feature: Install PharmaSys on Windows
+
+  Scenario: Install and launch on a Windows 10 or 11 x64 computer
+    Given the user has the PharmaSys setup executable
+    When the user completes the guided installation
+    Then PharmaSys is installed under Program Files
+    And Start Menu and desktop shortcuts are created
+    And the application launches without a preinstalled Python or Node.js runtime
+
+  Scenario: Configure a new desktop installation
+    Given the local database has no user accounts
+    When the application is opened for the first time
+    Then the user can create the initial administrator account with a 12-character minimum password
+    And the database and signing key are stored in the current Windows user's application data folder
+
+  Scenario: Uninstall while retaining pharmacy data
+    Given the application has saved pharmacy data
+    When the user uninstalls PharmaSys
+    Then the program files and shortcuts are removed
+    And the user's local database remains available for recovery
+```
+
+---
+
 ### US-22: Drug-to-Drug Interaction Warning (Could Have)
 ```gherkin
 Feature: Drug-to-Drug Interaction Warning
@@ -361,8 +406,8 @@ In Software Engineering, requirements are divided into two fundamental categorie
 
 ### 5.1 MoSCoW Distribution Summary (27 Stories Total)
 - **Must Have (7 Stories):** US-01, US-02, US-03, US-06, US-07, US-08, US-10.
-- **Should Have (10 Stories):** US-04, US-05, US-09, US-11, US-12, US-13, US-14, US-15, US-16, US-19, US-21.
-- **Could Have (10 Stories):** US-17, US-18, US-20, US-22, US-23, US-24, US-25, US-26, US-27.
+- **Should Have (11 Stories):** US-04, US-05, US-09, US-11, US-12, US-13, US-14, US-15, US-16, US-19, US-21.
+- **Could Have (9 Stories):** US-17, US-18, US-20, US-22, US-23, US-24, US-25, US-26, US-27.
 - **Won't Have (Deferred to Future Releases):** Direct electronic integration with Egyptian Universal Health Insurance (UHI) servers, robotic automated pill dispenser hardware integration.
 
 ### 5.2 Formal MVP Scope Definition (Lab 10 Demo Target)

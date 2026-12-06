@@ -1,7 +1,7 @@
 # PharmaSys — Team Plan & Working Agreement
 
 > One team, one product, ten labs. This file is our single source of truth for **who does what, when, and how it shows on GitHub**.
-> Each member also has a personal playbook in this folder (`ahmed.md`, `ali.md`, `abdelrahman.md`) — that is the file you work from on your own machine every week.
+> Each member also has a personal playbook in this folder (`ahmed.md`, `ali.md`, `abdelrahman.md`) — use it from the shared project environment as needed.
 
 ---
 
@@ -24,7 +24,7 @@ Doc Lead rotates per sprint (see §6). With 3 people and 5 lab roles, some membe
 ## 3. Ground rules (non-negotiable)
 
 1. **No direct commits to `main`.** The only exception is the one-time repository initialization in Sprint 0. Everything else: branch → PR → review → merge.
-2. **Branch naming:** `feature/US-07-scan-barcode` · `docs/requirements` · `test/US-08-bills` · `ci/pipeline` · `fix/pos-total-rounding`.
+2. **Branch naming:** this repository already has member branches `ahmed`, `Ali`, and `abdo`; continue using those for the current member-owned slices. New focused branches may use `feature/US-07-scan-barcode`, `docs/requirements`, `test/US-08-bills`, `ci/pipeline`, or `fix/pos-total-rounding`.
 3. **Conventional commits:** `feat(pos): add barcode scan to cart`, `docs(adr): add ADR-001 layered architecture`, `test(auth): login failure scenarios`. Never `update`, `final2`.
 4. **Small commits.** A story PR usually has 4–8 commits: model → repository → service → API → UI → tests → docs.
 5. **Review rotation:** Ahmed's PRs → **Ali** reviews · Ali's PRs → **Abdelrahman** reviews · Abdelrahman's PRs → **Ahmed** reviews. Nobody reviews their own PR. Every review starts with a **10-minute verbal walkthrough** by the author — this is deliberate training for the oral exam.
@@ -38,10 +38,11 @@ Doc Lead rotates per sprint (see §6). With 3 people and 5 lab roles, some membe
 7. **Board:** every issue sits on the project board and moves Backlog → To Do → In Progress → Review → Done. You move **your own** cards.
 8. **Issues:** every issue gets a priority label (`must` / `should` / `could`), the `user-story` label, and an assignee. New issues are created **by their future owner** (bodies are ready to paste in each personal playbook).
 9. **Honesty rule:** if you cannot finish your story in a sprint, say it in the weekly meeting and re-assign it visibly in this file. Silently dropping work breaks the team grade, not just yours.
+10. **Shared-computer collaboration:** all three members may develop and publish from the same computer and environment. Each member uses their own authorized GitHub identity for their actual commits and PRs; never fabricate authorship, timestamps, reviews, or contributions. AI assistance must be disclosed where required, and every author must be able to explain and change their contribution.
 
-## 4. Story ownership — 21 user stories, 7 per member
+## 4. Story ownership — 27 user stories, 9 per member
 
-Every story is a **full-stack slice** (model + repository + service + API + UI + tests) owned end-to-end by one member. This satisfies the course rule *"every team member must actively contribute to all layers"*.
+The owner coordinates requirements, design, implementation, tests and documentation for the story. Rotate implementation and review across layers using the [team practice guide](ORAL-PRACTICE.md). These assignments describe planned responsibilities. Actual work is recorded in commits, review notes and demonstrations.
 
 | Story | GitHub issue | Priority | Owner | Sprint |
 |---|---|---|---|---|
@@ -66,6 +67,12 @@ Every story is a **full-stack slice** (model + repository + service + API + UI +
 | US-19 Generate & print barcode labels | new — Ahmed creates | Should | Ahmed | S6 |
 | US-20 Device hub (scanner & printer auto-detection) | new — Ali creates | Could | Ali | S7 |
 | US-21 Desktop installer (setup.exe) | new — Abdelrahman creates | Should | Abdelrahman | S7–S8 |
+| US-22 Interaction warnings | Planned | Could | Ali | S6 |
+| US-23 Generic alternatives | Planned | Could | Abdelrahman | S6 |
+| US-24 Digital receipts | Planned | Could | Ahmed | S7 |
+| US-25 Drawer reconciliation | See shift implementation | Could | Ali | S7 |
+| US-26 Purchase order drafts | Planned | Could | Ahmed | S7 |
+| US-27 Night shift theme | Planned | Could | Abdelrahman | S6 |
 
 **MVP scope (demoed from S4 onward):** US-01, US-02, US-03, US-06, US-07, US-08, US-10 + NFR-02 (bcrypt). Everything else layers on top.
 
@@ -126,7 +133,7 @@ The lab grades 20% on **individual git history + oral questions**. The TA reads 
 
 | Signal on GitHub | How this plan guarantees it |
 |---|---|
-| Commits per account (Insights → Contributors) | every member commits weekly, from their own machine, on their own branches |
+| Commits per account (Insights → Contributors) | every member publishes meaningful work from their own authorized GitHub identity; the whole team may use the same computer and development environment |
 | PRs opened & merged | ~13–14 merged PRs per member across the semester |
 | Reviews given (approvals) | the rotation gives every member roughly one review per week |
 | Issues authored / assigned / commented | the original 14 are already split 5/5/4 by author; the new 7 are created by their owners; Gherkin comments come from owners |

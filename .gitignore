@@ -18,6 +18,9 @@ htmlcov/
 # ---- build outputs ----
 dist/
 build/
+frontend/release/
+.smoke-desktop-*/
+secret.key
 
 # ---- Node ----
 node_modules/

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
-import { currentUser, getToken, saveToken } from "./api";
+import { currentUser, getToken, saveToken, setupStatus } from "./api";
 import AppShell, { type PageKey } from "./components/AppShell";
 import LoginPage from "./components/LoginPage";
+import SetupPage from "./components/SetupPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { InventoryPage } from "./pages/InventoryPage";
 import { StaffPage } from "./pages/StaffPage";
 import { PointOfSalePage } from "./pages/PointOfSalePage";
 import { ShiftPage } from "./pages/ShiftPage";
@@ -10,17 +13,24 @@ import type { User } from "./types";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
+  const [setupRequired, setSetupRequired] = useState(false);
   const [page, setPage] = useState<PageKey>("pos");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (!getToken()) {
-      setReady(true);
+      setupStatus()
+        .then((status) => setSetupRequired(status.required))
+        .catch(() => setSetupRequired(false))
+        .finally(() => setReady(true));
       return;
     }
     currentUser()
       .then(setUser)
-      .catch(() => saveToken(null))
+      .catch(() => {
+        saveToken(null);
+        setSetupRequired(false);
+      })
       .finally(() => setReady(true));
   }, []);
 
@@ -40,6 +50,9 @@ export default function App() {
   }
 
   if (!user) {
+    if (setupRequired) {
+      return <SetupPage onSignedIn={(admin) => { setSetupRequired(false); setUser(admin); }} />;
+    }
     return (
       <LoginPage
         onSignedIn={(signedInUser) => {
@@ -52,26 +65,12 @@ export default function App() {
 
   return (
     <AppShell user={user} page={page} onPageChange={setPage} onLogout={handleLogout}>
-      {page === "staff" ? <StaffPage user={user} />
-        : page === "pos" ? <PointOfSalePage user={user} />
-          : page === "shifts" ? <ShiftPage user={user} />
-            : page === "reports" && user.role === "ADMIN" ? <ReportsPage />
-            : <WorkspacePreview page={page} user={user} />}
+      {page === "staff" && user.role === "ADMIN" && <StaffPage user={user} />}
+      {page === "pos" && <PointOfSalePage user={user} />}
+      {page === "inventory" && <InventoryPage canManage={user.role === "ADMIN"} />}
+      {page === "dashboard" && user.role === "ADMIN" && <DashboardPage onOpenInventory={() => setPage("inventory")} />}
+      {page === "shifts" && <ShiftPage user={user} />}
+      {page === "reports" && user.role === "ADMIN" && <ReportsPage />}
     </AppShell>
-  );
-}
-
-function WorkspacePreview({ page, user }: { page: PageKey; user: User }) {
-  const title = page === "pos" ? "Point of sale" : page === "inventory" ? "Inventory" : "Overview";
-  const description = page === "pos"
-    ? "Barcode checkout is being added as the next full-stack slice."
-    : "This workspace will appear as its backend and role rules are completed.";
-  return (
-    <section className="workspace-preview">
-      <p className="eyebrow">{user.role === "ADMIN" ? "ADMIN WORKSPACE" : "STAFF WORKSPACE"}</p>
-      <h1>{title}</h1>
-      <p>{description}</p>
-      <div className="preview-progress"><span /> Signed in securely as {user.full_name}</div>
-    </section>
   );
 }

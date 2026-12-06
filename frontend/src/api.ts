@@ -7,6 +7,7 @@ import type {
   NewStaffMember,
   Sale,
   SaleLine,
+  SetupStatus,
   StaffMember,
   StaffUpdate,
   ShiftRecord,
@@ -14,7 +15,7 @@ import type {
   User,
 } from "./types";
 
-const API_BASE = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
+const API_BASE = window.pharmasys?.apiBaseUrl ?? import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
 const TOKEN_KEY = "pharmasys.access-token";
 
 export function getToken(): string | null {
@@ -48,10 +49,29 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
-    const detail = payload && typeof payload.detail === "string" ? payload.detail : "Something went wrong.";
-    throw new Error(detail);
+    throw new Error(readErrorDetail(payload));
   }
   return payload as T;
+}
+
+function readErrorDetail(payload: unknown): string {
+  if (!payload || typeof payload !== "object" || !("detail" in payload)) return "Something went wrong.";
+  const detail = payload.detail;
+  if (typeof detail === "string") return detail;
+  if (!Array.isArray(detail)) return "Something went wrong.";
+
+  const issues = detail.flatMap((issue: unknown) => {
+    if (!issue || typeof issue !== "object") return [];
+    const record = issue as { loc?: unknown; msg?: unknown };
+    if (typeof record.msg !== "string") return [];
+    const location = Array.isArray(record.loc) ? record.loc.at(-1) : null;
+    const field = typeof location === "string"
+      ? location.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())
+      : "";
+    return [field ? `${field}: ${record.msg}` : record.msg];
+  });
+
+  return issues.length ? issues.join("; ") : "Something went wrong.";
 }
 
 export function login(email: string, password: string): Promise<LoginResult> {
@@ -63,6 +83,17 @@ export function login(email: string, password: string): Promise<LoginResult> {
 
 export function currentUser(): Promise<User> {
   return request<User>("/auth/me");
+}
+
+export function setupStatus(): Promise<SetupStatus> {
+  return request<SetupStatus>("/setup/status");
+}
+
+export function createInitialAdmin(email: string, fullName: string, password: string): Promise<LoginResult> {
+  return request<LoginResult>("/setup/admin", {
+    method: "POST",
+    body: JSON.stringify({ email, full_name: fullName, password }),
+  });
 }
 
 export function listStaff(): Promise<StaffMember[]> {
@@ -91,8 +122,19 @@ export function listMedicines(search = ""): Promise<Medicine[]> {
 export function addMedicine(medicine: NewMedicine): Promise<Medicine> {
   return request<Medicine>("/medicines", {
     method: "POST",
-    body: JSON.stringify(medicine),
+    body: JSON.stringify({ ...medicine, barcode: medicine.barcode?.trim() || null }),
   });
+}
+
+export function updateMedicine(medicineId: number, changes: Partial<NewMedicine>): Promise<Medicine> {
+  return request<Medicine>(`/medicines/${medicineId}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+export function discontinueMedicine(medicineId: number): Promise<void> {
+  return request<void>(`/medicines/${medicineId}`, { method: "DELETE" });
 }
 
 export function createSale(

@@ -74,8 +74,18 @@ class LoginResponse(BaseModel):
     user: UserRead
 
 
+class SetupStatus(BaseModel):
+    required: bool
+
+
+class AdminSetupRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    full_name: str = Field(min_length=2, max_length=160)
+    password: str = Field(min_length=12, max_length=128)
+
+
 class MedicineCreate(BaseModel):
-    barcode: str = Field(min_length=3, max_length=80)
+    barcode: str | None = Field(default=None, min_length=3, max_length=80)
     name: str = Field(min_length=2, max_length=180)
     generic_name: str = Field(default="", max_length=180)
     dosage: str = Field(default="", max_length=80)
@@ -89,8 +99,24 @@ class MedicineCreate(BaseModel):
     expiry_date: date
 
 
+class MedicineUpdate(BaseModel):
+    barcode: str | None = Field(default=None, min_length=3, max_length=80)
+    name: str | None = Field(default=None, min_length=2, max_length=180)
+    generic_name: str | None = Field(default=None, max_length=180)
+    dosage: str | None = Field(default=None, max_length=80)
+    dosage_form: str | None = Field(default=None, max_length=40)
+    package_unit: str | None = Field(default=None, max_length=60)
+    manufacturer: str | None = Field(default=None, max_length=120)
+    unit_price: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    unit_cost: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    stock_quantity: int | None = Field(default=None, ge=0)
+    min_stock: int | None = Field(default=None, ge=0)
+    expiry_date: date | None = None
+
+
 class MedicineRead(MedicineCreate):
     id: int
+    barcode: str
     is_active: bool = True
     unit_price: float
     unit_cost: float | None
@@ -142,7 +168,7 @@ class SaleRead(BaseModel):
 
 
 class DashboardSummary(BaseModel):
-    sales_today: Decimal
+    sales_today: float
     orders_today: int
     items_in_stock: int
     low_stock_count: int

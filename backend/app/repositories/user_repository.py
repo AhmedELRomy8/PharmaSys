@@ -17,6 +17,9 @@ class SQLAlchemyUserRepository:
     async def by_id(self, user_id: int) -> User | None:
         return await self.session.get(User, user_id)
 
+    async def count(self) -> int:
+        return int((await self.session.scalar(select(func.count(User.id)))) or 0)
+
     async def list_for_pharmacy(self, pharmacy_id: str) -> list[User]:
         result = await self.session.execute(
             select(User).where(User.pharmacy_id == pharmacy_id).order_by(User.full_name)
