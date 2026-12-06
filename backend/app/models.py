@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -35,6 +35,7 @@ class Medicine(Base):
     package_unit: Mapped[str] = mapped_column(String(60), default="Box")
     manufacturer: Mapped[str] = mapped_column(String(120), default="")
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     stock_quantity: Mapped[int] = mapped_column(Integer, default=0)
     min_stock: Mapped[int] = mapped_column(Integer, default=10)
     expiry_date: Mapped[date] = mapped_column(Date)
@@ -65,6 +66,28 @@ class Sale(Base):
     )
 
 
+class Shift(Base):
+    __tablename__ = "shifts"
+    __table_args__ = (
+        Index(
+            "uq_active_shift_per_user",
+            "pharmacy_id",
+            "user_id",
+            unique=True,
+            sqlite_where=text("ended_at IS NULL"),
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(String(80), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    opening_cash: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
+    closing_cash: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+
+
 class SaleItem(Base):
     __tablename__ = "sale_items"
 
@@ -74,6 +97,7 @@ class SaleItem(Base):
     medicine_name: Mapped[str] = mapped_column(String(180))
     barcode: Mapped[str] = mapped_column(String(80))
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     quantity: Mapped[int] = mapped_column(Integer)
     line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     sale: Mapped[Sale] = relationship(back_populates="items")

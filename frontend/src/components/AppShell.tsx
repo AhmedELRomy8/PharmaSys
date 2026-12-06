@@ -1,5 +1,6 @@
 import {
   Boxes,
+  Clock3,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -11,7 +12,7 @@ import {
 import { useState, type ReactNode } from "react";
 import type { User } from "../types";
 
-export type PageKey = "dashboard" | "pos" | "inventory" | "staff";
+export type PageKey = "dashboard" | "pos" | "inventory" | "staff" | "shifts";
 
 interface AppShellProps {
   user: User;
@@ -26,10 +27,12 @@ const adminNavigation = [
   { id: "pos" as const, label: "Point of sale", icon: ShoppingBasket },
   { id: "inventory" as const, label: "Inventory", icon: Pill },
   { id: "staff" as const, label: "Staff", icon: Users },
+  { id: "shifts" as const, label: "Shifts", icon: Clock3 },
 ];
 
 const staffNavigation = [
   { id: "pos" as const, label: "Point of sale", icon: ShoppingBasket },
+  { id: "shifts" as const, label: "My shift", icon: Clock3 },
 ];
 
 export default function AppShell({ user, page, onPageChange, onLogout, children }: AppShellProps) {

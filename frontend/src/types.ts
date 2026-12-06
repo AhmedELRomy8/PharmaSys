@@ -42,6 +42,7 @@ export interface Medicine {
   package_unit: string;
   manufacturer: string;
   unit_price: number;
+  unit_cost: number | null;
   stock_quantity: number;
   min_stock: number;
   expiry_date: string;
@@ -87,6 +88,24 @@ export interface DashboardSummary {
   recent_sales: Sale[];
 }
 
+export interface CheckoutSettings {
+  tax_rate_percent: number;
+}
+
+export interface ShiftRecord {
+  id: number;
+  user_id: number;
+  user_full_name: string;
+  started_at: string;
+  ended_at: string | null;
+  opening_cash: number;
+  closing_cash: number | null;
+  cash_sales_total: number;
+  invoice_count: number;
+  expected_cash: number;
+  variance: number | null;
+}
+
 export interface NewMedicine {
   barcode: string;
   name: string;
@@ -96,6 +115,7 @@ export interface NewMedicine {
   package_unit: string;
   manufacturer: string;
   unit_price: number;
+  unit_cost?: number | null;
   stock_quantity: number;
   min_stock: number;
   expiry_date: string;

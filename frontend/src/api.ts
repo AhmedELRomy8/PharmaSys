@@ -1,5 +1,6 @@
 import type {
   DashboardSummary,
+  CheckoutSettings,
   LoginResult,
   Medicine,
   NewMedicine,
@@ -8,6 +9,7 @@ import type {
   SaleLine,
   StaffMember,
   StaffUpdate,
+  ShiftRecord,
   User,
 } from "./types";
 
@@ -115,4 +117,30 @@ export function createSale(
 
 export function dashboardSummary(): Promise<DashboardSummary> {
   return request<DashboardSummary>("/dashboard/summary");
+}
+
+export function checkoutSettings(): Promise<CheckoutSettings> {
+  return request<CheckoutSettings>("/sales/settings");
+}
+
+export function currentShift(): Promise<ShiftRecord | null> {
+  return request<ShiftRecord | null>("/shifts/current");
+}
+
+export function listShifts(): Promise<ShiftRecord[]> {
+  return request<ShiftRecord[]>("/shifts");
+}
+
+export function startShift(openingCash: number): Promise<ShiftRecord> {
+  return request<ShiftRecord>("/shifts/start", {
+    method: "POST",
+    body: JSON.stringify({ opening_cash: openingCash }),
+  });
+}
+
+export function endShift(shiftId: number, closingCash: number): Promise<ShiftRecord> {
+  return request<ShiftRecord>(`/shifts/${shiftId}/end`, {
+    method: "POST",
+    body: JSON.stringify({ closing_cash: closingCash }),
+  });
 }

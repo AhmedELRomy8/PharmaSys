@@ -83,6 +83,7 @@ class MedicineCreate(BaseModel):
     package_unit: str = Field(default="Box", max_length=60)
     manufacturer: str = Field(default="", max_length=120)
     unit_price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    unit_cost: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     stock_quantity: int = Field(ge=0)
     min_stock: int = Field(ge=0)
     expiry_date: date
@@ -91,6 +92,7 @@ class MedicineCreate(BaseModel):
 class MedicineRead(MedicineCreate):
     id: int
     is_active: bool = True
+    unit_price: float
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -113,9 +115,9 @@ class SaleItemRead(BaseModel):
     medicine_id: int
     medicine_name: str
     barcode: str
-    unit_price: Decimal
+    unit_price: float
     quantity: int
-    line_total: Decimal
+    line_total: float
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -126,12 +128,12 @@ class SaleRead(BaseModel):
     customer_name: str | None
     customer_phone: str | None
     payment_method: str
-    subtotal: Decimal
-    tax: Decimal
-    discount: Decimal
-    total: Decimal
-    amount_received: Decimal
-    change_due: Decimal
+    subtotal: float
+    tax: float
+    discount: float
+    total: float
+    amount_received: float
+    change_due: float
     created_at: datetime
     items: list[SaleItemRead]
 
@@ -145,3 +147,29 @@ class DashboardSummary(BaseModel):
     low_stock_count: int
     expiring_soon_count: int
     recent_sales: list[SaleRead]
+
+
+class CheckoutSettingsRead(BaseModel):
+    tax_rate_percent: float
+
+
+class ShiftStart(BaseModel):
+    opening_cash: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
+
+
+class ShiftEnd(BaseModel):
+    closing_cash: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+
+class ShiftRead(BaseModel):
+    id: int
+    user_id: int
+    user_full_name: str
+    started_at: datetime
+    ended_at: datetime | None
+    opening_cash: float
+    closing_cash: float | None
+    cash_sales_total: float
+    invoice_count: int
+    expected_cash: float
+    variance: float | None

@@ -80,3 +80,38 @@ All three members should trace this flow in the code, explain the answer in thei
 - How can an account password be changed without exposing its current password?
 - What happens to a deactivated account's existing token on its next request?
 - Why does the service prevent the last active administrator from being deactivated?
+
+## Staff shifts and drawer reconciliation
+
+1. A staff member opens **My shift** and records the cash float in the drawer. `POST /api/shifts/start` creates an attendance record for that signed-in user and pharmacy.
+2. The shift screen shows cash sales and the expected drawer amount. The expected amount is the opening cash plus cash sale totals during the shift; card transactions do not add to the drawer.
+3. When work ends, the staff member counts the drawer and submits `POST /api/shifts/{id}/end`. The API records the end time and counted cash, then calculates the difference from the expected amount.
+4. Admins can review the latest 100 staff shift records and their cash differences. Staff can read and close only their own shift, and all queries are scoped to the current pharmacy.
+5. A database partial unique index and a service check prevent a team member from opening a second shift before ending the first one.
+
+### Shift walkthrough questions
+
+- Why is the opening cash float included in expected drawer cash?
+- Why are card sales excluded from the drawer calculation?
+- Which layer checks that staff can close only their own shift?
+- How does the database protect against two simultaneous open shifts for one person?
+
+## POS checkout, end to end
+
+1. The POS search field receives either a typed query or a barcode scanner's keyboard input. Pressing Enter searches exact barcodes first, then presents name and generic-name matches.
+2. Before an item enters the cart, the interface blocks products that are expired or have no stock. The backend repeats those checks; browser state is never trusted to authorize a sale.
+3. The cart computes quantities, discount eligibility, configured tax, and the displayed total. The F2 shortcut opens payment review.
+4. The browser sends medicine IDs and quantities to **POST /api/sales**. It does not send a price to trust.
+5. **SaleService** reloads the current medicine prices, verifies expiry and stock, enforces admin-only discounts, calculates totals, and checks that cash covers the amount due.
+6. **SQLAlchemySaleRepository** conditionally decrements each stock row and inserts the invoice in one database transaction. If any update fails, it rolls the transaction back so no partial sale is saved.
+7. A successful response includes the invoice number and saved line-item prices. The browser displays the receipt and can open the system print dialog.
+
+The demo catalog contains ordinary, low-stock, and expired records so the team can see the different states. For example, barcode **6229988776655** resolves to Cataflam; **6229012345678** is an expired demo item and must be rejected.
+
+### POS walkthrough questions
+
+- Why does the API accept a medicine ID and quantity instead of a unit price from the browser?
+- Which condition in the SQL update protects stock when two cashiers try to sell the last unit?
+- What does the rollback protect if one cart item succeeds but a later item is unavailable?
+- Why does the admin discount control disappear for a staff account, and where is the real permission check?
+- Which steps should the cashier be able to complete without moving a mouse?
