@@ -10,6 +10,7 @@ import type {
   StaffMember,
   StaffUpdate,
   ShiftRecord,
+  SalesReport,
   User,
 } from "./types";
 
@@ -117,6 +118,38 @@ export function createSale(
 
 export function dashboardSummary(): Promise<DashboardSummary> {
   return request<DashboardSummary>("/dashboard/summary");
+}
+
+export function salesReport(startDate: string, endDate: string): Promise<SalesReport> {
+  const query = new URLSearchParams({ start_date: startDate, end_date: endDate });
+  return request<SalesReport>(`/reports/sales?${query.toString()}`);
+}
+
+export async function downloadSalesReportCsv(startDate: string, endDate: string): Promise<void> {
+  const query = new URLSearchParams({ start_date: startDate, end_date: endDate });
+  const headers = new Headers({ Accept: "text/csv" });
+  const token = getToken();
+  if (token) headers.set("Authorization", "Bearer " + token);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/reports/sales.csv?${query.toString()}`, { headers });
+  } catch {
+    throw new Error("The PharmaSys API is not reachable. Start the backend and try again.");
+  }
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload && typeof payload.detail === "string" ? payload.detail : "Could not download this report.");
+  }
+
+  const objectUrl = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = `pharmasys-sales-${startDate}-to-${endDate}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 export function checkoutSettings(): Promise<CheckoutSettings> {

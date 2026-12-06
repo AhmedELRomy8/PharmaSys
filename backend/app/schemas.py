@@ -93,6 +93,7 @@ class MedicineRead(MedicineCreate):
     id: int
     is_active: bool = True
     unit_price: float
+    unit_cost: float | None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -173,3 +174,46 @@ class ShiftRead(BaseModel):
     invoice_count: int
     expected_cash: float
     variance: float | None
+
+
+class DailySalesReport(BaseModel):
+    report_date: date
+    total_revenue: float
+    invoice_count: int
+    cash_revenue: float
+    card_revenue: float
+    gross_profit: float | None
+    costed_invoice_count: int
+    uncosted_invoice_count: int
+    profit_coverage_percent: float
+
+
+class WeeklySalesReport(BaseModel):
+    start_date: date
+    end_date: date
+    is_partial: bool
+    total_revenue: float
+    invoice_count: int
+    cash_revenue: float
+    card_revenue: float
+    gross_profit: float | None
+    costed_invoice_count: int
+    uncosted_invoice_count: int
+    profit_coverage_percent: float
+
+
+class SalesReportRead(BaseModel):
+    start_date: date
+    end_date: date
+    timezone_name: str
+    total_revenue: float
+    invoice_count: int
+    average_invoice: float
+    cash_revenue: float
+    card_revenue: float
+    gross_profit: float | None
+    costed_invoice_count: int
+    uncosted_invoice_count: int
+    profit_coverage_percent: float
+    daily: list[DailySalesReport]
+    weekly: list[WeeklySalesReport]

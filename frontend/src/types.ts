@@ -88,6 +88,36 @@ export interface DashboardSummary {
   recent_sales: Sale[];
 }
 
+export interface SalesReportPeriod {
+  total_revenue: number;
+  invoice_count: number;
+  cash_revenue: number;
+  card_revenue: number;
+  gross_profit: number | null;
+  costed_invoice_count: number;
+  uncosted_invoice_count: number;
+  profit_coverage_percent: number;
+}
+
+export interface DailySalesReport extends SalesReportPeriod {
+  report_date: string;
+}
+
+export interface WeeklySalesReport extends SalesReportPeriod {
+  start_date: string;
+  end_date: string;
+  is_partial: boolean;
+}
+
+export interface SalesReport extends SalesReportPeriod {
+  start_date: string;
+  end_date: string;
+  timezone_name: string;
+  average_invoice: number;
+  daily: DailySalesReport[];
+  weekly: WeeklySalesReport[];
+}
+
 export interface CheckoutSettings {
   tax_rate_percent: number;
 }

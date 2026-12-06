@@ -5,6 +5,7 @@ import LoginPage from "./components/LoginPage";
 import { StaffPage } from "./pages/StaffPage";
 import { PointOfSalePage } from "./pages/PointOfSalePage";
 import { ShiftPage } from "./pages/ShiftPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import type { User } from "./types";
 
 export default function App() {
@@ -54,6 +55,7 @@ export default function App() {
       {page === "staff" ? <StaffPage user={user} />
         : page === "pos" ? <PointOfSalePage user={user} />
           : page === "shifts" ? <ShiftPage user={user} />
+            : page === "reports" && user.role === "ADMIN" ? <ReportsPage />
             : <WorkspacePreview page={page} user={user} />}
     </AppShell>
   );
