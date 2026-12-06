@@ -52,6 +52,8 @@ def main() -> None:
         str(BACKEND),
         "--collect-submodules",
         "app",
+        "--add-data",
+        f"{BACKEND / 'app/data'}:app/data",
         "--collect-submodules",
         "aiosqlite",
         "--hidden-import",

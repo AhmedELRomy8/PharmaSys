@@ -2,21 +2,28 @@
 
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 import json
 import os
 from pathlib import Path
 import secrets
+import sysconfig
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 
-DEFAULT_EXE = Path(__file__).resolve().parents[2] / "frontend/release/win-unpacked/resources/backend/PharmaSysBackend.exe"
+DEFAULT_EXE = (
+    Path(__file__).resolve().parents[2]
+    / "frontend/release/win-unpacked/resources/backend/PharmaSysBackend.exe"
+)
 
 
 def request(base, route, payload=None, token=None):
@@ -33,11 +40,26 @@ def running_api(executable, directory, secret):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    env = dict(os.environ, PHARMASYS_HOST="127.0.0.1", PHARMASYS_PORT=str(port),
-               PHARMASYS_ALLOW_INITIAL_ADMIN_SETUP="true", PHARMASYS_SEED_DEMO_DATA="false",
-               PHARMASYS_DATABASE_URL="sqlite+aiosqlite:///./smoke.db", PHARMASYS_SECRET_KEY=secret)
+    env = dict(
+        os.environ,
+        PHARMASYS_HOST="127.0.0.1",
+        PHARMASYS_PORT=str(port),
+        PHARMASYS_ALLOW_INITIAL_ADMIN_SETUP="true",
+        PHARMASYS_ALLOW_LOCAL_BACKUP="true",
+        PHARMASYS_SEED_DEMO_DATA="false",
+        PHARMASYS_DATABASE_URL="sqlite+aiosqlite:///./smoke.db",
+        PHARMASYS_SECRET_KEY=secret,
+    )
     base = f"http://127.0.0.1:{port}/api"
-    with subprocess.Popen([str(executable)], cwd=directory, env=env, creationflags=subprocess.CREATE_NO_WINDOW) as process:
+    command = [str(executable)]
+    if executable.suffix == ".py":
+        # The Windows venv launcher spawns another process. Launch the interpreter
+        # directly so this test owns the process holding the disposable database.
+        env["PYTHONPATH"] = sysconfig.get_path("purelib")
+        command = [sys._base_executable, str(executable)]
+    with subprocess.Popen(
+        command, cwd=directory, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    ) as process:
         try:
             for _ in range(100):
                 if process.poll() is not None:
@@ -55,6 +77,103 @@ def running_api(executable, directory, secret):
             process.wait(timeout=10)
 
 
+def expect_error(status, base, route, data, token):
+    try:
+        request(base, route, data, token)
+    except HTTPError as exc:
+        assert exc.code == status, (route, exc.code, exc.read())
+    else:
+        raise AssertionError(f"{route} unexpectedly succeeded")
+
+
+def station_checks(base, token, cashier, shift, item, day, directory):
+    code = "6221000003295"
+    pack = request(base, f"/workstation/packs?barcode={code}", token=token)
+    assert pack["name"] and "eg-drugs" in pack["source"]
+    assert request(base, "/workstation/packs?barcode=TEST-UNLISTED", token=token)["source"] is None
+    headers = {"Authorization": "Bearer " + token, "Content-Type": "text/plain;charset=utf-8"}
+    with urlopen(
+        Request(
+            base + "/workstation/packs/import",
+            data=b"barcode,name,manufacturer\nTEST-01,Example,Test lab",
+            headers=headers,
+        )
+    ) as response:
+        assert json.load(response)["count"] == 1
+    assert (
+        request(base, "/workstation/packs?barcode=TEST-01", token=token)["source"]
+        == "Supplier catalog"
+    )
+    expect_error(403, base, "/workstation/backup", None, cashier)
+    expect_error(403, base, "/operations/stock", None, cashier)
+    warehouse = request(base, "/operations/directories/warehouses", {"name": "Reserve"}, token)
+    supplier = request(base, "/operations/directories/suppliers", {"name": "QA Supplier"}, token)
+    line = dict(
+        medicine_id=item["id"], batch="LOT A", expires=item["expiry_date"], quantity=4, cost=2
+    )
+    bill = dict(
+        warehouse_id=warehouse["id"],
+        supplier_id=supplier["id"],
+        lines=[line],
+        reference="INV-1",
+        method="CASH",
+    )
+    assert Decimal(str(request(base, "/operations/purchases", bill, token)["total"])) == 8
+    expect_error(409, base, "/operations/purchases", bill, token)
+    expect_error(
+        422,
+        base,
+        "/operations/purchases",
+        dict(bill, reference="VOID", lines=[line, dict(line, medicine_id=-1)]),
+        token,
+    )
+    lots = request(base, "/operations/stock", token=token)["lots"]
+    assert len(lots) == 1 and lots[0]["remaining"] == 4
+    route = f"/operations/lots/{lots[0]['id']}/transfer"
+    expect_error(409, base, route, dict(quantity=5, request_id=str(uuid4())), token)
+    move = dict(quantity=2, request_id=str(uuid4()))
+    request(base, route, move, token)
+    expect_error(409, base, route, move, token)
+    assert request(base, "/operations/stock", token=token)["lots"][0]["remaining"] == 2
+    receipt = dict(
+        direction="IN", amount=100, reason="Initial safe funding", request_id=str(uuid4())
+    )
+    request(base, "/operations/cash", receipt, token)
+    expect_error(409, base, "/operations/cash", receipt, token)
+    request(
+        base,
+        "/operations/cash",
+        dict(receipt, direction="OUT", amount=3, request_id=str(uuid4())),
+        token,
+    )
+    request(base, f"/operations/handovers/{shift['id']}", {"note": "Count confirmed"}, token)
+    request(
+        base,
+        "/sales",
+        {
+            "payment_method": "CARD",
+            "amount_received": 5,
+            "items": [{"medicine_id": item["id"], "quantity": 1}],
+        },
+        cashier,
+    )
+    ledger = request(base, f"/operations/movements?start={day}&end={day}", token=token)
+    assert Decimal(str(ledger["closing"])) == 93, ledger
+    assert Decimal(str(ledger["handovers"][0]["variance"])) == -1
+    assert ledger["handovers"][0]["note"] == "Count confirmed"
+    assert sum(Decimal(str(r["drawer"])) for r in ledger["rows"]) == 0
+    assert sum(Decimal(str(r["card"])) for r in ledger["rows"]) == 5
+    snapshot = Path(directory) / "restore.sqlite3"
+    with urlopen(Request(base + "/workstation/backup", headers=headers)) as response:
+        snapshot.write_bytes(response.read())
+    from contextlib import closing
+
+    with closing(sqlite3.connect(snapshot)) as restored:
+        assert restored.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert restored.execute("SELECT count(*) FROM sales").fetchone() == (2,)
+        assert restored.execute("SELECT remaining FROM purchase_lots").fetchone() == (2,)
+
+
 def main(executable):
     with tempfile.TemporaryDirectory(prefix="PharmaSys smoke ") as directory:
         secret = secrets.token_urlsafe(40)
@@ -70,31 +189,55 @@ def main(executable):
                 assert exc.code == 409
             else:
                 raise AssertionError("Duplicate first admin accepted")
-            item = request(base, "/medicines", {
-                "name": "Demo item", "stock_quantity": 3, "min_stock": 1, "unit_price": 5, "unit_cost": 2,
-                "expiry_date": (date.today() + timedelta(days=400)).isoformat(),
-            }, token)
+            item = request(
+                base,
+                "/medicines",
+                {
+                    "name": "Demo item",
+                    "stock_quantity": 3,
+                    "min_stock": 1,
+                    "unit_price": 5,
+                    "unit_cost": 2,
+                    "expiry_date": (date.today() + timedelta(days=400)).isoformat(),
+                },
+                token,
+            )
             assert item["barcode"].startswith("PS")
             staff = {"email": "cashier@example.test", "password": secrets.token_urlsafe(24)}
             request(base, "/staff", dict(staff, full_name="Test Cashier", role="STAFF"), token)
             cashier = request(base, "/auth/login", staff)["access_token"]
             shift = request(base, "/shifts/start", {"opening_cash": 20}, cashier)
-            sale = request(base, "/sales", {"payment_method": "CASH", "amount_received": 10,
-                           "items": [{"medicine_id": item["id"], "quantity": 1}]}, cashier)
+            sale = request(
+                base,
+                "/sales",
+                {
+                    "payment_method": "CASH",
+                    "amount_received": 10,
+                    "items": [{"medicine_id": item["id"], "quantity": 1}],
+                },
+                cashier,
+            )
             assert sale["total"] == 5 and sale["change_due"] == 5
-            closed = request(base, f"/shifts/{shift['id']}/end", {"closing_cash": 25}, cashier)
-            assert closed["variance"] == 0 and closed["invoice_count"] == 1
+            closed = request(base, f"/shifts/{shift['id']}/end", {"closing_cash": 24}, cashier)
+            assert closed["variance"] == -1 and closed["invoice_count"] == 1
             # The API persists its sale timestamps as UTC, including with naive SQLite datetimes.
             sold = datetime.fromisoformat(sale["created_at"]).replace(tzinfo=timezone.utc)
             day = sold.astimezone(ZoneInfo("Africa/Cairo")).date().isoformat()
             report = request(base, f"/reports/sales?start_date={day}&end_date={day}", token=token)
             assert report["total_revenue"] == 5 and report["gross_profit"] == 3
-        with running_api(executable, directory, secret) as base:
+            station_checks(base, token, cashier, shift, item, day, directory)
+        # Restore the verified backup as the live database of this disposable installation.
+        recovery = Path(directory) / "Recovered pharmacy"
+        recovery.mkdir()
+        (Path(directory) / "restore.sqlite3").rename(recovery / "smoke.db")
+        with running_api(executable, recovery, secret) as base:
             assert not request(base, "/setup/status")["required"]
             token = request(base, "/auth/login", credentials)["access_token"]
             catalog = request(base, "/medicines", token=token)
-            assert len(catalog) == 1 and catalog[0]["stock_quantity"] == 2
-    print("Packaged API passed setup, staff login, checkout, drawer, reporting, and restart checks.")
+            assert len(catalog) == 1 and catalog[0]["stock_quantity"] == 3
+    print(
+        "Packaged API passed checkout, barcodes, receiving, transfers, treasury, variance, permissions and backup restore."
+    )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,90 @@
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+from sqlalchemy import ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models import Base
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+class Warehouse(Base):
+    __tablename__ = "warehouses"
+    __table_args__ = (UniqueConstraint("pharmacy_id", "name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    name: Mapped[str] = mapped_column(String(100))
+
+
+class Supplier(Base):
+    __tablename__ = "suppliers"
+    __table_args__ = (UniqueConstraint("pharmacy_id", "name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    name: Mapped[str] = mapped_column(String(100))
+
+
+class Purchase(Base):
+    __tablename__ = "purchases"
+    __table_args__ = (UniqueConstraint("supplier_id", "reference"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"))
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    reference: Mapped[str]
+    method: Mapped[str]
+    total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class PurchaseLot(Base):
+    __tablename__ = "purchase_lots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    purchase_id: Mapped[int] = mapped_column(ForeignKey("purchases.id"), index=True)
+    medicine_id: Mapped[int] = mapped_column(ForeignKey("medicines.id"))
+    batch: Mapped[str]
+    expires: Mapped[date]
+    quantity: Mapped[int]
+    remaining: Mapped[int]
+    cost: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+
+
+class CounterTransfer(Base):
+    __tablename__ = "counter_transfers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[str] = mapped_column(unique=True)
+    lot_id: Mapped[int] = mapped_column(ForeignKey("purchase_lots.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    quantity: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class TreasuryEntry(Base):
+    __tablename__ = "treasury_entries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[str] = mapped_column(unique=True)
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    reason: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class HandoverReview(Base):
+    __tablename__ = "handover_reviews"
+    shift_id: Mapped[int] = mapped_column(ForeignKey("shifts.id"), primary_key=True)
+    reviewer_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class SupplierPack(Base):
+    __tablename__ = "supplier_packs"
+    pharmacy_id: Mapped[str] = mapped_column(primary_key=True)
+    barcode: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    manufacturer: Mapped[str]

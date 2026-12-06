@@ -1,0 +1,2 @@
+Package names, Arabic names and manufacturers are adapted from [Egyptian Drug Database (eg-drugs) by Mahmoud Mohamed](https://github.com/mahmoudfalous/eg-drugs/tree/64660b26950a13289d43107a42e4b075bbb73be5), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). build_pack_catalog.py filters to unique checksum-valid barcodes, normalizes GTIN keys, omits conflicting records and compresses the index for offline lookup. This is a community catalog. Verify the package before saving. Prices and clinical instructions are not imported.
+
