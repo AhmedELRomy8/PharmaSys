@@ -115,3 +115,18 @@ The demo catalog contains ordinary, low-stock, and expired records so the team c
 - What does the rollback protect if one cart item succeeds but a later item is unavailable?
 - Why does the admin discount control disappear for a staff account, and where is the real permission check?
 - Which steps should the cashier be able to complete without moving a mouse?
+
+## Sales reports, end to end
+
+1. An admin opens **Sales reports**, selects the first and last pharmacy-local dates, and applies the range. The API rejects future dates, reversed ranges, ranges longer than one year, and non-admin users.
+2. **GET /api/reports/sales** streams the matching invoices for the signed-in admin's pharmacy. Date boundaries are converted from Africa/Cairo to UTC so invoices near midnight land on the correct pharmacy day.
+3. The service groups collected invoice totals and cash/card payments by local day, then rolls the same values into Monday-to-Sunday weeks. The report page shows daily revenue, weekly summaries, and a CSV export.
+4. Gross profit uses the unit-cost snapshot saved on each sold line, not today's inventory cost. An invoice counts toward profit only when every line has a recorded cost; uncosted invoices remain visible in revenue and are shown in the coverage count.
+5. The additive startup migration adds nullable cost columns for older SQLite databases. Existing medicines and historical sale lines keep an unknown cost until a cost is entered or new sales are recorded.
+
+### Sales report walkthrough questions
+
+- Why is the sale-line cost copied at checkout instead of reading the medicine's current cost later?
+- How does the API keep one pharmacy's sales out of another pharmacy's report?
+- Why can an invoice contribute to revenue while being excluded from gross profit?
+- What happens to a sale recorded just before local midnight in Cairo?

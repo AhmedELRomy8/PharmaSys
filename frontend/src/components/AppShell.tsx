@@ -1,5 +1,6 @@
 import {
   Boxes,
+  ChartColumnIncreasing,
   Clock3,
   LayoutDashboard,
   LogOut,
@@ -12,7 +13,7 @@ import {
 import { useState, type ReactNode } from "react";
 import type { User } from "../types";
 
-export type PageKey = "dashboard" | "pos" | "inventory" | "staff" | "shifts";
+export type PageKey = "dashboard" | "pos" | "inventory" | "staff" | "shifts" | "reports";
 
 interface AppShellProps {
   user: User;
@@ -28,6 +29,7 @@ const adminNavigation = [
   { id: "inventory" as const, label: "Inventory", icon: Pill },
   { id: "staff" as const, label: "Staff", icon: Users },
   { id: "shifts" as const, label: "Shifts", icon: Clock3 },
+  { id: "reports" as const, label: "Sales reports", icon: ChartColumnIncreasing },
 ];
 
 const staffNavigation = [
