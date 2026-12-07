@@ -41,7 +41,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(false), 60_000);
+    const timer = window.setInterval(() => {if(!document.hidden) void refresh(false);}, 60_000);
     return () => window.clearInterval(timer);
   }, [refresh]);
 

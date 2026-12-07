@@ -137,6 +137,8 @@ PharmaSys/
 
 ## Run the MVP locally
 
+For the Windows installer, each pharmacy receives a device-bound activation file from the publisher. The setup wizard configures scheduled local backups or encrypted copies in an existing cloud-sync folder. [دليل التفعيل والنسخ والاسترجاع](docs/ACTIVATION-AND-BACKUPS-AR.md)
+
 Start the API from one terminal:
 
 ```powershell

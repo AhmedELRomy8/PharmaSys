@@ -17,6 +17,7 @@ async def search_medicines(
     user: CurrentUser,
     session: Annotated[AsyncSession, Depends(get_session)],
     search: Annotated[str | None, Query(max_length=120)] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 500,
 ) -> list[MedicineRead]:
-    medicines = await CatalogService(SQLAlchemyMedicineRepository(session)).search(user, search)
+    medicines = await CatalogService(SQLAlchemyMedicineRepository(session)).search(user, search, limit)
     return [MedicineRead.model_validate(medicine) for medicine in medicines]

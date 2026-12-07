@@ -18,7 +18,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { checkoutSettings, createSale, listMedicines } from "../api";
 import { formatCurrency, formatDateTime } from "../format";
 import type { Medicine, Sale, User } from "../types";
@@ -34,7 +34,8 @@ interface CartLine extends Medicine {
 type PaymentMethod = "CASH" | "CARD";
 
 export function PointOfSalePage({ user }: PointOfSalePageProps) {
-  const [catalog, setCatalog] = useState<Medicine[]>([]);
+  const [visibleMedicines, setCatalog] = useState<Medicine[]>([]);
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [taxRate, setTaxRate] = useState(0);
   const [search, setSearch] = useState("");
@@ -51,23 +52,20 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const [submitting, setSubmitting] = useState(false);
   const scannerInput = useRef<HTMLInputElement>(null);
 
-  const refreshCatalog = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [loadedCatalog, settings] = await Promise.all([listMedicines(), checkoutSettings()]);
-      setCatalog(loadedCatalog);
-      setTaxRate(settings.tax_rate_percent);
-      setAlert("");
-    } catch (loadError) {
-      setAlert(loadError instanceof Error ? loadError.message : t("Could not load the medicine catalog."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void refreshCatalog();
-  }, [refreshCatalog]);
+    checkoutSettings().then(settings=>setTaxRate(settings.tax_rate_percent)).catch(e=>setAlert(String(e)));
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      listMedicines(packageBarcode(search), 8, controller.signal)
+        .then(items=>{if (!controller.signal.aborted) setCatalog(items);})
+        .catch(e=>{if (!controller.signal.aborted) {setCatalog([]);setAlert(String(e));}})
+        .finally(()=>{if (!controller.signal.aborted) setLoading(false);});
+    }, search ? 140 : 0);
+    return () => {window.clearTimeout(timer);controller.abort();};
+  }, [search,catalogRevision]);
 
   useEffect(() => {
     scannerInput.current?.focus();
@@ -80,17 +78,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const discountAmount = money(Math.min(Math.max(Number(discount) || 0, 0), subtotal));
   const taxAmount = money((subtotal - discountAmount) * taxRate / 100);
   const amountDue = money(Math.max(0, subtotal - discountAmount + taxAmount));
-  const visibleMedicines = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const matches = catalog.filter((medicine) => {
-      if (!query) return true;
-      return [medicine.name, medicine.generic_name, medicine.barcode, medicine.dosage]
-        .some((value) => value.toLowerCase().includes(query));
-    });
-    return matches.slice(0, 8);
-  }, [catalog, search]);
-
-  function addToCart(medicine: Medicine) {
+  function addToCart(medicine: Medicine, clearSearch = true) {
     setAlert("");
     setMessage("");
     if (isExpired(medicine.expiry_date)) {
@@ -114,32 +102,26 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
       return [...current, { ...medicine, quantity: 1 }];
     });
     setMessage(medicine.name + t(" added to the current sale."));
-    setSearch("");
+    if (clearSearch) setSearch("");
     scannerInput.current?.focus();
   }
 
-  function scanOrSearch(event: FormEvent<HTMLFormElement>) {
+  async function scanOrSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const query = packageBarcode(search).toLowerCase();
+    const query = packageBarcode(search);
     if (!query) return;
-    const exactBarcode = catalog.find((medicine) => medicine.barcode.toLowerCase() === query);
-    if (exactBarcode) {
-      addToCart(exactBarcode);
-      return;
-    }
-    if (visibleMedicines.length === 1) {
-      addToCart(visibleMedicines[0]);
-      return;
-    }
-    if (!visibleMedicines.length) {
-      setAlert(t("No medicine found. Check the barcode or try another name."));
-    } else {
-      setMessage(visibleMedicines.length + t(" matches found. Select the correct medicine below."));
-    }
+    setSearch("");
+    try {
+      const matches = await listMedicines(query, 8);
+      const exact=matches.find(m=>m.barcode.toLowerCase()===query.toLowerCase());
+      if(exact || matches.length===1){addToCart(exact ?? matches[0],false);return;}
+      if (!matches.length) setAlert(t("No medicine found. Check the barcode or try another name."));
+      else {setSearch(current=>current || query);setMessage(t("Choose the matching medicine"));}
+    } catch(e){setAlert(String(e));}
   }
 
   function changeQuantity(id: number, nextQuantity: number) {
-    const medicine = catalog.find((item) => item.id === id);
+    const medicine = cart.find((item) => item.id === id);
     if (!medicine) return;
     if (nextQuantity > medicine.stock_quantity) {
       setAlert(t("Only ") + medicine.stock_quantity + t(" unit(s) are available."));
@@ -178,7 +160,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
       setCustomerName("");
       setCustomerPhone("");
       setCheckoutOpen(false);
-      await refreshCatalog();
+      setCatalogRevision(v=>v+1);
       setMessage(t("Sale ") + sale.invoice_number + t(" completed."));
     } catch (saleError) {
       setAlert(saleError instanceof Error ? saleError.message : t("Sale could not be completed."));
@@ -237,7 +219,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
               <h2>{search ? t("Search results") : t("Quick add")}</h2>
               <p>{search ? t("Choose the matching medicine") : t("Popular medicines in this pharmacy")}</p>
             </div>
-            <span className="catalog-count">{catalog.length} {t("catalog items")}</span>
+            <span className="catalog-count">{visibleMedicines.length} {t("catalog items")}</span>
           </div>
 
           {alert && (

@@ -7,13 +7,14 @@
   "type": "module",
   "main": "desktop/main.cjs",
   "scripts": {
+    "desktop:setup": "node desktop/build-setup.cjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -p tsconfig.app.json && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "desktop:backend": "python ../backend/build_desktop.py",
     "desktop:run": "npm run build && npm run desktop:backend && electron .",
-    "desktop:unpacked": "npm run build && npm run desktop:backend && electron-builder --win --x64 --dir",
-    "desktop:installer": "npm run build && npm run desktop:backend && electron-builder --win --x64 --publish never"
+    "desktop:unpacked": "npm run build && npm run desktop:setup && npm run desktop:backend && electron-builder --win --x64 --dir",
+    "desktop:installer": "npm run build && npm run desktop:setup && npm run desktop:backend && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
     "jsbarcode": "^3.12.3",
@@ -40,10 +41,15 @@
     },
     "files": [
       "dist/**/*",
-      "desktop/**/*",
+      "desktop/main.cjs",
+      "desktop/preload.cjs",
       "package.json"
     ],
     "extraResources": [
+      {
+        "from": "build/StationSetup.exe",
+        "to": "StationSetup.exe"
+      },
       {
         "from": "../backend/dist/PharmaSysBackend",
         "to": "backend"
@@ -60,6 +66,7 @@
       "artifactName": "PharmaSys-Setup.exe"
     },
     "nsis": {
+      "include": "desktop/installer.nsh",
       "oneClick": false,
       "perMachine": true,
       "allowElevation": true,

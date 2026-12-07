@@ -8,6 +8,11 @@ export function SettingsPage({ admin }: { admin: boolean }) {
   >([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [schedule, setSchedule] = useState<BackupScheduleStatus|null>(null);
+  async function refreshBackup() {
+    try {setSchedule(await window.pharmasys?.backupStatus?.(getToken()) ?? null);}
+    catch(e){setNotice(String(e));}
+  }
   async function refresh() {
     try {
       setPrinters((await window.pharmasys?.printers()) ?? []);
@@ -19,7 +24,8 @@ export function SettingsPage({ admin }: { admin: boolean }) {
   }
   useEffect(() => {
     void refresh();
-  }, []);
+    if(admin) void refreshBackup();
+  }, [admin]);
   async function backup() {
     setBusy(true);
     setNotice("");
@@ -199,6 +205,17 @@ export function SettingsPage({ admin }: { admin: boolean }) {
           >
             {bi("Download database backup", "تنزيل نسخة احتياطية")}
           </button>
+          {schedule && <section className="station-panel">
+            <h2>{bi("Automatic backups","النسخ التلقائي")}</h2>
+            <p>{schedule.mode==="cloud"?bi("Encrypted sync-folder backup","نسخة مشفّرة في مجلد المزامنة"):bi("Local backup","نسخة على الجهاز")} · {bi("Every","كل")} {schedule.hours} {bi("hours","ساعة")} · {bi("Keep for","الاحتفاظ لمدة")} {schedule.days} {bi("days","يوم")}</p>
+            <p>{schedule.scheduled?bi("Windows checks while this user is signed in, including when PharmaSys is closed.","ويندوز يتابع المواعيد حتى والبرنامج مقفول طالما المستخدم مسجل الدخول."):bi("Backups run while the app is open. Windows scheduling is unavailable or starting.","النسخ يعمل أثناء فتح البرنامج. جدولة ويندوز غير متاحة أو قيد التشغيل.")}</p>
+            <p>{bi("Last saved file","آخر ملف محفوظ")} · <bdi>{schedule.location || bi("No completed backup yet","لم تكتمل نسخة بعد")}</bdi></p>
+            {schedule.error&&<p role="alert">{schedule.error}</p>}
+            <div className="station-actions">
+              <button className="button button-secondary" onClick={refreshBackup}>{bi("Refresh backup status","تحديث حالة النسخ")}</button>
+              <button className="button button-secondary" onClick={()=>window.pharmasys?.recover(getToken()).catch(e=>setNotice(String(e)))}>{bi("Decrypt a backup copy","فك تشفير نسخة للاسترجاع")}</button>
+            </div>
+          </section>}
           <label>
             {bi("Import supplier CSV", "استيراد كتالوج المورد CSV")}{" "}
             <small dir="ltr">barcode,name,manufacturer</small>

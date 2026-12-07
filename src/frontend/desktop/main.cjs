@@ -1,7 +1,8 @@
 "use strict";
 
 const { app, BrowserWindow, dialog, ipcMain, protocol } = require("electron");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
+const { promisify } = require("node:util");
 const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const nodeNet = require("node:net");
@@ -12,6 +13,10 @@ app.setPath("userData", process.env.PHARMASYS_DATA_DIR || path.join(app.getPath(
 const singleInstance = app.requestSingleInstanceLock();
 let backendProcess = null;
 let apiBaseUrl = "";
+const runFile = promisify(execFile);
+let clockRegistered = false;
+let backupError = "";
+const stationHelper = () => path.join(process.resourcesPath, "StationSetup.exe");
 
 app.on("second-instance", () => {
   const window = BrowserWindow.getAllWindows()[0];
@@ -36,6 +41,10 @@ app.on("before-quit", () => backendProcess?.kill());
 app.on("window-all-closed", () => app.quit());
 
 async function startApplication() {
+  if (app.isPackaged) {
+    try { await runFile(stationHelper(), ["verify"], {windowsHide:true}); }
+    catch { throw new Error("Run PharmaSys Setup with the license issued for this Windows device. شغّل المثبّت بملف تفعيل الجهاز."); }
+  }
   function contents(event) {
     if (event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith(APP_ORIGIN + "/"))
       throw new Error("Unexpected print request.");
@@ -43,6 +52,24 @@ async function startApplication() {
   }
   ipcMain.handle("pharmasys:printers", async event =>
     (await contents(event).getPrintersAsync()).map(({name,displayName}) => ({name,displayName})));
+  async function requireManager(event, token) {
+    contents(event);
+    const r = await fetch(apiBaseUrl + "/auth/me", {headers:{Authorization:"Bearer " + token}});
+    if (!r.ok || (await r.json()).role !== "ADMIN") throw new Error("Admin access required.");
+  }
+  ipcMain.handle("pharmasys:backup-status", async (event, token) => {
+    await requireManager(event,token);
+    if (!app.isPackaged) return null;
+    const policy = JSON.parse(await fs.readFile(path.join(process.resourcesPath,"workstation.json"),"utf8"));
+    const state = await fs.readFile(path.join(app.getPath("userData"),"backup-status.json"),"utf8")
+      .then(JSON.parse).catch(()=>({}));
+    return {mode:policy.mode,folder:policy.folder,hours:policy.hours,days:policy.days,scheduled:clockRegistered,
+      location:state.location || "", error:state.error || backupError};
+  });
+  ipcMain.handle("pharmasys:recover", async (event,token) => {
+    await requireManager(event,token);
+    if (app.isPackaged) await runFile(stationHelper(), ["restore"], {windowsHide:true});
+  });
   ipcMain.handle("pharmasys:print", async (event, {deviceName,width,height}) => {
     const page=contents(event);
     if (![40,50,58,60,80,210].includes(width) || !Number.isFinite(height) || height < 20 || height > 5000)
@@ -61,6 +88,16 @@ async function startApplication() {
   });
   await startBackend(port);
   await createMainWindow();
+  if (app.isPackaged) {
+    const data = app.getPath("userData");
+    const check = () => runFile(stationHelper(), ["backup",data], {windowsHide:true})
+      .then(()=>{backupError="";}).catch(()=>{backupError="Scheduled backup failed. Check the backup destination.";});
+    // The native worker exits immediately when a backup is not due.
+    const start = setTimeout(()=>void check(),15000);
+    start.unref();
+    runFile(stationHelper(), ["schedule",data], {windowsHide:true}).then(()=>{clockRegistered=true;})
+      .catch(()=>{const fallback=setInterval(()=>void check(),3600000);fallback.unref();});
+  }
 }
 
 async function reserveLocalPort() {

@@ -115,9 +115,10 @@ export function updateStaff(userId: number, changes: StaffUpdate): Promise<Staff
   });
 }
 
-export function listMedicines(search = ""): Promise<Medicine[]> {
-  const query = search ? "?search=" + encodeURIComponent(search) : "";
-  return request<Medicine[]>("/medicines" + query);
+export function listMedicines(search = "", limit = 500, signal?: AbortSignal): Promise<Medicine[]> {
+  const query = new URLSearchParams({limit: String(limit)});
+  if (search) query.set("search",search);
+  return request<Medicine[]>("/medicines?" + query, {signal});
 }
 
 export function addMedicine(medicine: NewMedicine): Promise<Medicine> {

@@ -21,6 +21,8 @@ build/
 src/frontend/release/
 .smoke-desktop-*/
 secret.key
+*.pharmalic
+*.dpapi
 
 # ---- Node ----
 node_modules/
