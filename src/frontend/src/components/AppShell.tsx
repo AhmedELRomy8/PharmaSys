@@ -1,4 +1,3 @@
-import { PagedSurface } from "./PagedSurface";
 import { locale } from "../preferences";
 import { t } from "../i18n";
 import {
@@ -142,7 +141,7 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
           </div>
         </header>
 
-        <main className="page-content"><PagedSurface key={page}>{children}</PagedSurface></main>
+        <main key={page} className={`page-content workspace-${page}`}>{children}</main>
         <nav className="mobile-bottom-nav" aria-label={t("Mobile navigation")}>
           {navigation.slice(0, 4).map((item) => {
             const Icon = item.icon;

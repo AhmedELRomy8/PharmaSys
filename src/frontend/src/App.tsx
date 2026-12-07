@@ -1,4 +1,3 @@
-import { PagedSurface } from "./components/PagedSurface";
 import { t } from "./i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { prefs, subscribePrefs } from "./preferences";
@@ -57,10 +56,10 @@ export default function App() {
   }
 
   if (!user) {
-    return <div className="auth-workspace"><PagedSurface>
+    return <div className="auth-workspace">
       {setupRequired ? <SetupPage onSignedIn={admin => { setSetupRequired(false); setUser(admin); }} /> :
         <LoginPage onSignedIn={signedInUser => { setUser(signedInUser); setPage("pos"); }} />}
-    </PagedSurface></div>;
+    </div>;
   }
 
   return (

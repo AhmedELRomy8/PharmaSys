@@ -1,4 +1,3 @@
-import { PagedSurface } from "../components/PagedSurface";
 import { t } from "../i18n";
 import { KeyRound, Pencil, Plus, Search, Shield, UserRound, UserRoundCheck, UserRoundX, X } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -184,7 +183,7 @@ export function StaffPage({ user }: StaffPageProps) {
 
       {modalOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setModalOpen(false)}>
-          <section className="modal-card staff-modal" role="dialog" aria-modal="true" aria-labelledby="staff-modal-title" onMouseDown={(event) => event.stopPropagation()}><PagedSurface>
+          <section className="modal-card staff-modal" role="dialog" aria-modal="true" aria-labelledby="staff-modal-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="modal-heading">
               <div>
                 <p className="eyebrow">{t("STAFF ACCESS")}</p>
@@ -206,7 +205,7 @@ export function StaffPage({ user }: StaffPageProps) {
                 <button className="button button-primary" type="submit" disabled={saving}>{saving ? t("Saving…") : editing ? t("Save changes") : t("Create account")}</button>
               </div>
             </form>
-          </PagedSurface></section>
+          </section>
         </div>
       )}
     </div>
