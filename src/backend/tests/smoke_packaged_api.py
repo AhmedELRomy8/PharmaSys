@@ -1,6 +1,6 @@
 """Run against the bundled Windows API using a disposable database and account."""
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import json
@@ -184,6 +184,40 @@ def station_checks(base, token, cashier, shift, item, day, directory):
         assert restored.execute("SELECT remaining FROM purchase_lots").fetchone() == (2,)
 
 
+def stocktake_checks(base, admin, cashier):
+    item = request(base, "/medicines?search=6221000003295", token=admin)[0]
+    warehouse = request(base, "/stocktakes/warehouses", token=admin)[0]
+    expiration = (date.today() + timedelta(days=500)).isoformat()
+    count = dict(request_id=str(uuid4()), medicine_id=item["id"], counted=12, expected=0,
+                 expires=expiration, retail_price="20.00", unit_cost="9.00", note="Opening count")
+    expect_error(403, base, "/stocktakes", count, cashier)
+    expect_error(422, base, "/stocktakes", dict(count, expires=None), admin)
+    posted = request(base, "/stocktakes", count, admin)
+    assert posted["difference"] == 12 and request(base, "/stocktakes", count, admin) == posted
+    expect_error(409, base, "/stocktakes", dict(count, request_id=str(uuid4())), admin)
+    recount = dict(count, expected=12, counted=10, request_id=str(uuid4()))
+    assert request(base, "/stocktakes", recount, admin)["difference"] == -2
+    opening = dict(count, warehouse_id=warehouse["id"], batch="OPEN-123", counted=8, unit_cost=None,
+                   request_id=str(uuid4()))
+    request(base, "/stocktakes", opening, admin)
+    expect_error(409, base, "/stocktakes", dict(opening, request_id=str(uuid4())), admin)
+    lot = request(base, "/operations/stock?medicine_id=" + str(item["id"]), token=admin)["lots"][0]
+    assert lot["reference"] is None and lot["remaining"] == 8 and lot["cost"] is None
+    labels = request(base, f"/medicines/{item['id']}/label-lots", token=cashier)
+    assert labels == [{"id": lot["id"], "batch": "OPEN-123", "expires": expiration, "warehouse": warehouse["name"]}]
+    correct = dict(count, request_id=str(uuid4()), warehouse_id=warehouse["id"], lot_id=lot["id"],
+                   expected=8, counted=7)
+    request(base, "/stocktakes", correct, admin)
+    request(base, f"/operations/lots/{lot['id']}/transfer", dict(quantity=2, request_id=str(uuid4())), admin)
+    record = request(base, "/medicines?search=6221000003295", token=admin)[0]
+    assert record["stock_quantity"] == 12 and record["expiry_date"] == expiration and record["unit_cost"] is None
+    history = request(base, "/stocktakes", token=admin)
+    assert len(history) == 4 and history[0]["warehouse"] == warehouse["name"]
+    assert history[-1]["operator"] and history[-1]["note"] == "Opening count"
+    assert len(request(base, "/stocktakes?before_id=" + str(history[1]["id"]), token=admin)) == 2
+    return len(history)
+
+
 def main(executable):
     with tempfile.TemporaryDirectory(prefix="PharmaSys smoke ") as directory:
         secret = secrets.token_urlsafe(40)
@@ -236,6 +270,11 @@ def main(executable):
             report = request(base, f"/reports/sales?start_date={day}&end_date={day}", token=token)
             assert report["total_revenue"] == 5 and report["gross_profit"] == 3
             station_checks(base, token, cashier, shift, item, day, directory)
+            with closing(sqlite3.connect(Path(directory) / "smoke.db")) as audit:
+                totals = "SELECT (SELECT count(*) FROM purchases), (SELECT count(*) FROM treasury_entries), (SELECT count(*) FROM sales)"
+                before = audit.execute(totals).fetchone()
+                assert stocktake_checks(base, token, cashier) == 4
+                assert before == audit.execute(totals).fetchone()
         # Restore the verified backup as the live database of this disposable installation.
         recovery = Path(directory) / "Recovered pharmacy"
         recovery.mkdir()
@@ -248,7 +287,7 @@ def main(executable):
             inventory = request(base, "/medicines/inventory?limit=1", token=token)
             assert inventory["count"] == 27618 and inventory["summary"]["units"] == 3
     print(
-        "Packaged API passed checkout, barcodes, receiving, transfers, treasury, variance, permissions and backup restore."
+        "Packaged API passed username login, checkout, barcode lots, receiving, transfers, stocktake, treasury, permissions and backup restore."
     )
 
 

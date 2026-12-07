@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { listMedicines, request } from "../api";
+import { request } from "../api";
 import { ClipboardList, PackageOpen, Building2, Plus } from "lucide-react";
 import { bi } from "../preferences";
-import { packageBarcode } from "../barcodes";
+import { ProductPicker } from "../components/ProductPicker";
 import { formatCurrency } from "../format";
 import type { Medicine } from "../types";
 
@@ -11,13 +11,13 @@ type Lot = {
   id: number;
   name: string;
   warehouse: string;
-  supplier: string;
-  reference: string;
+  supplier: string | null;
+  reference: string | null;
   batch: string;
   expires: string;
   remaining: number;
   quantity: number;
-  cost: number;
+  cost: number | null;
   retail_price: number | null;
 };
 type Stock = { warehouses: Named[]; suppliers: Named[]; lots: Lot[] };
@@ -307,9 +307,9 @@ export function PurchasingPage() {
                       {l.name} · {l.batch}
                     </td>
                     <td>
-                      {l.reference} · {l.supplier}
+                      {l.reference ? l.reference + " · " + l.supplier : bi("Opening stock", "رصيد افتتاحي")}
                     </td>
-                    <td>{formatCurrency(l.cost)} / {l.retail_price == null ? "—" : formatCurrency(l.retail_price)}</td>
+                    <td>{l.cost == null ? "—" : formatCurrency(l.cost)} / {l.retail_price == null ? "—" : formatCurrency(l.retail_price)}</td>
                     <td>{l.expires}</td>
                     <td>
                       {l.remaining} / {l.quantity}
@@ -367,48 +367,4 @@ export function PurchasingPage() {
       </section>}
     </section>
   );
-}
-
-function ProductPicker({ value, name, onChange }: { value: string; name: string; onChange: (medicine?: Medicine) => void }) {
-  const [query, setQuery] = useState("");
-  const [matches, setMatches] = useState<Medicine[]>([]);
-  const searchField = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const result = await listMedicines(packageBarcode(query.trim()), 8, controller.signal);
-        if (!controller.signal.aborted) { setMatches(result); setError(""); }
-      } catch (e) {
-        if (!controller.signal.aborted) setError(String(e));
-      }
-    }, 150);
-    return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [query]);
-  async function pickScan() {
-    const term = packageBarcode(query.trim());
-    if (!term) return;
-    try {
-      const result = await listMedicines(term, 8);
-      if (!searchField.current || packageBarcode(searchField.current.value.trim()) !== term) return;
-      setMatches(result);
-      const exact = result.find(item => item.barcode === term);
-      if (exact) { onChange(exact); setError(""); }
-      else if (!result.length) setError(bi("No matching product", "لا يوجد صنف مطابق"));
-    } catch (err) { setError(String(err)); }
-  }
-  return <div className="purchase-product-picker">
-    <label>{bi("Find product by name or barcode", "ابحث باسم الصنف أو الباركود")}
-      <input ref={searchField} type="search" maxLength={120} value={query} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void pickScan(); } }} onChange={e => { setQuery(e.target.value); setMatches([]); onChange(); }} />
-    </label>
-    <label>{bi("Product", "المنتج")}
-      <select required value={value} onChange={e => onChange(matches.find(m => String(m.id) === e.target.value))}>
-        <option value="">{bi("Select a product", "اختر الصنف")}</option>
-        {value && !matches.some(m => String(m.id) === value) && <option value={value}>{name}</option>}
-        {matches.map(m => <option key={m.id} value={m.id}>{m.name} · {m.barcode}</option>)}
-      </select>
-    </label>
-    {error && <small role="alert">{error}</small>}
-  </div>;
 }
