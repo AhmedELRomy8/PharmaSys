@@ -21,13 +21,13 @@ jobs:
           node-version: '24'
       - name: Backend tests
         run: |
-          python -m venv backend/.venv
+          python -m venv src/backend/.venv
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          backend/.venv/Scripts/python -m pip install -r backend/requirements-dev.txt
+          src/backend/.venv/Scripts/python -m pip install -r src/backend/requirements-dev.txt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          backend/.venv/Scripts/python -m pytest -q
+          src/backend/.venv/Scripts/python -m pytest -q
       - name: Build the installer
-        working-directory: frontend
+        working-directory: src/frontend
         run: |
           npm ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -36,11 +36,11 @@ jobs:
           if ((Get-Item release/PharmaSys-Setup.exe).Length -ge 150000000) { throw "Installer exceeds the 150 MB limit" }
       - name: Exercise the installed backend on this disposable runner
         run: |
-          $setup = Start-Process frontend/release/PharmaSys-Setup.exe -ArgumentList '/S' -Wait -PassThru
+          $setup = Start-Process src/frontend/release/PharmaSys-Setup.exe -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode) { exit $setup.ExitCode }
           $installed = Join-Path $env:ProgramFiles 'PharmaSys'
           if (!(Test-Path "$installed/PharmaSys.exe")) { throw "Desktop executable missing" }
-          backend/.venv/Scripts/python backend/tests/smoke_packaged_api.py "$installed/resources/backend/PharmaSysBackend.exe"
+          src/backend/.venv/Scripts/python src/backend/tests/smoke_packaged_api.py "$installed/resources/backend/PharmaSysBackend.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $uninstall = Start-Process "$installed/Uninstall PharmaSys.exe" -ArgumentList '/S' -Wait -PassThru
           if ($uninstall.ExitCode) { exit $uninstall.ExitCode }
@@ -48,5 +48,5 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PharmaSys-Windows-x64
-          path: frontend/release/PharmaSys-Setup.exe
+          path: src/frontend/release/PharmaSys-Setup.exe
           if-no-files-found: error

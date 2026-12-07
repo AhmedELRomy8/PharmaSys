@@ -12,8 +12,8 @@ The reviewed implementation is an educational MVP with a React web client and a 
 |---|---|---|
 | Requirements and scope | [SRS](requirements.md), [use cases](use-cases.md) | Actors, 27 prioritized stories, acceptance criteria and measurable quality targets |
 | Design | [UML diagrams](diagrams/exports), [database ERD](diagrams/database.md), [architecture decisions](adr) | Follow the sale, warehouse and treasury relationships in the implemented schema |
-| Implementation | [Application walkthrough](APP-WALKTHROUGH.md), [backend](../backend/app), [frontend](../frontend/src) | Follow checkout from a screen through a router, service and repository |
-| Verification | [Backend tests](../backend/tests), [Windows build workflow](../.github/workflows/windows.yml) | Run service and database tests, package the application and exercise it with a disposable database |
+| Implementation | [Application walkthrough](APP-WALKTHROUGH.md), [backend](../src/backend/app), [frontend](../src/frontend/src) | Follow checkout from a screen through a router, service and repository |
+| Verification | [Backend tests](../src/backend/tests), [Windows build workflow](../.github/workflows/windows.yml) | Run service and database tests, package the application and exercise it with a disposable database |
 | Delivery and learning | [Setup and operation](APP-WALKTHROUGH.md), [team practice](team/ORAL-PRACTICE.md), [working agreement](team/TEAM-PLAN.md) | Install, demonstrate a sale, rotate roles and practice a live change |
 
 The SRS records the team’s project assumptions. Stakeholder interviews, clinical validation and hospital acceptance are still open. The demonstration uses synthetic records.
@@ -30,12 +30,12 @@ The SRS records the team’s project assumptions. Stakeholder interviews, clinic
 The integrated source passed 45 backend tests and a TypeScript/Vite production build on the development computer. A separate test launched the bundled API, created the first account, rejected a second bootstrap attempt, sold a package as a cashier, reconciled the drawer, read the profit report and verified remaining stock after a process restart. From the repository root run:
 
 ```powershell
-backend/.venv/Scripts/python -m pytest -q
-cd frontend
+src/backend/.venv/Scripts/python -m pytest -q
+cd src/frontend
 npm ci
 npm run desktop:installer
-cd ..
-backend/.venv/Scripts/python backend/tests/smoke_packaged_api.py
+cd ../..
+src/backend/.venv/Scripts/python src/backend/tests/smoke_packaged_api.py
 ```
 
 The unsigned x64 installer met the SRS size limit of 150 MB on the development computer. The Windows workflow packages a fresh checkout and exercises silent installation, the installed backend and uninstallation on a Windows Server runner. Each run publishes its result and, on success, the downloadable installer. A clean Windows 10/11 workstation rehearsal, actual printer alignment and hardware scanner checks remain open.

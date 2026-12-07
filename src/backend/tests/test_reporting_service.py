@@ -1,5 +1,5 @@
 import csv
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from io import StringIO
 
@@ -73,8 +73,11 @@ def sale(
 
 
 @pytest.mark.asyncio
-async def test_report_aggregates_local_days_cost_coverage_and_pharmacy_scope() -> None:
-    today = datetime.now(REPORT_TIMEZONE).date()
+@pytest.mark.parametrize(("today", "weekly_totals"), [
+    (date(2025, 1, 7), [180.0]),  # Monday and Tuesday
+    (date(2025, 1, 6), [100.0, 80.0]),  # Sunday and Monday
+])
+async def test_report_aggregates_local_days_cost_coverage_and_pharmacy_scope(today, weekly_totals) -> None:
     yesterday = today - timedelta(days=1)
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
@@ -182,12 +185,11 @@ async def test_report_aggregates_local_days_cost_coverage_and_pharmacy_scope() -
     assert report.daily[1].report_date == today
     assert report.daily[1].total_revenue == 80.0
     assert report.daily[1].uncosted_invoice_count == 1
-    assert len(report.weekly) == 1
-    assert report.weekly[0].is_partial is True
-    assert report.weekly[0].total_revenue == 180.0
+    assert [week.total_revenue for week in report.weekly] == weekly_totals
+    assert all(week.is_partial for week in report.weekly)
 
     rows = list(csv.DictReader(StringIO(sales_report_csv(report))))
-    assert [row["period_type"] for row in rows] == ["summary", "daily", "daily", "weekly"]
+    assert [row["period_type"] for row in rows] == ["summary", "daily", "daily"] + ["weekly"] * len(weekly_totals)
     assert rows[0]["gross_profit_egp"] == "55.00"
     assert rows[0]["uncosted_invoice_count"] == "1"
 
