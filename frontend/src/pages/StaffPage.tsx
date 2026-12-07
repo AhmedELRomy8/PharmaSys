@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { KeyRound, Pencil, Plus, Search, Shield, UserRound, UserRoundCheck, UserRoundX, X } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createStaff, listStaff, updateStaff } from "../api";
@@ -26,7 +27,7 @@ export function StaffPage({ user }: StaffPageProps) {
       setMembers(await listStaff());
       setError("");
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Could not load team members.");
+      setError(loadError instanceof Error ? loadError.message : t("Could not load team members."));
     } finally {
       setLoading(false);
     }
@@ -74,15 +75,15 @@ export function StaffPage({ user }: StaffPageProps) {
           ...(draft.password ? { password: draft.password } : {}),
         };
         await updateStaff(editing.id, changes);
-        setMessage("Team member updated.");
+        setMessage(t("Team member updated."));
       } else {
         await createStaff(draft);
-        setMessage("Team member added.");
+        setMessage(t("Team member added."));
       }
       setModalOpen(false);
       await refresh();
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Could not save this account.");
+      setError(saveError instanceof Error ? saveError.message : t("Could not save this account."));
     } finally {
       setSaving(false);
     }
@@ -93,10 +94,10 @@ export function StaffPage({ user }: StaffPageProps) {
     setMessage("");
     try {
       await updateStaff(member.id, { is_active: !member.is_active });
-      setMessage(member.is_active ? "Account deactivated." : "Account activated.");
+      setMessage(member.is_active ? t("Account deactivated.") : t("Account activated."));
       await refresh();
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Could not update this account.");
+      setError(updateError instanceof Error ? updateError.message : t("Could not update this account."));
     }
   }
 
@@ -107,17 +108,17 @@ export function StaffPage({ user }: StaffPageProps) {
     <div className="page-stack">
       <div className="page-heading staff-heading">
         <div>
-          <p className="eyebrow">ACCESS & RESPONSIBILITY</p>
-          <h1>Team members</h1>
-          <p className="page-subtitle">Manage who can sign in and which pharmacy tasks they can access.</p>
+          <p className="eyebrow">{t("ACCESS & RESPONSIBILITY")}</p>
+          <h1>{t("Team members")}</h1>
+          <p className="page-subtitle">{t("Manage who can sign in and which pharmacy tasks they can access.")}</p>
         </div>
-        <button className="button button-primary" type="button" onClick={openCreate}><Plus size={17} /> Add team member</button>
+        <button className="button button-primary" type="button" onClick={openCreate}><Plus size={17} /> {t("Add team member")}</button>
       </div>
 
-      <section className="inventory-summary staff-summary" aria-label="Team account summary">
-        <StaffSummary label="Team members" value={String(members.length)} detail="Accounts in this pharmacy" />
-        <StaffSummary label="Active accounts" value={String(activeCount)} detail="Can sign in today" />
-        <StaffSummary label="Administrators" value={String(adminCount)} detail="Admin access enabled" />
+      <section className="inventory-summary staff-summary" aria-label={t("Team account summary")}>
+        <StaffSummary label={t("Team members")} value={String(members.length)} detail={t("Accounts in this pharmacy")} />
+        <StaffSummary label={t("Active accounts")} value={String(activeCount)} detail={t("Can sign in today")} />
+        <StaffSummary label={t("Administrators")} value={String(adminCount)} detail={t("Admin access enabled")} />
       </section>
 
       {message && <p className="inline-success" role="status">{message}</p>}
@@ -126,43 +127,43 @@ export function StaffPage({ user }: StaffPageProps) {
       <section className="panel staff-panel">
         <div className="staff-toolbar">
           <div>
-            <h2>Pharmacy accounts</h2>
-            <p>Changes apply the next time a member signs in or makes an API request.</p>
+            <h2>{t("Pharmacy accounts")}</h2>
+            <p>{t("Changes apply the next time a member signs in or makes an API request.")}</p>
           </div>
           <label className="table-search">
             <Search size={16} />
-            <span className="visually-hidden">Search team members</span>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, email, or role" />
+            <span className="visually-hidden">{t("Search team members")}</span>
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("Name, email, or role")} />
           </label>
         </div>
 
         {loading ? (
-          <div className="table-loading" aria-live="polite">Loading team accounts…</div>
+          <div className="table-loading" aria-live="polite">{t("Loading team accounts…")}</div>
         ) : visibleMembers.length ? (
           <div className="table-wrap">
             <table className="data-table staff-table">
-              <thead><tr><th>Team member</th><th>Role</th><th>Account status</th><th className="align-right">Actions</th></tr></thead>
+              <thead><tr><th>{t("Team member")}</th><th>{t("Role")}</th><th>{t("Account status")}</th><th className="align-right">{t("Actions")}</th></tr></thead>
               <tbody>
                 {visibleMembers.map((member) => (
                   <tr key={member.id}>
                     <td>
                       <div className="staff-member-cell">
                         <span className="staff-avatar"><UserRound size={16} /></span>
-                        <span><strong>{member.full_name}{member.id === user.id && <small className="you-label">You</small>}</strong><small>{member.email}</small></span>
+                        <span><strong>{member.full_name}{member.id === user.id && <small className="you-label">{t("You")}</small>}</strong><small>{member.email}</small></span>
                       </div>
                     </td>
-                    <td><span className={member.role === "ADMIN" ? "role-pill role-admin" : "role-pill"}><Shield size={13} /> {member.role === "ADMIN" ? "Admin" : "Staff"}</span></td>
-                    <td><span className={member.is_active ? "status-badge status-good" : "status-badge status-neutral"}><span className="badge-dot" />{member.is_active ? "Active" : "Deactivated"}</span></td>
+                    <td><span className={member.role === "ADMIN" ? "role-pill role-admin" : "role-pill"}><Shield size={13} /> {member.role === "ADMIN" ? t("Admin") : t("Staff")}</span></td>
+                    <td><span className={member.is_active ? "status-badge status-good" : "status-badge status-neutral"}><span className="badge-dot" />{member.is_active ? t("Active") : t("Deactivated")}</span></td>
                     <td className="align-right staff-actions">
-                      <button type="button" className="button button-small button-secondary" onClick={() => openEdit(member)}><Pencil size={14} /> Edit</button>
+                      <button type="button" className="button button-small button-secondary" onClick={() => openEdit(member)}><Pencil size={14} /> {t("Edit")}</button>
                       <button
                         type="button"
                         className={member.is_active ? "button button-small button-quiet-danger" : "button button-small button-secondary"}
                         disabled={member.id === user.id && member.is_active}
                         onClick={() => void toggleActive(member)}
-                        aria-label={(member.is_active ? "Deactivate " : "Activate ") + member.full_name}
+                        aria-label={(member.is_active ? t("Deactivate ") : t("Activate ")) + member.full_name}
                       >
-                        {member.is_active ? <><UserRoundX size={14} /> Deactivate</> : <><UserRoundCheck size={14} /> Activate</>}
+                        {member.is_active ? <><UserRoundX size={14} /> {t("Deactivate")}</> : <><UserRoundCheck size={14} /> {t("Activate")}</>}
                       </button>
                     </td>
                   </tr>
@@ -173,11 +174,11 @@ export function StaffPage({ user }: StaffPageProps) {
         ) : (
           <div className="empty-state compact-empty">
             <span className="empty-state-icon"><UserRound size={22} /></span>
-            <strong>No team members found</strong>
-            <span>Try another search or add a team account.</span>
+            <strong>{t("No team members found")}</strong>
+            <span>{t("Try another search or add a team account.")}</span>
           </div>
         )}
-        <div className="table-footer"><span>Showing <strong>{visibleMembers.length}</strong> of <strong>{members.length}</strong> accounts</span><span>Passwords are stored as one-way hashes.</span></div>
+        <div className="table-footer"><span>{t("Showing")} <strong>{visibleMembers.length}</strong> {t("of")} <strong>{members.length}</strong> {t("accounts")}</span><span>{t("Passwords are stored as one-way hashes.")}</span></div>
       </section>
 
       {modalOpen && (
@@ -185,23 +186,23 @@ export function StaffPage({ user }: StaffPageProps) {
           <section className="modal-card staff-modal" role="dialog" aria-modal="true" aria-labelledby="staff-modal-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="modal-heading">
               <div>
-                <p className="eyebrow">STAFF ACCESS</p>
-                <h2 id="staff-modal-title">{editing ? "Edit team member" : "Add team member"}</h2>
-                <p>{editing ? "Update account details, role, or reset its password." : "Create a pharmacy account with a role and a temporary password."}</p>
+                <p className="eyebrow">{t("STAFF ACCESS")}</p>
+                <h2 id="staff-modal-title">{editing ? t("Edit team member") : t("Add team member")}</h2>
+                <p>{editing ? t("Update account details, role, or reset its password.") : t("Create a pharmacy account with a role and a temporary password.")}</p>
               </div>
-              <button className="icon-button" type="button" aria-label="Close account form" onClick={() => setModalOpen(false)}><X size={19} /></button>
+              <button className="icon-button" type="button" aria-label={t("Close account form")} onClick={() => setModalOpen(false)}><X size={19} /></button>
             </div>
             <form className="medicine-form staff-form" onSubmit={saveMember}>
-              <label className="field-span-two">Full name<input required minLength={2} value={draft.full_name} onChange={(event) => setDraft({ ...draft, full_name: event.target.value })} /></label>
-              <label className="field-span-two">Work email<input required type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></label>
-              <label className="field-span-two">{editing ? "New password" : "Temporary password"}<span className="staff-password-note"><KeyRound size={13} /> Minimum 12 characters</span>
-                <input required={!editing} minLength={12} type="password" autoComplete="new-password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} placeholder={editing ? "Leave blank to keep the current password" : "Set an initial password"} />
+              <label className="field-span-two">{t("Full name")}<input required minLength={2} value={draft.full_name} onChange={(event) => setDraft({ ...draft, full_name: event.target.value })} /></label>
+              <label className="field-span-two">{t("Work email")}<input required type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></label>
+              <label className="field-span-two">{editing ? t("New password") : t("Temporary password")}<span className="staff-password-note"><KeyRound size={13} /> {t("Minimum 12 characters")}</span>
+                <input required={!editing} minLength={12} type="password" autoComplete="new-password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} placeholder={editing ? t("Leave blank to keep the current password") : t("Set an initial password")} />
               </label>
-              <label className="field-span-two">Role<select value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as NewStaffMember["role"] })}><option value="STAFF">Staff</option><option value="ADMIN">Admin</option></select></label>
+              <label className="field-span-two">{t("Role")}<select value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as NewStaffMember["role"] })}><option value="STAFF">{t("Staff")}</option><option value="ADMIN">{t("Admin")}</option></select></label>
               {error && <p className="form-error field-span-two" role="alert">{error}</p>}
               <div className="modal-actions field-span-two">
-                <button className="button button-secondary" type="button" onClick={() => setModalOpen(false)}>Cancel</button>
-                <button className="button button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Create account"}</button>
+                <button className="button button-secondary" type="button" onClick={() => setModalOpen(false)}>{t("Cancel")}</button>
+                <button className="button button-primary" type="submit" disabled={saving}>{saving ? t("Saving…") : editing ? t("Save changes") : t("Create account")}</button>
               </div>
             </form>
           </section>

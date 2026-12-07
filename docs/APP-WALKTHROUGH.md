@@ -145,7 +145,7 @@ Inventory supports a `/` keyboard shortcut to focus search and Escape to clear a
 1. An admin can leave the barcode blank when adding a medicine. **MedicineService** assigns a random pharmacy-internal value with a `PS` prefix and persists it under the same pharmacy/barcode uniqueness constraint as a supplied barcode.
 2. Staff can open the read-only inventory view. The staff view exposes catalog search and label printing, while add, edit, and discontinue actions remain admin-only.
 3. Choosing **Label** renders the saved barcode as Code 128 with **JsBarcode**, shows a preview, and lets staff choose up to 24 copies.
-4. **Print** opens the browser print dialog with an A4 layout of 24 labels arranged as 3 columns × 8 rows. Each 64 × 34 mm label includes the medicine name, strength/package, barcode, and readable barcode value.
+4. **Print** uses the paper size from Settings. A4 fits 24 labels in 3 columns × 8 rows, each 64 × 34 mm. Roll printers use one label per page. Desktop jobs go to the selected system printer or open the print dialog when no queue is selected.
 5. Scanning the printed value in the POS follows the existing exact-barcode lookup path because the internal value is stored in the medicine catalog.
 
 ### Barcode label walkthrough questions

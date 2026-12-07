@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import { t } from "./i18n";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { prefs, subscribePrefs } from "./preferences";
+import { SettingsPage } from "./pages/SettingsPage";
+import { PurchasingPage } from "./pages/PurchasingPage";
+import { TreasuryPage } from "./pages/TreasuryPage";
 import { currentUser, getToken, saveToken, setupStatus } from "./api";
 import AppShell, { type PageKey } from "./components/AppShell";
 import LoginPage from "./components/LoginPage";
@@ -12,6 +17,7 @@ import { ReportsPage } from "./pages/ReportsPage";
 import type { User } from "./types";
 
 export default function App() {
+  useSyncExternalStore(subscribePrefs,()=>prefs);
   const [user, setUser] = useState<User | null>(null);
   const [setupRequired, setSetupRequired] = useState(false);
   const [page, setPage] = useState<PageKey>("pos");
@@ -44,7 +50,7 @@ export default function App() {
     return (
       <main className="loading-screen" aria-live="polite">
         <span className="brand-mark"><span /></span>
-        <p>Opening your pharmacy workspace…</p>
+        <p>{t("Opening your pharmacy workspace…")}</p>
       </main>
     );
   }
@@ -65,6 +71,9 @@ export default function App() {
 
   return (
     <AppShell user={user} page={page} onPageChange={setPage} onLogout={handleLogout}>
+      {page === "settings" && <SettingsPage admin={user.role === "ADMIN"} />}
+      {page === "purchasing" && user.role === "ADMIN" && <PurchasingPage />}
+      {page === "treasury" && user.role === "ADMIN" && <TreasuryPage />}
       {page === "staff" && user.role === "ADMIN" && <StaffPage user={user} />}
       {page === "pos" && <PointOfSalePage user={user} />}
       {page === "inventory" && <InventoryPage canManage={user.role === "ADMIN"} />}

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type {
   DashboardSummary,
   CheckoutSettings,
@@ -15,7 +16,7 @@ import type {
   User,
 } from "./types";
 
-const API_BASE = window.pharmasys?.apiBaseUrl ?? import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
+export const API_BASE = window.pharmasys?.apiBaseUrl ?? import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
 const TOKEN_KEY = "pharmasys.access-token";
 
 export function getToken(): string | null {
@@ -33,7 +34,7 @@ export function saveToken(token: string | null): void {
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
-  if (options.body && !(options.body instanceof FormData)) {
+  if (options.body && !headers.has("Content-Type") && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -49,7 +50,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(readErrorDetail(payload));
+    throw new Error(t(readErrorDetail(payload)));
   }
   return payload as T;
 }
