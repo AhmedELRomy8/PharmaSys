@@ -188,7 +188,7 @@ npm install
 npm run desktop:installer
 ~~~
 
-The installer is written to `src/frontend/release/PharmaSys-Setup.exe`. It installs per-machine under Program Files and creates Start Menu and desktop shortcuts. On first launch, create the initial admin account; desktop databases are not seeded with the public demo credentials. Pharmacy data and the signing key live in `%APPDATA%\PharmaSys` and remain after uninstall. A custom local Electron protocol, context isolation, disabled renderer Node integration, sandboxing, and a restrictive content security policy isolate the UI from the local API process.
+The installer is written to `src/frontend/release/PharmaSys-Setup.exe`. Select the signed license for the displayed device and choose the backup destination, frequency and retention. The default installation is per machine under Program Files. On first launch, create the initial administrator. Pharmacy data and the local session secret live in `%APPDATA%\PharmaSys` and survive uninstall. The publisher signing key is stored separately on the publisher's computer. [Activation and backup guide](ACTIVATION-AND-BACKUPS-AR.md)
 
 The installer is currently unsigned, so Windows may show its normal publisher verification prompt. The desktop build stores data locally and supports local checkout; automatic synchronization with a cloud service and production database migrations are separate unfinished requirements.
 

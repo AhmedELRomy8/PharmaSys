@@ -5,7 +5,6 @@ import json
 import os
 from functools import lru_cache
 from pathlib import Path
-import sqlite3
 import tempfile
 from typing import Annotated
 
@@ -23,6 +22,7 @@ from app.core.errors import DomainError
 from app.db import engine, get_session
 from app.models import Medicine
 from app.operations_models import SupplierPack
+from app.services.sqlite_backup import write_snapshot
 
 router = APIRouter(prefix="/workstation", tags=["Workstation"])
 DB = Annotated[AsyncSession, Depends(get_session)]
@@ -106,32 +106,10 @@ def snapshot(source):
     fd, filename = tempfile.mkstemp(suffix=".sqlite3")
     os.close(fd)
     try:
-        from contextlib import closing
-
-        with (
-            closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as src,
-            closing(sqlite3.connect(filename)) as dst,
-        ):
-            src.backup(dst)
-            if dst.execute("PRAGMA quick_check").fetchone() != ("ok",):
-                raise RuntimeError("Backup verification failed.")
-            # Whole database downloads are only appropriate for a single pharmacy.
-            for table in (
-                "users",
-                "medicines",
-                "sales",
-                "shifts",
-                "warehouses",
-                "suppliers",
-                "purchases",
-                "treasury_entries",
-                "supplier_packs",
-            ):
-                if dst.execute(
-                    f"SELECT 1 FROM {table} WHERE pharmacy_id != ? LIMIT 1",
-                    (settings.default_pharmacy_id,),
-                ).fetchone():
-                    raise DomainError(403, "This database contains multiple pharmacies.")
+        try:
+            write_snapshot(source, Path(filename), settings.default_pharmacy_id)
+        except PermissionError as exc:
+            raise DomainError(403, str(exc)) from exc
         return filename
     except BaseException:
         Path(filename).unlink(missing_ok=True)

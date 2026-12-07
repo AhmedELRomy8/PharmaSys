@@ -10,22 +10,28 @@ class SQLAlchemyMedicineRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def list_for_pharmacy(self, pharmacy_id: str, search: str | None = None) -> list[Medicine]:
+    async def list_for_pharmacy(self, pharmacy_id: str, search: str | None = None, limit: int = 500) -> list[Medicine]:
         query = select(Medicine).where(
             Medicine.pharmacy_id == pharmacy_id,
             Medicine.is_active.is_(True),
         )
         if search:
-            match = f"%{search.strip()}%"
+            term = search.strip()
+            match = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            if limit <= 8:
+                exact = await self.session.scalar(query.where(Medicine.barcode == term))
+                if exact is not None:
+                    return [exact]
             query = query.where(
                 or_(
-                    Medicine.name.ilike(match),
-                    Medicine.generic_name.ilike(match),
-                    Medicine.barcode.ilike(match),
-                    Medicine.manufacturer.ilike(match),
+                    Medicine.name.ilike(match, escape="\\"),
+                    Medicine.generic_name.ilike(match, escape="\\"),
+                    Medicine.barcode.ilike(match, escape="\\"),
+                    Medicine.manufacturer.ilike(match, escape="\\"),
+                    Medicine.dosage.ilike(match, escape="\\"),
                 )
             )
-        result = await self.session.execute(query.order_by(Medicine.name).limit(500))
+        result = await self.session.execute(query.order_by(Medicine.name, Medicine.id).limit(limit))
         return list(result.scalars().all())
 
     async def by_id(self, medicine_id: int, pharmacy_id: str) -> Medicine | None:
