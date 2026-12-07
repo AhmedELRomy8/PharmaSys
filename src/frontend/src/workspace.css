@@ -34,12 +34,18 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
   .page-content :is(td,th) { white-space: normal; overflow-wrap: anywhere; }
   .reports-chart { flex-wrap: wrap; overflow: visible; }
   .inventory-actions .button { white-space: normal; }
-  .pos-page { gap: 12px; }
-  .pos-heading { align-items: center; }
+  .pos-page { width: min(100%, 1184px); margin-inline: auto; gap: clamp(12px, 2vh, 20px); }
+  .pos-heading { align-items: center; flex-wrap: wrap; gap: 10px 18px; }
+  .pos-heading h1 { margin-block: 0 4px; }
+  .pos-heading .page-subtitle { font-size: 14px; color: var(--ink-soft); }
+  .pos-scan-area { display: grid; gap: 8px; }
+  .pos-scan-area .pos-alert { margin: 0; padding-block: 6px; font-size: 13px; overflow-wrap: anywhere; }
+  .pos-search input { font-size: 15px; }
+  .pos-search .search-submit { font-size: 14px; }
   .pos-layout { align-items: start; }
   @media (min-width: 761px) {
     .pos-page { height: 100%; min-height: 0; }
-    .pos-layout { flex: 1; min-height: 0; }
+    .pos-layout { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) clamp(256px, 25%, 332px); }
     .pos-catalog { display: flex; flex-direction: column; max-height: 100%; min-height: 0; }
     .pos-search, .pos-alert { flex: none; }
     .sale-lines-panel { display: flex; flex-direction: column; min-height: 0; }
@@ -52,17 +58,32 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
   .pos-catalog { gap: 10px; }
   .pos-search { margin: 0; }
   .sale-lines-panel,.sale-results { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .sale-lines-panel { container: sale-cart / inline-size; }
   .sale-results { padding: 12px 16px; }
   .sale-results h2 { font-size: 15px; font-weight: 700; }
   .sale-result { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 12px; align-items: center; min-height: 54px; border-top: 1px solid var(--line); font-size: 12px; }
   .sale-result small, .purchase-totals small { display: block; color: var(--ink-soft); font-size: 11px; }
-  .sale-result strong { overflow-wrap: anywhere; }
+  .sale-result strong { overflow-wrap: anywhere; font-size: 15px; }
+  .sale-result > b { font-size: 16px; font-variant-numeric: tabular-nums; }
   .cart-panel { min-height: 0; }
-  .cart-panel-heading { padding: 12px 16px; }
+  .cart-panel-heading { padding: 10px 16px; min-height: 54px; }
+  .cart-panel-heading h2 { margin: 0; font-size: 17px; }
+  .cart-clear { font-size: 13px; color: var(--ink-soft); }
+  .cart-count { font-size: 12px; min-width: 24px; height: 24px; }
+  .customer-strip { padding: 12px 16px; }
+  .customer-strip strong { font-size: 14px; color: var(--ink); }
+  .customer-strip small { font-size: 12px; color: var(--ink-soft); }
   .cart-empty { min-height: clamp(120px,25vh,250px); }
   .cart-lines { max-height: none; }
-  .cart-line { padding-block: 8px; }
-  .cart-summary { padding: 12px 16px; }
+  .cart-empty strong { font-size: 16px; }
+  .cart-empty > span:last-child { max-width: 32ch; font-size: 13px; color: var(--ink-soft); }
+  .cart-summary { padding: 14px 16px; border-top: 0; font-variant-numeric: tabular-nums; }
+  .cart-summary :is(.summary-row,.discount-row) { min-height: 38px; gap: 10px; font-size: 14px; color: var(--ink-soft); }
+  .summary-row strong { font-size: 16px; color: var(--ink); }
+  .discount-input { min-height: 34px; width: 112px; font-size: 12px; color: var(--ink-soft); }
+  .discount-input input { font-size: 15px; text-align: end; }
+  .cart-summary .summary-total { min-height: 56px; margin-block: 8px 4px; color: var(--ink); font-weight: 650; }
+  .summary-total strong { font-size: 22px; color: var(--primary); overflow-wrap: anywhere; }
   .purchase-heading h1 { font-size: clamp(22px,2vw,29px); }
   .purchasing-page { gap: 10px; }
   .purchase-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line-strong); }
@@ -84,7 +105,7 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
     .sidebar .pharmacy-switcher, .sidebar .nav-section-label, .pos-heading .page-subtitle { display: none; }
     .sidebar .primary-navigation { margin-top: 8px; }
     .purchase-invoice { gap: 8px; }
-    .cart-line { padding-block: 4px; }
+    .cart-line { padding-block: 10px; }
   }
   @media (max-width: 1050px) and (min-width: 761px) {
     .sidebar { width: 166px; }
