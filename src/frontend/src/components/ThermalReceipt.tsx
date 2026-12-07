@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Printer } from "lucide-react";
+import { request } from "../api";
+import { formatCurrency, formatDateTime } from "../format";
+import { bi, prefs } from "../preferences";
+import { printDocument } from "../printing";
+import type { Sale } from "../types";
+import type { Voucher } from "../pages/ReturnsPage";
+
+export const receiptLabels = {
+  sale:["Sales invoice","فاتورة بيع"], customer_return:["Customer return","إيصال مرتجع بيع"], supplier_return:["Supplier return","إيصال مرتجع مورد"],
+  invoice:["Document no.","رقم المستند"], reference:["Original invoice","الفاتورة الأصلية"], date:["Date and time","التاريخ والوقت"],
+  operator:["Operator","الموظف"], customer:["Customer","العميل"], phone:["Phone","الهاتف"], payment:["Payment","الدفع"], cash:["Cash","نقدي"], card:["Card","بطاقة"],
+  item:["Product","الصنف"], quantity:["Qty","الكمية"], price:["Unit price","سعر الوحدة"], amount:["Amount","المبلغ"],
+  subtotal:["Subtotal","المجموع الفرعي"], discount:["Discount","الخصم"], tax:["Tax","الضريبة"], total:["Total","الإجمالي"],
+  received:["Received","المدفوع"], change:["Change","الباقي"], reason:["Return reason","سبب الإرجاع"], restocked:["Restocked","عاد للبيع"],
+  quarantined:["Quarantined","معزول"], counter:["Counter","الكاونتر"], warehouse:["Warehouse","المخزن"],
+} as const;
+export type LabelKey = keyof typeof receiptLabels;
+export type Section = "heading" | "details" | "items" | "totals" | "footer";
+export type Layout = { name:string; address:string; phone:string; registration:string; header:string; footer:string|null;
+  font_size:number; alignment:"start"|"center"|"end"; order:Section[]; hidden:string[]; labels:Partial<Record<LabelKey,string>> };
+export const standardLayout: Layout = {name:"PharmaSys",address:"",phone:"",registration:"",header:"",footer:null,font_size:11,
+  alignment:"center",order:["heading","details","items","totals","footer"],hidden:[],labels:{}};
+const defaultFooter = () => bi("Thank you. Please keep your receipt.", "شكرًا لزيارتكم. يُرجى الاحتفاظ بالفاتورة.");
+export const translated = ([en, ar]: readonly [string, string]) => bi(en, ar);
+export const labelText = (key:LabelKey) => translated(receiptLabels[key]);
+type PaperProps = {layout:Layout; operator:string} & (
+  { sale:Sale; voucher?:never; reference?:never; sales?:never } |
+  { sale?:never; voucher:Voucher; reference:string; sales:boolean }
+);
+
+export function ReceiptPaper(props:PaperProps) {
+  const {layout:cfg, sale, voucher, operator} = props;
+  const label = (k:LabelKey) => cfg.labels[k] || labelText(k);
+  const visible = (k:string) => !cfg.hidden.includes(k);
+  const currency = (n:number) => formatCurrency(Number(n));
+  const title = label(sale ? "sale" : props.sales ? "customer_return" : "supplier_return");
+  const line = (key:LabelKey, value:string) => <div className="thermal-pair" key={key}><span>{label(key)}</span><bdi>{value}</bdi></div>;
+  const items = sale ? sale.items.map(item=>({name:item.medicine_name,qty:item.quantity,price:Number(item.unit_price),
+    amount:Number(item.line_total), detail:visible("barcode") ? item.barcode : ""})) :
+    voucher!.lines.map(item=>({name:item.name,qty:item.quantity,price:null,amount:Number(item.amount),
+      detail:(props.sales ? label("restocked") : label("counter")) + " " + item.counter_quantity + " · " +
+        (props.sales ? label("quarantined") : label("warehouse")) + " " + (item.quantity-item.counter_quantity)}));
+  const sections = {
+    heading:<header className="thermal-header" style={{textAlign:cfg.alignment}}>
+      {cfg.name && <strong>{cfg.name}</strong>}
+      {(["address","phone","registration","header"] as const).map(key=>visible(key) && cfg[key] && <div key={key}>{cfg[key]}</div>)}
+      <h3>{title}</h3></header>,
+    details:<div>{line("invoice",sale?.invoice_number ?? voucher!.number)}{voucher && line("reference",props.reference!)}
+      {line("date",formatDateTime((sale ?? voucher!).created_at))}{visible("operator") && line("operator",operator)}
+      {sale && visible("customer") && <>{line("customer",sale.customer_name || bi("Walk-in","عميل نقدي"))}{sale.customer_phone && line("phone",sale.customer_phone)}</>}
+      {line("payment",label((sale?.payment_method ?? voucher!.method) === "CASH" ? "cash" : "card"))}
+      {voucher?.reason && line("reason",voucher.reason)}</div>,
+    items:<table><thead><tr><th>{label("item")}</th><th>{label("quantity")}</th>{sale && <th>{label("price")}</th>}<th>{label("amount")}</th></tr></thead>
+      <tbody>{items.map((item,index)=><tr key={index}><td><bdi>{item.name}</bdi>{item.detail && <small><bdi>{item.detail}</bdi></small>}</td>
+        <td>{item.qty}</td>{sale && <td><bdi>{item.price!.toFixed(2)}</bdi></td>}<td><bdi>{item.amount.toFixed(2)}</bdi></td></tr>)}</tbody></table>,
+    totals:<div>{line("subtotal",currency(sale?.subtotal ?? voucher!.net))}
+      {sale && visible("discount") && line("discount",currency(sale.discount))}
+      {visible("tax") && line("tax",currency(sale?.tax ?? Number(voucher!.total)-Number(voucher!.net)))}
+      <strong className="thermal-total">{line("total",currency((sale ?? voucher!).total))}</strong>
+      {sale && visible("received") && line("received",currency(sale.amount_received))}
+      {sale?.payment_method === "CASH" && visible("change") && line("change",currency(sale.change_due))}</div>,
+    footer:visible("footer") && (cfg.footer ?? defaultFooter()) && <footer style={{textAlign:cfg.alignment}}>{cfg.footer ?? defaultFooter()}</footer>,
+  };
+  return <div className="thermal-paper" style={{"--receipt-font":cfg.font_size+"pt", "--preview-width":(prefs.receiptSize === "58" ? 58 : 80)+"mm"} as CSSProperties}>
+    {cfg.order.map(section=>sections[section] && <section key={section}>{sections[section]}</section>)}
+  </div>;
+}
+
+function PrintedReceipt(props:Omit<PaperProps,"layout"> & { sale?:Sale; voucher?:Voucher; reference?:string; sales?:boolean }) {
+  const [layout,setLayout]=useState<Layout|null>(null);
+  const [error,setError]=useState("");
+  const [retry,setRetry]=useState(0);
+  const paper=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const c=new AbortController();
+    request<Layout>("/receipt-layout",{signal:c.signal}).then(l=>{if(!c.signal.aborted){setLayout(l);setError("");}})
+      .catch(e=>{if(!c.signal.aborted)setError(String(e));});
+    return ()=>c.abort();
+  },[retry]);
+  return <div className="thermal-preview">
+    <div ref={paper}>{layout && (props.sale ? <ReceiptPaper layout={layout} sale={props.sale} operator={props.operator}/> :
+      <ReceiptPaper layout={layout} voucher={props.voucher!} reference={props.reference!} sales={!!props.sales} operator={props.operator}/>)}</div>
+    {error && <p role="alert">{error} <button className="button button-secondary" onClick={()=>setRetry(n=>n+1)}>{bi("Retry","إعادة المحاولة")}</button></p>}
+    <button type="button" className="button button-primary" disabled={!layout} onClick={()=>printDocument("receipt",paper.current?.firstElementChild ?? null).catch(e=>setError(String(e)))}>
+      <Printer size={16}/>{bi("Print receipt","طباعة الإيصال")}</button>
+  </div>;
+}
+export function SaleReceipt({sale,operator}:{sale:Sale;operator:string}) { return <PrintedReceipt sale={sale} operator={operator}/>; }
+export function PrintableReturn({voucher,reference,sales}:{voucher:Voucher;reference:string;sales:boolean}) {
+  return <section className="station-panel"><h2>{bi("Return receipt","إيصال المرتجع")} · {voucher.number}</h2><PrintedReceipt voucher={voucher} reference={reference} sales={sales} operator={voucher.operator}/></section>;
+}

@@ -1,6 +1,8 @@
+import { lazy, Suspense } from "react";
+const ReturnsPage = lazy(() => import("./ReturnsPage").then(m => ({default:m.ReturnsPage})));
+import { SaleReceipt } from "../components/ThermalReceipt";
 import { bi } from "../preferences";
 import { t } from "../i18n";
-import { printDocument } from "../printing";
 import { packageBarcode } from "../barcodes";
 import {
   AlertTriangle,
@@ -10,7 +12,6 @@ import {
   CreditCard,
   Minus,
   Plus,
-  Printer,
   Search,
   ShieldCheck,
   ShoppingCart,
@@ -21,7 +22,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { checkoutSettings, createSale, listMedicines } from "../api";
-import { formatCurrency, formatDateTime } from "../format";
+import { formatCurrency } from "../format";
 import type { Medicine, Sale, User } from "../types";
 
 interface PointOfSalePageProps {
@@ -35,6 +36,7 @@ interface CartLine extends Medicine {
 type PaymentMethod = "CASH" | "CARD";
 
 export function PointOfSalePage({ user }: PointOfSalePageProps) {
+  const [returnsOpen, setReturnsOpen] = useState(false);
   const [visibleMedicines, setCatalog] = useState<Medicine[]>([]);
   const [catalogRevision, setCatalogRevision] = useState(0);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -194,7 +196,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
-      if (event.key === "F2" && cart.length && !checkoutOpen && !receipt) {
+      if (event.key === "F2" && !returnsOpen && cart.length && !checkoutOpen && !receipt) {
         event.preventDefault();
         openCheckout();
       }
@@ -202,7 +204,9 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     }
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [amountDue, cart.length, checkoutOpen, receipt]);
+  }, [amountDue, cart.length, checkoutOpen, receipt, returnsOpen]);
+
+  if (returnsOpen && user.permissions.includes("sale_returns")) return <Suspense fallback={<p role="status">{bi("Loading…","جارٍ التحميل…")}</p>}><ReturnsPage kind="sales" onBack={() => { setReturnsOpen(false); setCatalogRevision(n => n + 1); }} /></Suspense>;
 
   return (
     <div className="pos-page page-stack">
@@ -212,6 +216,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
           <h1>{t("Point of sale")}</h1>
           <p className="page-subtitle">{t("Scan a barcode or search the medicine catalog to get started.")}</p>
         </div>
+        {user.permissions.includes("sale_returns") && <button className="button button-secondary" onClick={() => setReturnsOpen(true)}>{bi("Customer returns", "مرتجعات البيع")}</button>}
         <div className="pos-heading-status">
           <span className="status-live-dot" />
           <span>{t("Catalog ready")}</span>
@@ -391,13 +396,12 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
         </div>
       )}
 
-      {receipt && <ReceiptDialog sale={receipt} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptDialog sale={receipt} operator={user.full_name} onClose={() => setReceipt(null)} />}
     </div>
   );
 }
 
-function ReceiptDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) {
-  const [printError,setPrintError]=useState("");
+function ReceiptDialog({ sale, operator, onClose }: { sale: Sale; operator: string; onClose: () => void }) {
   return (
     <div className="modal-backdrop receipt-backdrop" role="presentation" onMouseDown={onClose}>
       <section className="modal-card receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -406,38 +410,9 @@ function ReceiptDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) {
           <div><h2 id="receipt-title">{t("Sale complete")}</h2><p>{t("Invoice")} {sale.invoice_number} {t("is ready.")}</p></div>
           <button type="button" className="icon-button" aria-label={t("Close receipt")} onClick={onClose}><X size={19} /></button>
         </div>
-        <div className="receipt-sheet">
-          <div className="receipt-brand">
-            <span className="brand-mark" aria-hidden="true"><span /></span>
-            <div><strong>PharmaSys</strong><small>{t("Damanhour University Hospital Pharmacy")}</small></div>
-          </div>
-          <div className="receipt-meta">
-            <span>{t("Invoice")}<strong>{sale.invoice_number}</strong></span>
-            <span>{t("Date and time")}<strong>{formatDateTime(sale.created_at)}</strong></span>
-            <span>{t("Payment")}<strong>{sale.payment_method === "CASH" ? t("Cash") : t("Card")}</strong></span>
-            {sale.customer_name && <span>{t("Customer")}<strong>{sale.customer_name}</strong></span>}
-          </div>
-          <div className="receipt-items">
-            {sale.items.map((item) => (
-              <div className="receipt-item" key={item.medicine_id}>
-                <span>{item.medicine_name}<small>{item.quantity} × {formatCurrency(item.unit_price)}</small></span>
-                <strong>{formatCurrency(item.line_total)}</strong>
-              </div>
-            ))}
-          </div>
-          <div className="receipt-totals">
-            <div><span>{t("Subtotal")}</span><strong>{formatCurrency(sale.subtotal)}</strong></div>
-            {sale.discount > 0 && <div><span>{t("Discount")}</span><strong>−{formatCurrency(sale.discount)}</strong></div>}
-            {sale.tax > 0 && <div><span>{t("Tax")}</span><strong>{formatCurrency(sale.tax)}</strong></div>}
-            <div className="receipt-grand-total"><span>{t("Total paid")}</span><strong>{formatCurrency(sale.total)}</strong></div>
-            {sale.payment_method === "CASH" && <div><span>{t("Change")}</span><strong>{formatCurrency(sale.change_due)}</strong></div>}
-          </div>
-          <p className="receipt-thanks">{t("Thank you. Please keep this receipt for your records.")}</p>
-        </div>
+        <SaleReceipt sale={sale} operator={operator} />
         <div className="receipt-actions">
           <button className="button button-secondary" type="button" onClick={onClose}>{t("New sale")}</button>
-          <button className="button button-primary" type="button" onClick={() => printDocument("receipt",document.querySelector(".receipt-sheet")).catch(e=>setPrintError(String(e)))}><Printer size={16} /> {t("Print receipt")}</button>
-          {printError&&<span role="alert">{printError}</span>}
         </div>
       </section>
     </div>

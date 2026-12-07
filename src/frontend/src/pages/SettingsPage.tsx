@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { API_BASE, getToken, request } from "../api";
+import { lazy, Suspense } from "react";
+const ReceiptSettings = lazy(() => import("../components/ReceiptSettings").then(m => ({default:m.ReceiptSettings})));
 import { bi, prefs, setPrefs } from "../preferences";
 
 export function SettingsPage({ admin }: { admin: boolean }) {
@@ -184,6 +186,7 @@ export function SettingsPage({ admin }: { admin: boolean }) {
           </button>
         )}
       </section>
+      {admin && <Suspense fallback={null}><ReceiptSettings /></Suspense>}
       {admin && (
         <section className="station-panel">
           <h2>
