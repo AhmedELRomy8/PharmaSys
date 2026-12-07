@@ -13,6 +13,12 @@ interface Props {
   onSaved: () => void;
 }
 
+const actions = [
+  { key: "inventory_manage", parent: "inventory", en: "Allow product changes and stocktakes", ar: "السماح بتعديل الأصناف وتسجيل الجرد" },
+  { key: "sale_returns", parent: "pos", en: "Allow customer returns", ar: "السماح بمرتجعات البيع" },
+  { key: "purchase_returns", parent: "purchasing", en: "Allow supplier returns", ar: "السماح بمرتجعات الموردين" },
+] as const;
+
 export function MemberAccessDialog({ member, ownAccount, onClose, onSaved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<Permission[]>(member.permissions);
@@ -26,7 +32,7 @@ export function MemberAccessDialog({ member, ownAccount, onClose, onSaved }: Pro
 
   function toggle(key: Permission, enabled: boolean) {
     setSelected(current => enabled ? [...current, key] : current.filter(value =>
-      value !== key && !(key === "inventory" && value === "inventory_manage")));
+      value !== key && !actions.some(action => action.parent === key && action.key === value)));
   }
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -61,10 +67,10 @@ export function MemberAccessDialog({ member, ownAccount, onClose, onSaved }: Pro
             <Icon size={16} aria-hidden="true"/><span>{t(pageLabel(id, member.role))}</span>
           </label>)}
         </div>
-        {selected.includes("inventory") && <label className="stock-access-option">
-          <input type="checkbox" checked={selected.includes("inventory_manage")} onChange={e => toggle("inventory_manage", e.target.checked)}/>
-          {bi("Allow product changes and stocktakes", "السماح بتعديل الأصناف وتسجيل الجرد")}
-        </label>}
+        {actions.filter(action => selected.includes(action.parent)).map(action => <label key={action.key} className="stock-access-option">
+          <input type="checkbox" checked={selected.includes(action.key)} onChange={e => toggle(action.key, e.target.checked)}/>
+          {bi(action.en, action.ar)}
+        </label>)}
         {ownAccount && <p>{bi("Keep Team enabled to manage your pharmacy's accounts.", "إدارة الفريق مفعّلة لحسابك عشان تقدر تدير صلاحيات الصيدلية.")}</p>}
         {!selected.length && <p>{bi("This member can sign in and will see an empty workspace.", "العضو يقدر يسجّل الدخول، وهتظهر له رسالة إن مفيش شاشات متاحة.")}</p>}
         <button className="button button-small button-secondary" type="button" onClick={() => setSelected(member.default_permissions)}>

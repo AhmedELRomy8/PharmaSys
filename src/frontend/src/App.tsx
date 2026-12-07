@@ -96,7 +96,7 @@ export default function App() {
         <span>{bi("Ask your administrator to assign screen access.", "اطلب من المدير تحديد الشاشات المتاحة لك من إدارة الفريق.")}</span>
       </section>}
       {page === "settings" && <SettingsPage admin={user.role === "ADMIN"} />}
-      {page === "purchasing" && <PurchasingPage />}
+      {page === "purchasing" && <PurchasingPage canReturn={user.permissions.includes("purchase_returns")} />}
       {page === "treasury" && <TreasuryPage />}
       {page === "staff" && <StaffPage user={user} />}
       {page === "pos" && <PointOfSalePage user={user} />}

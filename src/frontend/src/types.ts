@@ -1,5 +1,5 @@
 export type PageKey = "dashboard" | "pos" | "inventory" | "staff" | "shifts" | "reports" | "purchasing" | "treasury" | "settings";
-export type Permission = PageKey | "inventory_manage";
+export type Permission = PageKey | "inventory_manage" | "sale_returns" | "purchase_returns";
 
 export type Role = "ADMIN" | "STAFF";
 

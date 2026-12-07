@@ -139,3 +139,38 @@ dialog.access-dialog { position: fixed; inset: 0; margin: auto; width: min(520px
 .stock-access-option, .access-dialog fieldset > button { margin-block-start: 10px; }
 .access-dialog fieldset p { margin-block: 10px; color: var(--ink-soft); }
 .dashboard-grid:has(> :only-child) { grid-template-columns: minmax(0,1fr); }
+
+.returns-page td small {display:block;color:var(--ink-soft)}
+.returns-page td input[type=number] {width:6em}
+.receipt-editor {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:20px;align-items:start}
+.receipt-editor-preview,.thermal-preview {display:grid;justify-items:center;gap:12px}
+.receipt-editor-preview {position:sticky;top:4px;min-width:0}
+.receipt-editor fieldset {display:grid;gap:10px}
+.receipt-editor textarea {width:100%;resize:vertical;border:1px solid var(--line-strong);border-radius:6px;padding:7px;background:var(--surface);color:var(--ink);font:inherit}
+.receipt-editor summary {cursor:pointer;font-weight:650;padding:8px 0}
+.receipt-editor .access-options label,.receipt-order {display:flex;align-items:center;gap:6px}
+.receipt-editor .access-options input {width:16px;height:16px}
+.receipt-order span {flex:1}
+.receipt-order button {padding:4px 12px;border:1px solid var(--line);border-radius:4px}
+.receipt-editor-preview>div,.thermal-preview>div {max-width:100%}
+.thermal-paper,#print-job .thermal-paper {width:var(--preview-width,80mm);max-width:100%;padding:3mm 4mm;box-sizing:border-box;color:#000;background:#fff;color-scheme:light;font:var(--receipt-font,11pt)/1.4 "Noto Sans Arabic Variable",Arial,sans-serif;text-align:start;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.thermal-paper *,#print-job .thermal-paper * {color:#000 !important;background:transparent !important;box-shadow:none !important}
+.thermal-paper>section+section {border-top:1px dashed #000;margin-top:2mm;padding-top:2mm}
+.thermal-header,.thermal-paper footer {white-space:pre-wrap}
+.thermal-header>strong {font-size:1.25em}
+.thermal-header h3 {font:inherit;font-weight:750;margin:1mm 0}
+.thermal-pair {display:flex;align-items:baseline;justify-content:space-between;gap:2mm}
+.thermal-pair bdi {text-align:end}
+.thermal-paper table,#print-job .thermal-paper table {width:100%;table-layout:auto;min-width:0;border-collapse:collapse;font:inherit;font-size:.83em}
+.thermal-paper :is(td,th),#print-job .thermal-paper :is(td,th) {padding:1mm .5mm;border:0;text-align:end;vertical-align:top;font-size:inherit}
+.thermal-paper :is(td,th):first-child,#print-job .thermal-paper :is(td,th):first-child {width:48%;text-align:start}
+.thermal-paper td small {display:block;font-size:.9em}
+.thermal-total {display:block;border-block:1px solid #000;padding-block:1mm;margin-block:1mm}
+#print-job[data-kind=receipt] .thermal-paper {width:100%;max-width:none}
+@media screen {.thermal-paper {border:1px solid #aaa}.receipt-modal .thermal-preview {margin:12px}}
+@media(max-width:850px){.receipt-editor{grid-template-columns:minmax(0,1fr)}.receipt-editor-preview{position:static}}
+
+@media print {
+  html:has(#print-job[data-kind="receipt"]), html:has(#print-job[data-kind="receipt"]) body,
+  body.has-print-job #print-job[data-kind="receipt"] { background: #fff !important; color: #000 !important; }
+}

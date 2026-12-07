@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { request } from "../api";
 import { ClipboardList, PackageOpen, Building2, Plus } from "lucide-react";
 import { bi } from "../preferences";
+import { lazy, Suspense } from "react";
+const ReturnsPage = lazy(() => import("./ReturnsPage").then(m => ({default:m.ReturnsPage})));
 import { ProductPicker } from "../components/ProductPicker";
 import { formatCurrency } from "../format";
 import type { Medicine } from "../types";
@@ -31,7 +33,8 @@ const newLine = () => ({
   batch: "",
   expires: "",
 });
-export function PurchasingPage() {
+export function PurchasingPage({ canReturn }: { canReturn: boolean }) {
+  const [returnsOpen, setReturnsOpen] = useState(false);
   const transferRequests = useRef(new Map<string, string>());
   const [stock, setStock] = useState<Stock>({
     warehouses: [],
@@ -96,6 +99,8 @@ export function PurchasingPage() {
     }));
   }
 
+  if (returnsOpen && canReturn) return <Suspense fallback={<p role="status">{bi("Loading…","جارٍ التحميل…")}</p>}><ReturnsPage kind="purchases" onBack={() => { setReturnsOpen(false); refresh().catch(e => setNote(String(e))); }} /></Suspense>;
+
   return (
     <section className="station-page purchasing-page">
       <header className="purchase-heading"><h1>{bi("Purchasing and warehouses", "المشتريات والمخازن")}</h1></header>
@@ -106,6 +111,7 @@ export function PurchasingPage() {
           ["directory", Building2, bi("Suppliers and warehouses", "الموردون والمخازن")],
         ] as const).map(([id, Icon, label]) => <button key={id} type="button" aria-pressed={tab === id}
           onClick={() => { setTab(id); setNote(""); }}><Icon size={16} />{label}</button>)}
+        {canReturn && <button type="button" onClick={() => setReturnsOpen(true)}>{bi("Supplier returns", "مرتجعات الموردين")}</button>}
       </nav>
       {note && <p role="status" className="station-notice">{note}</p>}
       {tab === "directory" && <div className="station-grid">

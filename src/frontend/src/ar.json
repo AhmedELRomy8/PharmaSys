@@ -487,5 +487,11 @@
   "An account with this username already exists.": "اسم المستخدم مسجّل بالفعل.",
   "You do not have permission for this action.": "ليس لديك صلاحية لتنفيذ هذه العملية.",
   "Stock management requires inventory access.": "فعّل شاشة المخزون أولًا لتعديل الأصناف والجرد.",
-  "Keep team access on your own administrator account.": "احتفظ بصلاحية إدارة الفريق لحساب المدير الخاص بك."
+  "Keep team access on your own administrator account.": "احتفظ بصلاحية إدارة الفريق لحساب المدير الخاص بك.",
+  "Invoice was not found.": "الفاتورة غير موجودة.",
+  "Quantity exceeds the unreturned invoice quantity.": "الكمية أكبر من المتبقي للإرجاع في هذه الفاتورة.",
+  "Check the pack expiry and counter batch, or quarantine the return.": "راجع صلاحية العبوة وتطابقها مع الكاونتر، أو سجّلها كمرتجع معزول.",
+  "Insufficient stock in the original warehouse lot or matching counter batch.": "الرصيد المتاح في تشغيلة المخزن أو على الكاونتر لا يكفي لهذه الكمية.",
+  "Review the refund total before confirming.": "راجع قيمة المرتجع مجددًا قبل التأكيد.",
+  "Enable the corresponding invoice screen for returns.": "فعّل شاشة الفواتير المرتبطة بالمرتجع أولًا."
 }
