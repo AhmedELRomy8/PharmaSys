@@ -1,3 +1,4 @@
+import { PagedSurface } from "./PagedSurface";
 import { locale } from "../preferences";
 import { t } from "../i18n";
 import {
@@ -108,20 +109,11 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="shift-card">
-            <div className="shift-card-top">
-              <span className="shift-live-dot" />
-              <span>{t("Demo counter")}</span>
-              <span className="shift-clock">{t("Ready")}</span>
-            </div>
-            <p>{t("Counter 02")} <span>•</span> {t("Checkout enabled")}</p>
-            <button type="button" className="shift-link" onClick={() => navigate("pos")}>{t("Open point of sale")}</button>
-          </div>
           <button className="nav-item logout-button" onClick={onLogout}>
             <LogOut size={18} strokeWidth={1.8} />
             <span>{t("Sign out")}</span>
           </button>
-          <div className="sidebar-version">PharmaSys <span>•</span> {t("MVP preview")}</div>
+
         </div>
       </aside>
 
@@ -150,7 +142,7 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
           </div>
         </header>
 
-        <main className="page-content">{children}</main>
+        <main className="page-content"><PagedSurface key={page}>{children}</PagedSurface></main>
         <nav className="mobile-bottom-nav" aria-label={t("Mobile navigation")}>
           {navigation.slice(0, 4).map((item) => {
             const Icon = item.icon;

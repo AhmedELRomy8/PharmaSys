@@ -17,6 +17,7 @@
     "desktop:installer": "npm run build && npm run desktop:setup && npm run desktop:backend && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-arabic": "5.3.1",
     "jsbarcode": "^3.12.3",
     "lucide-react": "^1.88.0",
     "react": "^19.3.1",
@@ -60,7 +61,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "PharmaSys-Setup.exe"

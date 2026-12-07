@@ -1,6 +1,8 @@
 """Install the attributed Egyptian assortment, without creating stock movements."""
 import gzip
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from sqlalchemy.engine import Connection
@@ -17,9 +19,14 @@ def install_opening_catalog(connection: Connection, pharmacy: str) -> None:
     )
     if not marker.rowcount:
         return
-    path = Path(__file__).resolve().parents[1] / "data" / "inventory.json.gz"
-    with gzip.open(path, "rt", encoding="utf-8") as stream:
-        products = json.load(stream)
+    data = Path(__file__).resolve().parents[1] / "data"
+    shipped = data / "egyptian-products.sqlite3"
+    if shipped.is_file():
+        with closing(sqlite3.connect(shipped.as_uri() + "?mode=ro&immutable=1", uri=True)) as catalog:
+            products = catalog.execute("SELECT barcode, name, arabic, maker, ingredient FROM products").fetchall()
+    else:
+        with gzip.open(data / "inventory.json.gz", "rt", encoding="utf-8") as stream:
+            products = json.load(stream)
     existing = connection.exec_driver_sql("SELECT barcode FROM medicines WHERE pharmacy_id = ?", (pharmacy,))
     gtins = {code.zfill(14) for (code,) in existing if code.isascii() and code.isdigit() and len(code) in (8, 12, 13, 14)}
     rows = [
