@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models import Base
@@ -111,3 +111,41 @@ class StocktakeEntry(Base):
     counted: Mapped[int]
     note: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class InvoiceReturn(Base):
+    __tablename__ = "invoice_returns"
+    __table_args__ = (CheckConstraint("(sale_id IS NULL) <> (purchase_id IS NULL)"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[str] = mapped_column(unique=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id"), index=True)
+    purchase_id: Mapped[int | None] = mapped_column(ForeignKey("purchases.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    shift_id: Mapped[int | None] = mapped_column(ForeignKey("shifts.id"), index=True)
+    method: Mapped[str]
+    total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    net: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    cost_recovered: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    reason: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class InvoiceReturnLine(Base):
+    __tablename__ = "invoice_return_lines"
+    __table_args__ = (CheckConstraint("(sale_item_id IS NULL) <> (lot_id IS NULL)"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    return_id: Mapped[int] = mapped_column(ForeignKey("invoice_returns.id"), index=True)
+    sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), index=True)
+    lot_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_lots.id"), index=True)
+    quantity: Mapped[int]
+    counter_quantity: Mapped[int]
+    expires: Mapped[date | None]
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+
+
+class ReceiptLayout(Base):
+    __tablename__ = "receipt_layouts"
+    pharmacy_id: Mapped[str] = mapped_column(primary_key=True)
+    config: Mapped[dict] = mapped_column(JSON)

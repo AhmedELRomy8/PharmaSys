@@ -5,7 +5,12 @@ from sqlalchemy.orm import aliased
 
 from app.core.clock import pharmacy_day_bounds_utc
 from app.models import Sale, Shift, User
-from app.operations_models import HandoverReview, Purchase, Supplier, TreasuryEntry
+from app.operations_models import HandoverReview, InvoiceReturn, Purchase, Supplier, TreasuryEntry
+
+
+def drawer_refunds():
+    return (select(func.coalesce(func.sum(InvoiceReturn.total), 0))
+            .where(InvoiceReturn.shift_id == Shift.id).correlate(Shift).scalar_subquery())
 
 
 async def movement_report(db, pharmacy, start, end):
@@ -33,6 +38,8 @@ async def movement_report(db, pharmacy, start, end):
     opening = (
         await prior(TreasuryEntry, TreasuryEntry.amount, TreasuryEntry.created_at)
         - await prior(Purchase, Purchase.total, Purchase.created_at, Purchase.method == "CASH")
+        + await prior(InvoiceReturn, InvoiceReturn.total, InvoiceReturn.created_at, InvoiceReturn.purchase_id.is_not(None), InvoiceReturn.method == "CASH")
+        - await prior(InvoiceReturn, InvoiceReturn.total, InvoiceReturn.created_at, InvoiceReturn.sale_id.is_not(None), InvoiceReturn.method == "CASH", InvoiceReturn.shift_id.is_(None))
         - await prior(Shift, Shift.opening_cash, Shift.started_at)
         + await prior(Shift, Shift.closing_cash, Shift.ended_at)
         + await prior(Sale, Sale.total, Sale.created_at, Sale.payment_method == "CASH", ~on_shift)
@@ -77,6 +84,17 @@ async def movement_report(db, pharmacy, start, end):
             safe=-bill.total if bill.method == "CASH" else zero,
             card=-bill.total if bill.method == "CARD" else zero,
         )
+    for credit, actor, sale_ref, purchase_ref in await db.execute(
+        select(InvoiceReturn, User.full_name, Sale.invoice_number, Purchase.reference)
+        .join(User, User.id == InvoiceReturn.user_id).outerjoin(Sale, Sale.id == InvoiceReturn.sale_id)
+        .outerjoin(Purchase, Purchase.id == InvoiceReturn.purchase_id).where(*within(InvoiceReturn, InvoiceReturn.created_at))
+    ):
+        amount = -credit.total if credit.sale_id else credit.total
+        cash = credit.method == "CASH"
+        post(credit.created_at, "Customer return" if credit.sale_id else "Supplier return",
+             f"RET-{credit.id:06d} · {sale_ref or purchase_ref}", actor,
+             safe=amount if cash and not credit.shift_id else zero,
+             drawer=amount if cash and credit.shift_id else zero, card=zero if cash else amount)
     for entry, actor in await db.execute(
         select(TreasuryEntry, User.full_name)
         .join(User)
@@ -114,7 +132,7 @@ async def movement_report(db, pharmacy, start, end):
         .scalar_subquery()
     )
     for shift, actor, cash_sales, note, reviewed_by in await db.execute(
-        select(Shift, User.full_name, shift_sales, HandoverReview.note, reviewer.full_name)
+        select(Shift, User.full_name, shift_sales - drawer_refunds(), HandoverReview.note, reviewer.full_name)
         .join(User, User.id == Shift.user_id)
         .outerjoin(HandoverReview, HandoverReview.shift_id == Shift.id)
         .outerjoin(reviewer, reviewer.id == HandoverReview.reviewer_id)

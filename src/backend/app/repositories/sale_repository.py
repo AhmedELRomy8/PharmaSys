@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 from app.core.errors import DomainError
 from app.core.clock import pharmacy_day_bounds_utc
 from app.models import Medicine, Sale
+from app.operations_models import InvoiceReturn
 
 
 class SQLAlchemySaleRepository:
@@ -24,6 +25,7 @@ class SQLAlchemySaleRepository:
         sold_on: date,
     ) -> Sale:
         try:
+            lines = {item.medicine_id: item for item in sale.items}
             for medicine_id, quantity in quantities:
                 result = await self.session.execute(
                     update(Medicine)
@@ -36,12 +38,17 @@ class SQLAlchemySaleRepository:
                         Medicine.unit_price > 0,
                     )
                     .values(stock_quantity=Medicine.stock_quantity - quantity)
+                    .returning(Medicine.expiry_date)
                 )
-                if result.rowcount != 1:
+                expiry = result.scalar_one_or_none()
+                if expiry is None:
                     raise DomainError(
                         409,
                         "Stock changed or the medicine expired. Refresh the cart before completing this sale.",
                     )
+
+                if medicine_id in lines:
+                    lines[medicine_id].sold_expiry = expiry
 
             sale.invoice_number = f"TEMP-{uuid4().hex}"
             self.session.add(sale)
@@ -75,4 +82,7 @@ class SQLAlchemySaleRepository:
             )
         )
         total, count = result.one()
-        return cast(Decimal, total), int(count)
+        refunds = await self.session.scalar(select(func.coalesce(func.sum(InvoiceReturn.total), 0)).where(
+            InvoiceReturn.sale_id.is_not(None), InvoiceReturn.pharmacy_id == pharmacy_id,
+            InvoiceReturn.created_at >= start_at, InvoiceReturn.created_at < end_at))
+        return cast(Decimal, total) - (refunds or Decimal(0)), int(count)

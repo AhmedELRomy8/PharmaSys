@@ -44,6 +44,9 @@ class StaffService:
         overrides = values.get("permissions", None if next_role != target.role else target.permission_overrides)
         if overrides is not None and "inventory_manage" in overrides and "inventory" not in overrides:
             raise DomainError(422, "Stock management requires inventory access.")
+        if overrides is not None and any(child in overrides and parent not in overrides for child, parent in
+                                         (("sale_returns", "pos"), ("purchase_returns", "purchasing"))):
+            raise DomainError(422, "Enable the corresponding invoice screen for returns.")
         if target.id == admin.id and overrides is not None and "staff" not in overrides:
             raise DomainError(409, "Keep team access on your own administrator account.")
         removes_admin_access = target.role == "ADMIN" and target.is_active and (next_role != "ADMIN" or not next_active)

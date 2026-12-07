@@ -108,6 +108,8 @@ class Shift(Base):
 class SaleItem(Base):
     __tablename__ = "sale_items"
 
+    sold_expiry: Mapped[date | None] = mapped_column(Date)
+
     id: Mapped[int] = mapped_column(primary_key=True)
     sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"), index=True)
     medicine_id: Mapped[int] = mapped_column(ForeignKey("medicines.id"))

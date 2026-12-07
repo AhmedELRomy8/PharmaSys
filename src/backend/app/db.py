@@ -55,6 +55,8 @@ def _allow_unreceived_products(connection: Connection) -> None:
 def _add_cost_snapshot_columns(connection: Connection) -> None:
     """Add nullable cost columns to databases created by earlier MVP versions."""
     inspector = inspect(connection)
+    if "sold_expiry" not in {c["name"] for c in inspector.get_columns("sale_items")}:
+        connection.exec_driver_sql("ALTER TABLE sale_items ADD COLUMN sold_expiry DATE")
     for table in ("medicines", "sale_items"):
         columns = {column["name"] for column in inspector.get_columns(table)}
         if "unit_cost" not in columns:

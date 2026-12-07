@@ -48,6 +48,7 @@ class SaleService:
                 SaleItem(
                     medicine_id=medicine.id,
                     medicine_name=medicine.name,
+                    sold_expiry=medicine.expiry_date,
                     barcode=medicine.barcode,
                     unit_price=medicine.unit_price,
                     unit_cost=medicine.unit_cost,
