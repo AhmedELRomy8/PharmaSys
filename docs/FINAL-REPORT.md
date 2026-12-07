@@ -20,14 +20,14 @@ The SRS records the team’s project assumptions. Stakeholder interviews, clinic
 
 ## Demonstration
 
-1. On first desktop launch create an administrator. In **Staff**, add a cashier. In **Inventory**, add a demonstration package priced at 5 with a unit cost of 2, three units in stock and a future expiry. Leave the barcode blank and open its generated label.
+1. Activate the installer with the publisher's device-bound grant and select a backup policy. On first desktop launch create an administrator. In **Staff**, add a cashier. In **Inventory**, add a demonstration package priced at 5 with a unit cost of 2, three units in stock and a future expiry. Leave the barcode blank and open its generated label.
 2. Sign out and sign in as the cashier. Open a shift with 20 in the drawer. Scan or type the saved barcode into **Point of sale** and sell one package for 5. Enter 10 cash. The receipt shows change of 5.
 3. End the shift with 25. Expected cash is 25, so the variance is zero. Sign back in as the manager. Stock is now two. The period report includes one invoice, revenue of 5 and gross profit of 3 when the demo is the only sale in that period and tax is zero.
 4. Restart the desktop application and sign in again. The same local database supplies the saved stock, account and invoice.
 
 ## Verification and open work
 
-The integrated source passed 45 backend tests and a TypeScript/Vite production build on the development computer. A separate test launched the bundled API, created the first account, rejected a second bootstrap attempt, sold a package as a cashier, reconciled the drawer, read the profit report and verified remaining stock after a process restart. From the repository root run:
+The integrated source passed 46 backend tests and a TypeScript/Vite production build. The packaged API test created accounts, rejected repeated setup, posted a cash sale and a card sale, reconciled a shortage, checked profit and recovered stock from a backup. The native backup test verified concurrent runs, retention, authenticated decryption and rejection of damaged files. From the repository root run:
 
 ```powershell
 src/backend/.venv/Scripts/python -m pytest -q
@@ -43,3 +43,7 @@ The unsigned x64 installer met the SRS size limit of 150 MB on the development c
 The workstation extension adds local backup and recovery, an offline package index, supplier invoices, warehouse lots and transfers, treasury and handover reviews, printer selection, Arabic and dark mode (US-27). The packaged smoke test exercises a duplicate invoice, a rejected over-transfer, a shortage, card settlement and recovery in a separate installation directory. [Arabic operator walkthrough](PHARMACY-OPERATIONS-AR.md)
 
 The remaining optional stories are US-17, US-18, US-20, US-22, US-23, US-24 and US-26. Hosted synchronization, production migrations, availability and audit-retention targets still require implementation or operational evidence before hospital deployment.
+
+The POS requests up to eight matches and looks up a scanned barcode across the pharmacy catalog. In one local test with 650 synthetic products, the packaged client added the 650th product in 241 ms, including automation overhead, under fourfold renderer CPU throttling. Private resident memory across application processes was approximately 259 MiB in that session. These are observations on the development machine. Minimum hardware specifications still need a physical low-end workstation trial.
+
+Local backups use SQLite's online backup API. Cloud mode encrypts each snapshot before placing it in a user-selected sync directory. The synchronization provider handles upload and reports its remote status. The Windows task runs under the signed-in user and acquires an exclusive lock before writing. [Activation, scheduling and recovery](ACTIVATION-AND-BACKUPS-AR.md)

@@ -13,6 +13,7 @@ internal sealed class BackupState {
     public DateTime lastSuccessUtc {get;set;}
     public string location {get;set;}
     public string error {get;set;}
+    public string policyId {get;set;}
 }
 internal static class StationBackup {
     const int Iterations=250000;
@@ -91,7 +92,10 @@ internal static class StationBackup {
             var state=new BackupState();
             try{
                 if(File.Exists(stateFile))state=StationSetup.Json.Deserialize<BackupState>(File.ReadAllText(stateFile))??state;
-                if(state.lastSuccessUtc.ToUniversalTime()>DateTime.UtcNow.AddHours(-cfg.hours) && state.lastSuccessUtc.ToUniversalTime()<=DateTime.UtcNow)return 0;
+                string policyId;
+                using(var hash=SHA256.Create())
+                    policyId=Convert.ToBase64String(hash.ComputeHash(File.ReadAllBytes(StationSetup.Installed)));
+                if(state.policyId==policyId && state.lastSuccessUtc.ToUniversalTime()>DateTime.UtcNow.AddHours(-cfg.hours) && state.lastSuccessUtc.ToUniversalTime()<=DateTime.UtcNow)return 0;
                 string root=String.IsNullOrEmpty(cfg.folder)?Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments):cfg.folder;
                 if(cfg.mode=="cloud" && !Directory.Exists(root))throw new DirectoryNotFoundException("The configured sync folder is unavailable.");
                 string identity;
@@ -110,7 +114,7 @@ internal static class StationBackup {
                         Encrypt(snapshot,tmp,password);
                     }
                     File.Move(tmp,final);
-                    state.lastSuccessUtc=DateTime.UtcNow;state.location=final;state.error=null;
+                    state.lastSuccessUtc=DateTime.UtcNow;state.location=final;state.error=null;state.policyId=policyId;
                     foreach(var f in Directory.EnumerateFiles(folder,"snapshot-*")){
                         var match=SnapshotName.Match(Path.GetFileName(f));DateTime created;
                         if(f!=final && match.Success && DateTime.TryParseExact(Path.GetFileName(f).Substring(9,19),"yyyyMMdd'T'HHmmssfff'Z'",CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out created)

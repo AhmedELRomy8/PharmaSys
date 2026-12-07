@@ -26,6 +26,11 @@ def main(resources, activation_dir):
         policy_file.write_text(json.dumps(policy), encoding="utf8")
         account = work / "user"
         account.mkdir()
+        try:
+            for _ in range(2):
+                subprocess.run([helper, "schedule", account], check=True)
+        finally:
+            subprocess.run([helper, "unschedule"], check=True)
         status = account / "backup-status.json"
         with contextlib.closing(sqlite3.connect(account / "pharmasys.db")) as db:
             for table in ("users", "medicines", "sales", "shifts", "warehouses", "suppliers",
@@ -59,7 +64,6 @@ def main(resources, activation_dir):
                                             text=True,input=secret)
         policy.update(mode="cloud", folder=str(cloud), protectedKey=protected)
         policy_file.write_text(json.dumps(policy), encoding="utf8")
-        status.unlink()
         backup()
         encrypted, = cloud.rglob("*.psbackup")
         assert not list(cloud.rglob("*.sqlite3"))
