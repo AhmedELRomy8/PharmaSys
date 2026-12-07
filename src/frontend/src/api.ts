@@ -121,8 +121,8 @@ export function updateStaff(userId: number, changes: StaffUpdate): Promise<Staff
   });
 }
 
-export function inventoryPage(search: string, view: string, offset: number, limit: number, signal?: AbortSignal) {
-  const query = new URLSearchParams({search, view, offset: String(offset), limit: String(limit)});
+export function inventoryPage(search: string, view: string, offset: number, limit: number, signal?: AbortSignal, field="all") {
+  const query = new URLSearchParams({search, view, field, offset: String(offset), limit: String(limit)});
   return request<{items: Medicine[]; count: number; summary: {total: number; units: number; low: number; expiring: number}}>(
     "/medicines/inventory?" + query, { signal },
   );
@@ -154,11 +154,13 @@ export function discontinueMedicine(medicineId: number): Promise<void> {
 
 export function createSale(
   items: SaleLine[],
-  paymentMethod: "CASH" | "CARD",
+  paymentMethod: "CASH" | "CARD" | "CREDIT",
   amountReceived: number,
   discount: number,
   customerName: string,
   customerPhone: string,
+  customerId?: number,
+  checkoutKey?: string,
 ): Promise<Sale> {
   return request<Sale>("/sales", {
     method: "POST",
@@ -169,6 +171,8 @@ export function createSale(
       discount,
       customer_name: customerName || null,
       customer_phone: customerPhone || null,
+      customer_id: customerId,
+      checkout_key: checkoutKey,
     }),
   });
 }

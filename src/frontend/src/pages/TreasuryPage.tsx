@@ -30,6 +30,8 @@ type Report = {
 };
 const arabic: Record<string, string> = {
   Sale: "بيع",
+  "Account payment": "تحصيل حساب عميل",
+  "Account refund": "رد نقدي لعميل آجل",
   "Customer return": "مرتجع بيع",
   "Supplier return": "مرتجع مورد",
   Purchase: "شراء",

@@ -4,7 +4,9 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import SalesUser
-from sqlalchemy import select
+from sqlalchemy import select, update
+from hashlib import sha256
+from app.operations_models import Customer
 from app.models import Sale, User
 from app.core.errors import DomainError
 from app.db import get_session
@@ -37,8 +39,23 @@ async def checkout(
     user: SalesUser,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> SaleRead:
+    fingerprint = None
+    if request.checkout_key is not None:
+        if request.customer_id is None:
+            raise DomainError(422, "Select a customer for this account transaction.")
+        # Serialize checkouts for one account before reading stock or allocating a new invoice.
+        locked = await session.scalar(update(Customer).where(Customer.id == request.customer_id,
+            Customer.pharmacy_id == user.pharmacy_id).values(name=Customer.name).returning(Customer.id))
+        if locked is None:
+            raise DomainError(404, "Customer was not found.")
+        fingerprint = sha256(request.model_dump_json().encode()).hexdigest()
+        previous = await session.scalar(select(Sale).where(Sale.checkout_key == str(request.checkout_key)))
+        if previous:
+            if previous.pharmacy_id != user.pharmacy_id or previous.cashier_id != user.id or previous.checkout_hash != fingerprint:
+                raise DomainError(409, "Checkout reference was already used.")
+            return SaleRead.model_validate(previous)
     sale = await SaleService(
         SQLAlchemyMedicineRepository(session),
         SQLAlchemySaleRepository(session),
-    ).checkout(user, request)
+    ).checkout(user, request, checkout_hash=fingerprint)
     return SaleRead.model_validate(sale)

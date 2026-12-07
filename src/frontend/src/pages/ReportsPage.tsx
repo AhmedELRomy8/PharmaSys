@@ -174,6 +174,7 @@ export function ReportsPage() {
               <div className="reports-payment-mix">
                 <div><span className="reports-payment-dot reports-cash-dot" /><span>{t("Cash")}</span><strong>{formatCurrency(report.cash_revenue)}</strong></div>
                 <div><span className="reports-payment-dot reports-card-dot" /><span>{t("Card")}</span><strong>{formatCurrency(report.card_revenue)}</strong></div>
+                <div><span>{t("On account")}</span><strong>{formatCurrency(report.total_revenue - report.cash_revenue - report.card_revenue)}</strong></div>
                 <p>{t("Revenue is based on the paid invoice total.")}</p>
               </div>
             </article>
@@ -200,10 +201,10 @@ export function ReportsPage() {
             <div className="panel-heading"><div><h2>{t("Daily breakdown")}</h2><p>{t("Collected revenue and cost coverage for each day")}</p></div><span className="reports-row-count">{report.daily.length} {t("days")}</span></div>
             <div className="table-wrap reports-detail-wrap">
               <table className="data-table reports-detail-table">
-                <thead><tr><th>{t("Date")}</th><th>{t("Invoices")}</th><th>{t("Cash")}</th><th>{t("Card")}</th><th>{t("Total revenue")}</th><th>{t("Gross profit")}</th><th>{t("Costed")}</th></tr></thead>
+                <thead><tr><th>{t("Date")}</th><th>{t("Invoices")}</th><th>{t("Cash")}</th><th>{t("Card")}</th><th>{t("On account")}</th><th>{t("Total revenue")}</th><th>{t("Gross profit")}</th><th>{t("Costed")}</th></tr></thead>
                 <tbody>{report.daily.map((day) => (
                   <tr key={day.report_date}>
-                    <td>{formatDate(day.report_date)}</td><td>{day.invoice_count}</td><td>{formatCurrency(day.cash_revenue)}</td><td>{formatCurrency(day.card_revenue)}</td>
+                    <td>{formatDate(day.report_date)}</td><td>{day.invoice_count}</td><td>{formatCurrency(day.cash_revenue)}</td><td>{formatCurrency(day.card_revenue)}</td><td>{formatCurrency(day.total_revenue-day.cash_revenue-day.card_revenue)}</td>
                     <td className="total-cell">{formatCurrency(day.total_revenue)}</td>
                     <td>{day.invoice_count === 0 ? <span className="table-muted">{t("No sales")}</span> : day.gross_profit === null ? <span className="table-muted">{t("No cost data")}</span> : formatCurrency(day.gross_profit)}</td>
                     <td><span className={day.profit_coverage_percent === 100 ? "reports-coverage reports-coverage-complete" : "reports-coverage"}>{day.costed_invoice_count}/{day.invoice_count}</span></td>

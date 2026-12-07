@@ -1,5 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { t } from "../i18n";
+import { StockInsights, type StockView } from "../components/StockInsights";
 import { StocktakePage } from "./StocktakePage";
 import { Archive, ClipboardCheck, Barcode, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Printer, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -34,6 +35,8 @@ const emptyMedicine: NewMedicine = {
 };
 
 export function InventoryPage({ canManage }: InventoryPageProps) {
+  const [insight,setInsight]=useState<{view:StockView;medicine?:Medicine}|null>(null);
+  const [searchField,setSearchField]=useState("all");
   const [counting, setCounting] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const [windowData, setWindowData] = useState({ key: "", start: 0, items: [] as Medicine[], count: 0 });
@@ -43,7 +46,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   const [filter, setFilter] = useState<InventoryFilter>("All medicines");
   const view = filter === "Low stock" ? "low" : filter === "Expiring soon" ? "expiring" : "all";
   const term = search.trim();
-  const queryKey = JSON.stringify([term, view]);
+  const queryKey = JSON.stringify([term, view, searchField]);
   const matched = queryKey === windowData.key ? windowData.count : 0;
   const rows = useVirtualizer({
     count: matched, getScrollElement: () => viewport.current,
@@ -111,7 +114,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     setLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const page = await inventoryPage(term, view, offset, 100, controller.signal);
+        const page = await inventoryPage(term, view, offset, 100, controller.signal, searchField);
         if (controller.signal.aborted) return;
         setWindowData({key: queryKey, start: offset, items: page.items, count: page.count});
         setSummary(page.summary);
@@ -123,7 +126,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       }
     }, term && offset === 0 ? 120 : 0);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [term, view, offset, revision, queryKey]);
+  }, [term, view, offset, revision, queryKey, searchField]);
 
   useEffect(() => {
     if (!labelMedicine) return;
@@ -264,6 +267,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     }
   }
 
+  if(insight)return <StockInsights initial={insight.view} medicine={insight.medicine} onBack={()=>setInsight(null)}/>;
   if (counting && canManage) return <StocktakePage onBack={() => { setCounting(false); refresh(); }} />;
 
   const {total, units: stockUnits, low: lowStock, expiring} = summary;
@@ -277,6 +281,8 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
           <p className="page-subtitle">{canManage ? t("A clear view of medicine availability, pricing, and expiry.") : t("Find medicines and print barcode labels for the pharmacy floor.")}</p>
         </div>
         <div className="heading-actions">
+          <button className="button button-secondary" onClick={()=>setInsight({view:"reference"})}>{bi("Product reference","دليل الأصناف")}</button>
+          <button className="button button-secondary" onClick={()=>setInsight({view:"forecast"})}>{bi("Stock forecast","توقع النفاد")}</button>
           <button className="button button-secondary" type="button" onClick={() => void refresh()}>
             <Download size={16} /> {t("Refresh list")} </button>
           {canManage && <button className="button button-secondary" type="button" onClick={() => setCounting(true)}>
@@ -312,10 +318,13 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
               </button>
             ))}
           </div>
+          <select className="inventory-search-field" aria-label={bi("Search field","نوع البحث")} value={searchField} onChange={e=>{setSearchField(e.target.value);viewport.current?.scrollTo({top:0})}}>
+            <option value="all">{bi("All fields","كل الحقول")}</option><option value="ingredient">{bi("Active ingredient","المادة الفعالة")}</option><option value="company">{bi("Company","الشركة")}</option>
+          </select>
           <label className="table-search">
             <Search size={16} />
             <span className="visually-hidden">{t("Search medicines")}</span>
-            <input ref={searchInput} value={search} maxLength={120} onChange={(event) => { setSearch(event.target.value); viewport.current?.scrollTo({ top: 0 }); }} placeholder={t("Name, barcode, or generic")} />
+            <input ref={searchInput} value={search} maxLength={120} onChange={(event) => { setSearch(event.target.value); viewport.current?.scrollTo({ top: 0 }); }} placeholder={searchField==="ingredient"?bi("Active ingredient","المادة الفعالة"):searchField==="company"?bi("Company","الشركة"):t("Name, barcode, or generic")} />
             <kbd>/</kbd>
           </label>
         </div>
@@ -348,8 +357,8 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                         <div className="medicine-table-name">
                           <span className="medicine-avatar"><MedicineGlyph form={medicine.dosage_form} /></span>
                           <span>
-                            <strong>{medicine.name}</strong>
-                            <small>{medicine.dosage} · {t(medicine.package_unit)}</small>
+                            <button type="button" className="inventory-product-link" onClick={()=>setInsight({view:medicine.generic_name?"matching":"forecast",medicine})}>{medicine.name}</button>
+                            <small title={[medicine.generic_name,medicine.manufacturer].filter(Boolean).join(" · ")}>{[medicine.generic_name,medicine.manufacturer].filter(Boolean).join(" · ") || [medicine.dosage,t(medicine.package_unit)].filter(Boolean).join(" · ")}</small>
                           </span>
                         </div>
                       </td>

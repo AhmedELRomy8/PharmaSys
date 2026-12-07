@@ -41,7 +41,7 @@ class SQLAlchemyMedicineRepository:
         result = await self.session.execute(query.order_by((Medicine.stock_quantity > 0).desc(), Medicine.name, Medicine.id).limit(limit))
         return list(result.scalars().all())
 
-    async def inventory_page(self, pharmacy_id, search, view, offset, limit):
+    async def inventory_page(self, pharmacy_id, search, view, offset, limit, field="all"):
         today = pharmacy_today()
         valid = Medicine.expiry_date > today
         low = valid & (Medicine.stock_quantity <= Medicine.min_stock)
@@ -52,7 +52,10 @@ class SQLAlchemyMedicineRepository:
             func.count().filter(low).label("low"),
             func.count().filter(soon).label("expiring"),
         ).where(Medicine.pharmacy_id == pharmacy_id, Medicine.is_active.is_(True)))).mappings().one()
-        query = self._query(pharmacy_id, search)
+        query = self._query(pharmacy_id, search if field == "all" else None)
+        if field != "all" and search:
+            column = Medicine.generic_name if field == "ingredient" else Medicine.manufacturer
+            query = query.where(column.icontains(search.strip(), autoescape=True))
         if view != "all":
             query = query.where({"low": low, "expiring": soon, "attention": low | soon}[view])
         count = await self.session.scalar(select(func.count()).select_from(query.subquery())) if search or view != "all" else summary["total"]
@@ -78,6 +81,8 @@ class SQLAlchemyMedicineRepository:
         return await self._commit(medicine)
 
     async def _commit(self, medicine: Medicine) -> Medicine:
+        from app.services.composition import composition_key
+        medicine.composition = composition_key(medicine.generic_name)
         try:
             await self.session.commit()
         except IntegrityError as error:

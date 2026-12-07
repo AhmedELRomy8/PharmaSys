@@ -57,7 +57,7 @@ export function ReceiptPaper(props:PaperProps) {
     details:<div>{line("invoice",sale?.invoice_number ?? voucher!.number)}{voucher && line("reference",props.reference!)}
       {line("date",formatReceiptDateTime((sale ?? voucher!).created_at))}{visible("operator") && line("operator",operator)}
       {sale && visible("customer") && <>{line("customer",sale.customer_name || receiptText("Walk-in","عميل نقدي"))}{sale.customer_phone && line("phone",sale.customer_phone)}</>}
-      {line("payment",label((sale?.payment_method ?? voucher!.method) === "CASH" ? "cash" : "card"))}
+      {line("payment",(sale?.payment_method ?? voucher!.method) === "CREDIT" ? receiptText("On account","على الحساب") : label((sale?.payment_method ?? voucher!.method) === "CASH" ? "cash" : "card"))}
       {voucher?.reason && line("reason",voucher.reason)}</div>,
     items:<table><thead><tr>{columns.map(key => <th key={key} scope="col">
       {cfg.labels[key] ? <span className="thermal-custom-heading">{label(key)}</span> : label(key)}
@@ -69,6 +69,8 @@ export function ReceiptPaper(props:PaperProps) {
       {visible("tax") && line("tax",currency(sale?.tax ?? Number(voucher!.total)-Number(voucher!.net)))}
       <strong className="thermal-total">{line("total",currency((sale ?? voucher!).total))}</strong>
       {sale && visible("received") && line("received",currency(sale.amount_received))}
+      {sale?.payment_method === "CREDIT" && <div className="thermal-pair"><span>{receiptText("Credit at sale","المتبقي عند البيع")}</span><bdi>{currency(sale.total-sale.amount_received)}</bdi></div>}
+      {voucher?.method === "CREDIT" && <><div className="thermal-pair"><span>{receiptText("Cash refund","رد نقدي")}</span><bdi>{currency(Number(voucher.cash_refund))}</bdi></div><div className="thermal-pair"><span>{receiptText("Debt reduction","تخفيض المديونية")}</span><bdi>{currency(voucher.total-Number(voucher.cash_refund))}</bdi></div></>}
       {sale?.payment_method === "CASH" && visible("change") && line("change",currency(sale.change_due))}</div>,
     footer:visible("footer") && (cfg.footer ?? defaultFooter()) && <footer style={{textAlign:cfg.alignment}}>{cfg.footer ?? defaultFooter()}</footer>,
   };

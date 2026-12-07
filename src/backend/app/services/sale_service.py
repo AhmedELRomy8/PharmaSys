@@ -20,7 +20,7 @@ class SaleService:
         self.medicines = medicines
         self.sales = sales
 
-    async def checkout(self, user: User, request: SaleCreate) -> Sale:
+    async def checkout(self, user: User, request: SaleCreate, *, checkout_hash: str | None = None) -> Sale:
         today = pharmacy_today()
         consolidated: dict[int, int] = {}
         for line in request.items:
@@ -66,16 +66,20 @@ class SaleService:
         tax_rate = Decimal(str(settings.tax_rate_percent)) / Decimal("100")
         tax = money((subtotal - request.discount) * tax_rate)
         total = money(subtotal - request.discount + tax)
-        received = request.amount_received if request.payment_method == "CASH" else total
+        received = total if request.payment_method == "CARD" else request.amount_received
         if request.payment_method == "CASH" and received < total:
             raise DomainError(422, "Cash received is less than the total due.")
-        if request.payment_method == "CARD":
-            received = total
+        if request.payment_method == "CREDIT" and (not request.customer_id or received >= total):
+            raise DomainError(422, "Select a customer and enter a payment below the invoice total.")
 
         sale = Sale(
             pharmacy_id=user.pharmacy_id,
             invoice_number="",
             cashier_id=user.id,
+            customer_id=request.customer_id,
+            checkout_key=str(request.checkout_key) if request.checkout_key else None,
+            checkout_hash=checkout_hash,
+            balance_due=max(Decimal(0), total - received),
             customer_name=request.customer_name or None,
             customer_phone=request.customer_phone or None,
             payment_method=request.payment_method,
@@ -84,7 +88,7 @@ class SaleService:
             discount=money(request.discount),
             total=total,
             amount_received=money(received),
-            change_due=money(received - total),
+            change_due=money(max(Decimal(0), received - total)),
             created_at=datetime.now(timezone.utc),
             items=sale_items,
         )
