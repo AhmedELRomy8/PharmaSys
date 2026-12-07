@@ -29,7 +29,14 @@ internal static class BackupSchedule {
         string identity=account.ToUpperInvariant()+"|"+data.ToUpperInvariant()+"|"+executable.ToUpperInvariant();
         string name;
         using(var sha=SHA256.Create())name="PharmaSys-Backup-"+BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(identity))).Replace("-","").Substring(0,20);
-        try{dynamic found=root.GetTask(name);if(found.Enabled && found.Definition.Actions.Item(1).Path==executable)return;}catch(System.Runtime.InteropServices.COMException){}
+        try {
+            dynamic found = root.GetTask(name);
+            if (found.Enabled && found.Definition.Actions.Item(1).Path == executable) return;
+        } catch (FileNotFoundException) {
+            // Task Scheduler maps ERROR_FILE_NOT_FOUND to this exception on .NET Framework.
+        } catch (System.Runtime.InteropServices.COMException ex) {
+            if (ex.ErrorCode != unchecked((int)0x80070002)) throw;
+        }
         dynamic task=service.NewTask(0);
         task.RegistrationInfo.Description="Check the local PharmaSys SQLite backup schedule while the user is signed in.";
         task.Settings.StartWhenAvailable=true;task.Settings.DisallowStartIfOnBatteries=false;task.Settings.StopIfGoingOnBatteries=false;
