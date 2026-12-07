@@ -1,4 +1,3 @@
-import { PagedSurface } from "../components/PagedSurface";
 import { bi } from "../preferences";
 import { t } from "../i18n";
 import { printDocument } from "../printing";
@@ -44,11 +43,6 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const [message, setMessage] = useState("");
   const [alert, setAlert] = useState("");
   const [loading, setLoading] = useState(false);
-  const [resultPage, setResultPage] = useState(0);
-  const [cartPage, setCartPage] = useState(0);
-  const pageSize = 4;
-  const lastCartPage = Math.max(0, Math.ceil(cart.length / pageSize) - 1);
-  const currentCartPage = Math.min(cartPage, lastCartPage);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
@@ -58,12 +52,25 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const [customerPhone, setCustomerPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const scannerInput = useRef<HTMLInputElement>(null);
+  const cartList = useRef<HTMLDivElement>(null);
+  const scannedId = useRef<number | null>(null);
+
+  useEffect(() => {
+    const list = cartList.current;
+    if (!list || scannedId.current === null) return;
+    const line = list.querySelector<HTMLElement>(`[data-medicine-id="${scannedId.current}"]`);
+    if (!line) return;
+    const bounds = list.getBoundingClientRect();
+    const item = line.getBoundingClientRect();
+    if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
+    else if (item.top < bounds.top) list.scrollTop -= bounds.top - item.top;
+    scannedId.current = null;
+  }, [cart, search]);
 
   useEffect(() => {
     checkoutSettings().then(settings=>setTaxRate(settings.tax_rate_percent)).catch(e=>setAlert(String(e)));
   }, []);
   useEffect(() => {
-    setResultPage(0);
     setCatalog([]);
     if (!search.trim()) { setLoading(false); return; }
     const controller = new AbortController();
@@ -105,6 +112,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
       return;
     }
 
+    scannedId.current = medicine.id;
     setCart((current) => {
       const existing = current.find((line) => line.id === medicine.id);
       if (existing && existing.quantity >= medicine.stock_quantity) {
@@ -116,8 +124,6 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
       }
       return [...current, { ...medicine, quantity: 1 }];
     });
-    const index = cart.findIndex(line => line.id === medicine.id);
-    setCartPage(Math.floor((index < 0 ? cart.length : index) / pageSize));
     setMessage(medicine.name + t(" added to the current sale."));
     if (clearSearch) setSearch("");
     scannerInput.current?.focus();
@@ -249,7 +255,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
             <h2>{t("Search results")}</h2>
             {loading ? <p role="status">{t("Loading medicines…")}</p> : !visibleMedicines.length ?
               <p>{t("No matching medicine")}</p> : <>
-                {visibleMedicines.slice(resultPage * pageSize, (resultPage + 1) * pageSize).map(medicine => (
+                {visibleMedicines.map(medicine => (
                   <div className="sale-result" key={medicine.id}>
                     <div><strong>{medicine.name}</strong><small><bdi>{medicine.barcode}</bdi> · {medicine.stock_quantity} {t("in stock")}</small></div>
                     <b>{medicine.unit_price ? formatCurrency(medicine.unit_price) : "—"}</b>
@@ -257,7 +263,6 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
                       onClick={() => addToCart(medicine)}>{t("Add")}</button>
                   </div>
                 ))}
-                <SalePages page={resultPage} count={Math.ceil(visibleMedicines.length / pageSize)} change={setResultPage}/>
               </>}
           </section>}
 
@@ -276,9 +281,9 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
           </div>
 
           {cart.length ? (
-            <div className="cart-lines">
-              {cart.slice(currentCartPage * pageSize, (currentCartPage + 1) * pageSize).map((line) => (
-                <article key={line.id} className="cart-line">
+            <div className="cart-lines" ref={cartList}>
+              {cart.map((line) => (
+                <article key={line.id} data-medicine-id={line.id} className="cart-line">
                   <span className="cart-line-mark"><MedicineMark form={line.dosage_form} /></span>
                   <div className="cart-line-details">
                     <strong>{line.name}</strong>
@@ -295,7 +300,6 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
                   </div>
                 </article>
               ))}
-              <SalePages page={currentCartPage} count={lastCartPage + 1} change={setCartPage}/>
             </div>
           ) : (
             <div className="cart-empty">
@@ -334,7 +338,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
 
       {checkoutOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setCheckoutOpen(false)}>
-          <section className="modal-card checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" onMouseDown={(event) => event.stopPropagation()}><PagedSurface>
+          <section className="modal-card checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="modal-heading">
               <div>
                 <p className="eyebrow">{t("FINAL REVIEW")}</p>
@@ -383,7 +387,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
               </div>
               <p className="secure-checkout-note"><ShieldCheck size={14} /> {t("Stock is reduced only after the sale is saved.")}</p>
             </form>
-          </PagedSurface></section>
+          </section>
         </div>
       )}
 
@@ -396,7 +400,7 @@ function ReceiptDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) {
   const [printError,setPrintError]=useState("");
   return (
     <div className="modal-backdrop receipt-backdrop" role="presentation" onMouseDown={onClose}>
-      <section className="modal-card receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title" onMouseDown={(event) => event.stopPropagation()}><PagedSurface>
+      <section className="modal-card receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="receipt-success">
           <span><CheckCircle2 size={24} /></span>
           <div><h2 id="receipt-title">{t("Sale complete")}</h2><p>{t("Invoice")} {sale.invoice_number} {t("is ready.")}</p></div>
@@ -435,18 +439,9 @@ function ReceiptDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) {
           <button className="button button-primary" type="button" onClick={() => printDocument("receipt",document.querySelector(".receipt-sheet")).catch(e=>setPrintError(String(e)))}><Printer size={16} /> {t("Print receipt")}</button>
           {printError&&<span role="alert">{printError}</span>}
         </div>
-      </PagedSurface></section>
+      </section>
     </div>
   );
-}
-
-function SalePages({page, count, change}: {page: number; count: number; change: (page: number) => void}) {
-  if (count <= 1) return null;
-  return <nav className="screen-controls" aria-label={bi("Item pages", "صفحات الأصناف")}>
-    <button type="button" disabled={page === 0} onClick={() => change(page - 1)}>{bi("Previous", "السابق")}</button>
-    <span>{page + 1} / {count}</span>
-    <button type="button" disabled={page + 1 >= count} onClick={() => change(page + 1)}>{bi("Next", "التالي")}</button>
-  </nav>;
 }
 
 function MedicineMark({ form }: { form: string }) {

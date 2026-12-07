@@ -1,4 +1,4 @@
-import { PagedSurface } from "../components/PagedSurface";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { t } from "../i18n";
 import { Archive, Barcode, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Printer, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -33,20 +33,24 @@ const emptyMedicine: NewMedicine = {
 };
 
 export function InventoryPage({ canManage }: InventoryPageProps) {
-  const [visibleMedicines, setMedicines] = useState<Medicine[]>([]);
+  const viewport = useRef<HTMLDivElement>(null);
+  const [windowData, setWindowData] = useState({ key: "", start: 0, items: [] as Medicine[], count: 0 });
   const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
-  const [matched, setMatched] = useState(0);
   const [summary, setSummary] = useState({total: 0, units: 0, low: 0, expiring: 0});
-  const rowsThatFit = () => Math.max(2, Math.min(25, Math.floor((window.innerHeight - 318) / 70)));
-  const [pageSize, setPageSize] = useState(rowsThatFit);
-  useEffect(() => {
-    function resize() { setPageSize(rowsThatFit()); setOffset(0); }
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
   const [filter, setFilter] = useState<InventoryFilter>("All medicines");
+  const view = filter === "Low stock" ? "low" : filter === "Expiring soon" ? "expiring" : "all";
+  const term = search.trim();
+  const queryKey = JSON.stringify([term, view]);
+  const matched = queryKey === windowData.key ? windowData.count : 0;
+  const rows = useVirtualizer({
+    count: matched, getScrollElement: () => viewport.current,
+    estimateSize: () => 70, overscan: 6, useFlushSync: false,
+  });
+  const virtualRows = rows.getVirtualItems();
+  // Overlap adjacent API windows so normal wheel scrolling can render cached rows immediately.
+  const offset = Math.max(0, Math.floor((rows.range?.startIndex ?? 0) / 40) * 40 - 20);
+
   const [showMedicineForm, setShowMedicineForm] = useState(false);
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
   const [draft, setDraft] = useState<NewMedicine>(emptyMedicine);
@@ -98,27 +102,21 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    const view = filter === "Low stock" ? "low" : filter === "Expiring soon" ? "expiring" : "all";
     const timer = window.setTimeout(async () => {
       try {
-        const page = await inventoryPage(search.trim(), view, offset, pageSize, controller.signal);
+        const page = await inventoryPage(term, view, offset, 100, controller.signal);
         if (controller.signal.aborted) return;
-        if (offset >= page.count && offset > 0) {
-          setOffset(Math.max(0, Math.floor((page.count - 1) / pageSize) * pageSize));
-          return;
-        }
-        setMedicines(page.items);
+        setWindowData({key: queryKey, start: offset, items: page.items, count: page.count});
         setSummary(page.summary);
-        setMatched(page.count);
         setError("");
       } catch (e) {
         if (!controller.signal.aborted) setError(String(e));
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
-    }, search ? 180 : 0);
+    }, term && offset === 0 ? 120 : 0);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [search, filter, offset, revision, pageSize]);
+  }, [term, view, offset, revision, queryKey]);
 
   useEffect(() => {
     if (!labelMedicine || !barcodePreview.current) return;
@@ -157,7 +155,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
         searchInput.current?.focus();
       }
       if (event.key === "Escape" && document.activeElement === searchInput.current) {
-        setSearch(""); setOffset(0);
+        setSearch(""); viewport.current?.scrollTo({ top: 0 });
         searchInput.current?.blur();
       }
     }
@@ -249,7 +247,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   const {total, units: stockUnits, low: lowStock, expiring} = summary;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack inventory-page">
       <div className="page-heading inventory-heading">
         <div>
           <p className="eyebrow">{t("CATALOG & STOCK")}</p>
@@ -283,7 +281,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                 type="button"
                 className={filter === option ? "inventory-tab inventory-tab-active" : "inventory-tab"}
                 aria-pressed={filter === option}
-                onClick={() => { setFilter(option); setOffset(0); }}
+                onClick={() => { setFilter(option); viewport.current?.scrollTo({ top: 0 }); }}
               >
                 {t(option)}
                 {option === "Low stock" && lowStock > 0 && <span className="tab-count">{lowStock}</span>}
@@ -293,16 +291,14 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
           <label className="table-search">
             <Search size={16} />
             <span className="visually-hidden">{t("Search medicines")}</span>
-            <input ref={searchInput} value={search} maxLength={120} onChange={(event) => { setSearch(event.target.value); setOffset(0); }} placeholder={t("Name, barcode, or generic")} />
+            <input ref={searchInput} value={search} maxLength={120} onChange={(event) => { setSearch(event.target.value); viewport.current?.scrollTo({ top: 0 }); }} placeholder={t("Name, barcode, or generic")} />
             <kbd>/</kbd>
           </label>
         </div>
 
-        {loading ? (
-          <div className="table-loading" aria-live="polite">{t("Loading medicine catalog…")}</div>
-        ) : visibleMedicines.length ? (
-          <div className="table-wrap">
-            <table className="data-table inventory-table">
+        <div ref={viewport} className="table-wrap inventory-scroll" tabIndex={0}
+          role="region" aria-label={t("Inventory")} aria-busy={loading}>
+          {matched > 0 ? <table className="data-table inventory-table" aria-rowcount={matched + 1}>
               <thead>
                 <tr>
                   <th>{t("Medicine")}</th>
@@ -315,12 +311,15 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                 </tr>
               </thead>
               <tbody>
-                {visibleMedicines.map((medicine) => {
+                {virtualRows.length > 0 && <tr aria-hidden="true" className="inventory-spacer"><td colSpan={7} style={{height: virtualRows[0].start}} /></tr>}
+                {virtualRows.map(row => {
+                  const medicine = windowData.items[row.index - windowData.start];
+                  if (!medicine) return <tr key={row.index} aria-rowindex={row.index + 2} className="inventory-placeholder"><td colSpan={7} style={{height: row.size}}>{t("Loading medicine catalog…")}</td></tr>;
                   const expired = isExpired(medicine.expiry_date);
                   const low = isLowStock(medicine);
                   const soon = !expired && isExpiringSoon(medicine.expiry_date);
                   return (
-                    <tr key={medicine.id}>
+                    <tr key={row.index} data-index={row.index} ref={rows.measureElement} aria-rowindex={row.index + 2}>
                       <td>
                         <div className="medicine-table-name">
                           <span className="medicine-avatar"><MedicineGlyph form={medicine.dosage_form} /></span>
@@ -359,23 +358,19 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                     </tr>
                   );
                 })}
+                {virtualRows.length > 0 && <tr aria-hidden="true" className="inventory-spacer"><td colSpan={7} style={{height: Math.max(0, rows.getTotalSize() - virtualRows[virtualRows.length - 1].end)}} /></tr>}
               </tbody>
-            </table>
-          </div>
-        ) : (
+            </table> : loading ? <div className="table-loading" role="status">{t("Loading medicine catalog…")}</div> : (
           <div className="empty-state">
             <span className="empty-state-icon"><CircleAlert size={22} /></span>
             <strong>{t("No medicines match these filters")}</strong>
             <span>{t("Try a different search or clear the active filter.")}</span>
-            <button className="text-button" onClick={() => { setSearch(""); setOffset(0); setFilter("All medicines"); }}>{t("Clear filters")}</button>
+            <button className="text-button" onClick={() => { setSearch(""); viewport.current?.scrollTo({ top: 0 }); setFilter("All medicines"); }}>{t("Clear filters")}</button>
           </div>
         )}
+        </div>
         <div className="table-footer">
-          <span aria-live="polite">{matched ? offset + 1 : 0}–{Math.min(matched, offset + pageSize)} / {matched.toLocaleString(locale())}</span>
-          <div className="heading-actions">
-            <button type="button" className="button button-small button-secondary" disabled={loading || !offset} onClick={() => setOffset(offset - pageSize)}>{bi("Previous", "السابق")}</button>
-            <button type="button" className="button button-small button-secondary" disabled={loading || offset + pageSize >= matched} onClick={() => setOffset(offset + pageSize)}>{bi("Next", "التالي")}</button>
-          </div>
+          <span>{bi("Matching products", "الأصناف المطابقة")} <strong>{matched.toLocaleString(locale())}</strong></span>
         </div>
       </section>
 
@@ -387,7 +382,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
             aria-modal="true"
             aria-labelledby="medicine-form-title"
             onMouseDown={(event) => event.stopPropagation()}
-          ><PagedSurface>
+          >
             <div className="modal-heading">
               <div>
                 <p className="eyebrow">{t("CATALOG MANAGEMENT")}</p>
@@ -424,14 +419,14 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                 <button className="button button-primary" type="submit" disabled={saving}>{saving ? t("Saving…") : editingMedicine ? t("Save changes") : t("Save medicine")}</button>
               </div>
             </form>
-          </PagedSurface></section>
+          </section>
         </div>
       )}
 
       {labelMedicine && (
         <>
           <div className="modal-backdrop" role="presentation" onMouseDown={() => setLabelMedicine(null)}>
-            <section className="modal-card label-modal" role="dialog" aria-modal="true" aria-labelledby="label-dialog-title" onMouseDown={(event) => event.stopPropagation()}><PagedSurface>
+            <section className="modal-card label-modal" role="dialog" aria-modal="true" aria-labelledby="label-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
               <div className="modal-heading">
                 <div>
                   <p className="eyebrow">{t("INVENTORY LABELS")}</p>
@@ -458,7 +453,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                   </button>
                 </div>
               </div>
-            </PagedSurface></section>
+            </section>
           </div>
           {createPortal(
             <div className="label-print-sheet" aria-hidden="true">

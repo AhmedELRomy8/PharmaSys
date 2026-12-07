@@ -12,18 +12,24 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
   .sidebar .primary-navigation { gap: 3px; }
   .sidebar .pharmacy-switcher { margin-block: 10px 0; }
   .sidebar-bottom { padding-top: 4px; }
-  .page-content { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: clamp(10px,1.5dvh,20px) clamp(12px,1.6vw,28px); }
-  .paged-surface { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-  .page-content > .paged-surface, .page-content > .paged-surface > .paged-frame { flex: 1 1 0; }
-  .paged-frame { min-height: 0; min-width: 0; overflow: clip; }
-  .paged-content { position: relative; display: flow-root; min-width: 0; }
-  .screen-controls { display: flex; flex: none; justify-content: flex-end; align-items: center; gap: 12px; padding: 4px; color: var(--ink-soft); background: var(--surface); font-size: 12px; }
-  .screen-controls button { padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 6px; min-height: 30px; }
-  .screen-controls button:disabled { opacity: .4; }
-  .modal-backdrop { overflow: clip; padding: 10px; }
-  .modal-card { display: flex; flex-direction: column; max-height: calc(100dvh - 20px); overflow: clip; }
-  .modal-card > .paged-surface { max-height: inherit; }
-  .table-wrap, .station-scroll { max-height: none; overflow: visible; }
+  .page-content { flex: 1 1 0; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: clamp(10px,1.5dvh,20px) clamp(12px,1.6vw,28px); }
+  .page-content:has(.modal-backdrop) { overflow: hidden; }
+  .modal-backdrop { padding: 10px; }
+  .modal-card { max-height: calc(100dvh - 20px); overflow: auto; overscroll-behavior: contain; }
+  .station-scroll,.table-wrap { overflow-x: auto; }
+  .inventory-page { height: 100%; min-height: 0; }
+  .inventory-page > :not(.inventory-panel) { flex-shrink: 0; }
+  .inventory-panel { display: flex; flex-direction: column; flex: 1; min-height: 165px; }
+  .inventory-toolbar,.inventory-panel .table-footer { flex: none; }
+  .inventory-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; }
+  .inventory-table { table-layout: fixed; }
+  .inventory-table th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+  .inventory-table th:first-child { width: 24%; }
+  .inventory-table th:nth-child(3) { width: 8%; }
+  .inventory-table th:last-child { width: 21%; }
+  .inventory-table .inventory-spacer td { padding: 0; border: 0; line-height: 0; }
+  .inventory-placeholder td { color: var(--muted); }
+  .inventory-scroll:focus-visible { outline-offset: -3px; }
   .page-content table { min-width: 0; width: 100%; }
   .page-content :is(td,th) { white-space: normal; overflow-wrap: anywhere; }
   .reports-chart { flex-wrap: wrap; overflow: visible; }
@@ -31,7 +37,19 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
   .pos-page { gap: 12px; }
   .pos-heading { align-items: center; }
   .pos-layout { align-items: start; }
-  .pos-catalog { display: grid; gap: 10px; }
+  @media (min-width: 761px) {
+    .pos-page { height: 100%; min-height: 0; }
+    .pos-layout { flex: 1; min-height: 0; }
+    .pos-catalog { display: flex; flex-direction: column; max-height: 100%; min-height: 0; }
+    .pos-search, .pos-alert { flex: none; }
+    .sale-lines-panel { display: flex; flex-direction: column; min-height: 0; }
+    .sale-lines-panel .cart-panel-heading { flex: none; }
+    .sale-lines-panel .cart-lines, .sale-results { overflow-y: auto; overscroll-behavior: contain; }
+    .sale-results { min-height: 0; }
+    .sale-results h2 { position: sticky; top: -12px; padding-block: 4px; background: var(--surface); }
+    .cart-panel { position: sticky; top: 0; }
+  }
+  .pos-catalog { gap: 10px; }
   .pos-search { margin: 0; }
   .sale-lines-panel,.sale-results { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
   .sale-results { padding: 12px 16px; }
@@ -39,10 +57,10 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
   .sale-result { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 12px; align-items: center; min-height: 54px; border-top: 1px solid var(--line); font-size: 12px; }
   .sale-result small, .purchase-totals small { display: block; color: var(--ink-soft); font-size: 11px; }
   .sale-result strong { overflow-wrap: anywhere; }
-  .cart-panel { position: static; min-height: 0; }
+  .cart-panel { min-height: 0; }
   .cart-panel-heading { padding: 12px 16px; }
   .cart-empty { min-height: clamp(120px,25vh,250px); }
-  .cart-lines { max-height: none; overflow: visible; }
+  .cart-lines { max-height: none; }
   .cart-line { padding-block: 8px; }
   .cart-summary { padding: 12px 16px; }
   .purchase-heading h1 { font-size: clamp(22px,2vw,29px); }
@@ -75,21 +93,20 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
   }
   @media (max-width: 760px) {
     .page-content { margin-bottom: 62px; }
+    .inventory-summary-tile small { display: none; }
+    .inventory-panel .inventory-table { min-width: 730px; }
+    .pos-catalog { display: grid; }
+    .sale-lines-panel .cart-lines, .sale-results { max-height: 40dvh; overflow: auto; }
     .purchase-invoice .station-fields,.purchase-invoice fieldset.purchase-line { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .purchase-line > label:first-of-type { grid-column: auto; }
     .purchase-product-picker { grid-template-columns: minmax(0,1fr); }
     .purchase-tabs button { font-size: 12px; padding: 6px; }
-    .paged-content .data-table :is(td,th),.station-panel :is(td,th) { font-size: 10px; padding-inline: 3px; }
+    .page-content .data-table :is(td,th),.station-panel :is(td,th) { font-size: 10px; padding-inline: 3px; }
     .inventory-actions .button { padding-inline: 3px; }
   }
 }
-@media print {
-  .screen-controls { display: none !important; }
-  .paged-content { position: static !important; }
-}
 @media screen {
-  .auth-workspace, .auth-workspace > .paged-surface { height: 100dvh; }
-  .auth-workspace .paged-frame { flex: 1 1 0; }
+  .auth-workspace { height: 100dvh; overflow: auto; }
   .auth-workspace .login-page { min-height: min(100dvh, 700px); padding-block: 16px; }
   @media (max-height: 720px) {
     .login-card { min-height: 0; }
