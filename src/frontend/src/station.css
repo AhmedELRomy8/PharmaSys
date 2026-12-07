@@ -166,7 +166,7 @@ html[dir="rtl"] td {
   }
   html[data-theme="dark"]
     :is(.text-button, .button-quiet, .icon-button:hover, .mobile-nav-active) {
-    color: #83dad6;
+    color: var(--primary);
   }
   html[data-theme="dark"] .label-preview-card {
     color-scheme: light;
