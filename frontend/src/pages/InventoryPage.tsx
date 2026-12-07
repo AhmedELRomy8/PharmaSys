@@ -1,8 +1,12 @@
+import { t } from "../i18n";
 import { Archive, Barcode, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Printer, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import JsBarcode from "jsbarcode";
-import { addMedicine, discontinueMedicine, listMedicines, updateMedicine } from "../api";
+import { addMedicine, discontinueMedicine, listMedicines, updateMedicine, request } from "../api";
+import { bi, locale, prefs } from "../preferences";
+import { printDocument } from "../printing";
+import { packageBarcode } from "../barcodes";
 import { formatCurrency, formatDate } from "../format";
 import type { Medicine, NewMedicine } from "../types";
 
@@ -37,6 +41,36 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   const [labelMedicine, setLabelMedicine] = useState<Medicine | null>(null);
   const [labelCopies, setLabelCopies] = useState(1);
   const [barcodeError, setBarcodeError] = useState("");
+  const [source,setSource]=useState("");
+  const lookupVersion=useRef(0);
+  const filledPack = useRef<{name:string;manufacturer:string} | null>(null);
+  function changeBarcode(value:string) {
+    lookupVersion.current++;
+    setSource("");
+    const previous = filledPack.current;
+    filledPack.current = null;
+    setDraft(d => ({
+      ...d,
+      barcode: value,
+      name: previous && d.name === previous.name ? "" : d.name,
+      manufacturer: previous && d.manufacturer === previous.manufacturer ? "" : d.manufacturer,
+    }));
+  }
+  async function lookupPack() {
+    const version=++lookupVersion.current;
+    const code=packageBarcode(draft.barcode || "");
+    if (!code) return;
+    try {
+      const pack=await request<{source:string|null;name?:string;arabic?:string;manufacturer?:string;medicine_id?:number}>("/workstation/packs?"+new URLSearchParams({barcode:code}));
+      if(version!==lookupVersion.current)return;
+      if(pack.medicine_id){setSource(bi("Already in inventory. Receive new stock under Purchasing.","الصنف مسجل بالفعل. استلم الكمية الجديدة من المشتريات."));return;}
+      if(!pack.source){setSource(bi("Unknown barcode. Enter the package details manually.","الباركود غير موجود. أدخل بيانات العبوة يدويًا."));setDraft(d=>({...d,barcode:code}));return;}
+      const fields = {name:(prefs.language==="ar"&&pack.arabic)||pack.name||"",manufacturer:pack.manufacturer||""};
+      filledPack.current = fields;
+      setDraft(d=>({...d,barcode:code,...fields}));
+      setSource(pack.source+" · "+bi("Check the package before saving.","راجع بيانات العبوة قبل الحفظ."));
+    }catch(e){if(version===lookupVersion.current)setSource(String(e));}
+  }
   const [barcodeReady, setBarcodeReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,7 +85,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       setMedicines(await listMedicines());
       setError("");
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Could not load inventory.");
+      setError(loadError instanceof Error ? loadError.message : t("Could not load inventory."));
     } finally {
       setLoading(false);
     }
@@ -77,7 +111,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       setBarcodeReady(true);
     } catch {
       barcodePreview.current.replaceChildren();
-      setBarcodeError("This barcode contains characters that cannot be printed as Code 128.");
+      setBarcodeError(t("This barcode contains characters that cannot be printed as Code 128."));
     }
   }, [labelMedicine]);
 
@@ -126,6 +160,8 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   }, [filter, medicines, search]);
 
   function openAddForm() {
+    filledPack.current = null;
+    lookupVersion.current++;setSource("");
     setEditingMedicine(null);
     setDraft(emptyMedicine);
     setError("");
@@ -134,6 +170,8 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   }
 
   function openEditForm(medicine: Medicine) {
+    filledPack.current = null;
+    lookupVersion.current++;
     setEditingMedicine(medicine);
     setDraft({
       barcode: medicine.barcode,
@@ -174,13 +212,13 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       setEditingMedicine(null);
       setShowMedicineForm(false);
       setMessage(wasEditing
-        ? "Medicine details updated."
+        ? t("Medicine details updated.")
         : draft.barcode?.trim()
-          ? "Medicine added to the catalog."
+          ? t("Medicine added to the catalog.")
           : `Medicine added with internal barcode ${savedMedicine.barcode}.`);
       await refresh();
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Could not save medicine.");
+      setError(saveError instanceof Error ? saveError.message : t("Could not save medicine."));
     } finally {
       setSaving(false);
     }
@@ -198,7 +236,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       setMessage(`${medicine.name} was discontinued. Historical invoices remain available.`);
       await refresh();
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Could not discontinue this medicine.");
+      setError(updateError instanceof Error ? updateError.message : t("Could not discontinue this medicine."));
     }
   }
 
@@ -211,25 +249,23 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     <div className="page-stack">
       <div className="page-heading inventory-heading">
         <div>
-          <p className="eyebrow">CATALOG & STOCK</p>
-          <h1>Inventory</h1>
-          <p className="page-subtitle">{canManage ? "A clear view of medicine availability, pricing, and expiry." : "Find medicines and print barcode labels for the pharmacy floor."}</p>
+          <p className="eyebrow">{t("CATALOG & STOCK")}</p>
+          <h1>{t("Inventory")}</h1>
+          <p className="page-subtitle">{canManage ? t("A clear view of medicine availability, pricing, and expiry.") : t("Find medicines and print barcode labels for the pharmacy floor.")}</p>
         </div>
         <div className="heading-actions">
           <button className="button button-secondary" type="button" onClick={() => void refresh()}>
-            <Download size={16} /> Refresh list
-          </button>
+            <Download size={16} /> {t("Refresh list")} </button>
           {canManage && <button className="button button-primary" type="button" onClick={openAddForm}>
-            <PackagePlus size={17} /> Add medicine
-          </button>}
+            <PackagePlus size={17} /> {t("Add medicine")} </button>}
         </div>
       </div>
 
-      <section className="inventory-summary" aria-label="Inventory summary">
-        <SummaryTile label="Medicine types" value={String(medicines.length)} sublabel="Active catalog" />
-        <SummaryTile label="Units in stock" value={new Intl.NumberFormat("en-EG").format(stockUnits)} sublabel="Total catalog stock" />
-        <SummaryTile label="Low stock" value={String(lowStock)} sublabel="At or below threshold" tone={lowStock ? "warning" : undefined} />
-        <SummaryTile label="Expiring soon" value={String(expiring)} sublabel="Within 90 days" tone={expiring ? "warning" : undefined} />
+      <section className="inventory-summary" aria-label={t("Inventory summary")}>
+        <SummaryTile label={t("Medicine types")} value={String(medicines.length)} sublabel={t("Active catalog")} />
+        <SummaryTile label={t("Units in stock")} value={new Intl.NumberFormat(locale()).format(stockUnits)} sublabel={t("Total catalog stock")} />
+        <SummaryTile label={t("Low stock")} value={String(lowStock)} sublabel={t("At or below threshold")} tone={lowStock ? "warning" : undefined} />
+        <SummaryTile label={t("Expiring soon")} value={String(expiring)} sublabel={t("Within 90 days")} tone={expiring ? "warning" : undefined} />
       </section>
 
       {message && <p className="inline-success" role="status">{message}</p>}
@@ -237,42 +273,42 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
 
       <section className="panel inventory-panel">
         <div className="inventory-toolbar">
-          <div className="inventory-tabs" role="group" aria-label="Filter inventory">
+          <div className="inventory-tabs" role="group" aria-label={t("Filter inventory")}>
             {(["All medicines", "Low stock", "Expiring soon"] as const).map((option) => (
               <button
-                key={option}
+                key={t(option)}
                 type="button"
                 className={filter === option ? "inventory-tab inventory-tab-active" : "inventory-tab"}
                 aria-pressed={filter === option}
                 onClick={() => setFilter(option)}
               >
-                {option}
+                {t(option)}
                 {option === "Low stock" && lowStock > 0 && <span className="tab-count">{lowStock}</span>}
               </button>
             ))}
           </div>
           <label className="table-search">
             <Search size={16} />
-            <span className="visually-hidden">Search medicines</span>
-            <input ref={searchInput} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, barcode, or generic" />
+            <span className="visually-hidden">{t("Search medicines")}</span>
+            <input ref={searchInput} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("Name, barcode, or generic")} />
             <kbd>/</kbd>
           </label>
         </div>
 
         {loading ? (
-          <div className="table-loading" aria-live="polite">Loading medicine catalog…</div>
+          <div className="table-loading" aria-live="polite">{t("Loading medicine catalog…")}</div>
         ) : visibleMedicines.length ? (
           <div className="table-wrap">
             <table className="data-table inventory-table">
               <thead>
                 <tr>
-                  <th>Medicine</th>
-                  <th>Barcode</th>
-                  <th>Stock</th>
-                  <th>Price</th>
-                  <th>Expiry date</th>
-                  <th>Status</th>
-                  <th className="align-right">Actions</th>
+                  <th>{t("Medicine")}</th>
+                  <th>{t("Barcode")}</th>
+                  <th>{t("Stock")}</th>
+                  <th>{t("Price")}</th>
+                  <th>{t("Expiry date")}</th>
+                  <th>{t("Status")}</th>
+                  <th className="align-right">{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -287,38 +323,35 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                           <span className="medicine-avatar"><MedicineGlyph form={medicine.dosage_form} /></span>
                           <span>
                             <strong>{medicine.name}</strong>
-                            <small>{medicine.dosage} · {medicine.package_unit}</small>
+                            <small>{medicine.dosage} · {t(medicine.package_unit)}</small>
                           </span>
                         </div>
                       </td>
                       <td><span className="barcode-text">{medicine.barcode}</span></td>
                       <td>
                         <strong className={low ? "stock-low" : "stock-normal"}>{medicine.stock_quantity}</strong>
-                        <small className="stock-threshold">Threshold {medicine.min_stock}</small>
+                        <small className="stock-threshold">{t("Threshold")} {medicine.min_stock}</small>
                       </td>
                       <td className="price-cell">
                         <strong>{formatCurrency(medicine.unit_price)}</strong>
                         <small className={medicine.unit_cost === null ? "cost-cell-detail cost-untracked" : "cost-cell-detail"}>
-                          {medicine.unit_cost === null ? "Cost not recorded" : `Cost ${formatCurrency(medicine.unit_cost)}`}
+                          {medicine.unit_cost === null ? t("Cost not recorded") : `${t("Cost")} ${formatCurrency(medicine.unit_cost)}`}
                         </small>
                       </td>
                       <td><span className="table-muted"><CalendarClock size={14} /> {formatDate(medicine.expiry_date)}</span></td>
                       <td>
                         <span className={"status-badge " + (expired ? "status-danger" : low || soon ? "status-warning" : "status-good")}>
                           <span className="badge-dot" />
-                          {expired ? "Expired" : low ? "Low stock" : soon ? "Expiring" : "In stock"}
+                          {expired ? t("Expired") : low ? t("Low stock") : soon ? t("Expiring") : t("In stock")}
                         </span>
                       </td>
                       <td className="align-right inventory-actions">
                         <button type="button" className="button button-small button-secondary" onClick={() => openLabelDialog(medicine)} aria-label={`Print barcode label for ${medicine.name}`}>
-                          <Barcode size={14} /> Label
-                        </button>
+                          <Barcode size={14} /> {t("Label")} </button>
                         {canManage && <button type="button" className="button button-small button-secondary" onClick={() => openEditForm(medicine)} aria-label={`Edit ${medicine.name}`}>
-                          <Pencil size={14} /> Edit
-                        </button>}
+                          <Pencil size={14} /> {t("Edit")} </button>}
                         {canManage && <button type="button" className="button button-small button-quiet-danger" onClick={() => void handleDiscontinue(medicine)} aria-label={`Discontinue ${medicine.name}`}>
-                          <Archive size={14} /> Discontinue
-                        </button>}
+                          <Archive size={14} /> {t("Discontinue")} </button>}
                       </td>
                     </tr>
                   );
@@ -329,14 +362,14 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
         ) : (
           <div className="empty-state">
             <span className="empty-state-icon"><CircleAlert size={22} /></span>
-            <strong>No medicines match these filters</strong>
-            <span>Try a different search or clear the active filter.</span>
-            <button className="text-button" onClick={() => { setSearch(""); setFilter("All medicines"); }}>Clear filters</button>
+            <strong>{t("No medicines match these filters")}</strong>
+            <span>{t("Try a different search or clear the active filter.")}</span>
+            <button className="text-button" onClick={() => { setSearch(""); setFilter("All medicines"); }}>{t("Clear filters")}</button>
           </div>
         )}
         <div className="table-footer">
-          <span>Showing <strong>{visibleMedicines.length}</strong> of <strong>{medicines.length}</strong> medicines</span>
-          <span>Inventory updates after each completed sale</span>
+          <span>{t("Showing")} <strong>{visibleMedicines.length}</strong> {t("of")} <strong>{medicines.length}</strong> {t("medicines")}</span>
+          <span>{t("Inventory updates after each completed sale")}</span>
         </div>
       </section>
 
@@ -351,40 +384,38 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
           >
             <div className="modal-heading">
               <div>
-                <p className="eyebrow">CATALOG MANAGEMENT</p>
-                <h2 id="medicine-form-title">{editingMedicine ? "Edit medicine" : "Add a medicine"}</h2>
-                <p>{editingMedicine ? "Update catalog details while keeping existing invoices intact." : "Enter product details and the starting stock level."}</p>
+                <p className="eyebrow">{t("CATALOG MANAGEMENT")}</p>
+                <h2 id="medicine-form-title">{editingMedicine ? t("Edit medicine") : t("Add a medicine")}</h2>
+                <p>{editingMedicine ? t("Update catalog details while keeping existing invoices intact.") : t("Enter product details and the starting stock level.")}</p>
               </div>
-              <button className="icon-button" type="button" aria-label="Close medicine form" onClick={() => setShowMedicineForm(false)}><X size={19} /></button>
+              <button className="icon-button" type="button" aria-label={t("Close medicine form")} onClick={() => setShowMedicineForm(false)}><X size={19} /></button>
             </div>
             <form className="medicine-form" onSubmit={handleSaveMedicine}>
-              <label className="field-span-two">Medicine name<input required minLength={2} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
-              <label>Generic name<input value={draft.generic_name} onChange={(e) => setDraft({ ...draft, generic_name: e.target.value })} /></label>
-              <label>
-                Barcode
-                <input required={Boolean(editingMedicine)} minLength={editingMedicine ? 3 : undefined} value={draft.barcode ?? ""} onChange={(e) => setDraft({ ...draft, barcode: e.target.value })} aria-describedby={!editingMedicine ? "barcode-help" : undefined} />
-                {!editingMedicine && <small id="barcode-help">Leave blank to assign a unique internal barcode.</small>}
+              <label className="field-span-two">{t("Medicine name")}<input required minLength={2} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+              <label>{t("Generic name")}<input value={draft.generic_name} onChange={(e) => setDraft({ ...draft, generic_name: e.target.value })} /></label>
+              <label>{t("Barcode")} <input autoFocus={!editingMedicine} required={Boolean(editingMedicine)} minLength={editingMedicine ? 3 : undefined} value={draft.barcode ?? ""} onChange={e=>changeBarcode(e.target.value)} onKeyDown={e=>{if(!editingMedicine&&e.key==="Enter"){e.preventDefault();void lookupPack();}}} aria-describedby={!editingMedicine ? "barcode-help" : undefined} />
+                {!editingMedicine&&<button type="button" className="button button-secondary" onClick={lookupPack}>{bi("Find package by barcode","بحث بباركود العبوة")}</button>}
+                {source&&!editingMedicine&&<small role="status">{source}</small>}
+                {!editingMedicine && <small id="barcode-help">{t("Leave blank to assign a unique internal barcode.")}</small>}
               </label>
-              <label>Strength / dosage<input placeholder="e.g. 500 mg" value={draft.dosage} onChange={(e) => setDraft({ ...draft, dosage: e.target.value })} /></label>
-              <label>Dosage form
-                <select value={draft.dosage_form} onChange={(e) => setDraft({ ...draft, dosage_form: e.target.value })}>
-                  <option>Tablet</option><option>Capsule</option><option>Syrup</option><option>Injection</option><option>Drop</option><option>Cream</option><option>Gel</option>
+              <label>{t("Strength / dosage")}<input placeholder={t("e.g. 500 mg")} value={draft.dosage} onChange={(e) => setDraft({ ...draft, dosage: e.target.value })} /></label>
+              <label>{t("Dosage form")} <select value={draft.dosage_form} onChange={(e) => setDraft({ ...draft, dosage_form: e.target.value })}>
+                  <option value="Tablet">{t("Tablet")}</option><option value="Capsule">{t("Capsule")}</option><option value="Syrup">{t("Syrup")}</option><option value="Injection">{t("Injection")}</option><option value="Drop">{t("Drop")}</option><option value="Cream">{t("Cream")}</option><option value="Gel">{t("Gel")}</option>
                 </select>
               </label>
-              <label>Package unit<input required value={draft.package_unit} onChange={(e) => setDraft({ ...draft, package_unit: e.target.value })} /></label>
-              <label>Manufacturer<input value={draft.manufacturer} onChange={(e) => setDraft({ ...draft, manufacturer: e.target.value })} /></label>
-              <label>Unit price (EGP)<input required type="number" min="0.01" step="0.01" value={draft.unit_price || ""} onChange={(e) => setDraft({ ...draft, unit_price: Number(e.target.value) })} /></label>
-              <label>Unit cost (EGP)
-                <input type="number" min="0.01" step="0.01" value={draft.unit_cost ?? ""} onChange={(e) => setDraft({ ...draft, unit_cost: e.target.value === "" ? null : Number(e.target.value) })} aria-describedby="medicine-cost-help" />
-                <small id="medicine-cost-help">Optional purchase cost per package; used for gross profit reports.</small>
+              <label>{t("Package unit")}<input required value={draft.package_unit} onChange={(e) => setDraft({ ...draft, package_unit: e.target.value })} /></label>
+              <label>{t("Manufacturer")}<input value={draft.manufacturer} onChange={(e) => setDraft({ ...draft, manufacturer: e.target.value })} /></label>
+              <label>{t("Unit price (EGP)")}<input required type="number" min="0.01" step="0.01" value={draft.unit_price || ""} onChange={(e) => setDraft({ ...draft, unit_price: Number(e.target.value) })} /></label>
+              <label>{t("Unit cost (EGP)")} <input type="number" min="0.01" step="0.01" value={draft.unit_cost ?? ""} onChange={(e) => setDraft({ ...draft, unit_cost: e.target.value === "" ? null : Number(e.target.value) })} aria-describedby="medicine-cost-help" />
+                <small id="medicine-cost-help">{t("Optional purchase cost per package; used for gross profit reports.")}</small>
               </label>
-              <label>{editingMedicine ? "Stock quantity" : "Starting stock"}<input required type="number" min="0" step="1" value={draft.stock_quantity} onChange={(e) => setDraft({ ...draft, stock_quantity: Number(e.target.value) })} /></label>
-              <label>Low-stock threshold<input required type="number" min="0" step="1" value={draft.min_stock} onChange={(e) => setDraft({ ...draft, min_stock: Number(e.target.value) })} /></label>
-              <label className="field-span-two">Expiry date<input required type="date" min={new Date().toISOString().slice(0, 10)} value={draft.expiry_date} onChange={(e) => setDraft({ ...draft, expiry_date: e.target.value })} /></label>
+              <label>{editingMedicine ? t("Stock quantity") : t("Starting stock")}<input required type="number" min="0" step="1" value={draft.stock_quantity} onChange={(e) => setDraft({ ...draft, stock_quantity: Number(e.target.value) })} /></label>
+              <label>{t("Low-stock threshold")}<input required type="number" min="0" step="1" value={draft.min_stock} onChange={(e) => setDraft({ ...draft, min_stock: Number(e.target.value) })} /></label>
+              <label className="field-span-two">{t("Expiry date")}<input required type="date" min={new Date().toISOString().slice(0, 10)} value={draft.expiry_date} onChange={(e) => setDraft({ ...draft, expiry_date: e.target.value })} /></label>
               {error && <p className="form-error field-span-two" role="alert">{error}</p>}
               <div className="modal-actions field-span-two">
-                <button className="button button-secondary" type="button" onClick={() => setShowMedicineForm(false)}>Cancel</button>
-                <button className="button button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : editingMedicine ? "Save changes" : "Save medicine"}</button>
+                <button className="button button-secondary" type="button" onClick={() => setShowMedicineForm(false)}>{t("Cancel")}</button>
+                <button className="button button-primary" type="submit" disabled={saving}>{saving ? t("Saving…") : editingMedicine ? t("Save changes") : t("Save medicine")}</button>
               </div>
             </form>
           </section>
@@ -397,29 +428,27 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
             <section className="modal-card label-modal" role="dialog" aria-modal="true" aria-labelledby="label-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
               <div className="modal-heading">
                 <div>
-                  <p className="eyebrow">INVENTORY LABELS</p>
-                  <h2 id="label-dialog-title">Print barcode label</h2>
+                  <p className="eyebrow">{t("INVENTORY LABELS")}</p>
+                  <h2 id="label-dialog-title">{t("Print barcode label")}</h2>
                   <p>{labelMedicine.name}{labelMedicine.dosage ? ` · ${labelMedicine.dosage}` : ""}</p>
                 </div>
-                <button className="icon-button" type="button" aria-label="Close label dialog" onClick={() => setLabelMedicine(null)}><X size={19} /></button>
+                <button className="icon-button" type="button" aria-label={t("Close label dialog")} onClick={() => setLabelMedicine(null)}><X size={19} /></button>
               </div>
               <div className="label-dialog-content">
-                <div className="label-preview-card" aria-label="Barcode label preview">
+                <div className="label-preview-card" aria-label={t("Barcode label preview")}>
                   <strong>{labelMedicine.name}</strong>
-                  {labelMedicine.dosage && <span>{labelMedicine.dosage} · {labelMedicine.package_unit}</span>}
+                  {labelMedicine.dosage && <span>{labelMedicine.dosage} · {t(labelMedicine.package_unit)}</span>}
                   <svg ref={barcodePreview} className="label-preview-barcode" role="img" aria-label={`Code 128 barcode ${labelMedicine.barcode}`} />
                   <code>{labelMedicine.barcode}</code>
                 </div>
                 {barcodeError && <p className="inline-error" role="alert">{barcodeError}</p>}
-                <label className="label-copy-control">
-                  Number of labels
-                  <input type="number" min="1" max="24" step="1" value={labelCopies} onChange={(event) => setLabelCopies(Math.max(1, Math.min(24, Number(event.target.value) || 1)))} />
+                <label className="label-copy-control">{t("Number of labels")} <input type="number" min="1" max="24" step="1" value={labelCopies} onChange={(event) => setLabelCopies(Math.max(1, Math.min(24, Number(event.target.value) || 1)))} />
                 </label>
-                <p className="label-print-help">A4 sticker sheet · 3 columns × 8 rows · 64 × 34 mm labels. Print at 100% scale.</p>
+                <p className="label-print-help">{prefs.labelSize==="A4"?t("A4 · 3 × 8 · 64 × 34 mm"):prefs.labelSize+t(" mm")} · {bi("Print at 100% scale.","اطبع بالمقاس الفعلي.")}</p>
                 <div className="modal-actions">
-                  <button className="button button-secondary" type="button" onClick={() => setLabelMedicine(null)}>Cancel</button>
-                  <button className="button button-primary" type="button" disabled={!barcodeReady || Boolean(barcodeError)} onClick={() => window.print()}>
-                    <Printer size={16} /> Print {labelCopies} {labelCopies === 1 ? "label" : "labels"}
+                  <button className="button button-secondary" type="button" onClick={() => setLabelMedicine(null)}>{t("Cancel")}</button>
+                  <button className="button button-primary" type="button" disabled={!barcodeReady} onClick={() => printDocument("label",document.querySelector(".label-print-sheet")).catch(e=>setBarcodeError(String(e)))}>
+                    <Printer size={16} /> {t("Print")} {labelCopies} {labelCopies === 1 ? t("label") : t("labels")}
                   </button>
                 </div>
               </div>
@@ -430,7 +459,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
               {Array.from({ length: labelCopies }, (_, index) => (
                 <div className="print-label" key={`${labelMedicine.id}-${index}`}>
                   <strong>{labelMedicine.name}</strong>
-                  {labelMedicine.dosage && <span>{labelMedicine.dosage} · {labelMedicine.package_unit}</span>}
+                  {labelMedicine.dosage && <span>{labelMedicine.dosage} · {t(labelMedicine.package_unit)}</span>}
                   <LabelBarcode value={labelMedicine.barcode} />
                   <code>{labelMedicine.barcode}</code>
                 </div>

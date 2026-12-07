@@ -422,3 +422,14 @@ $$\text{MVP Scope} = \{\text{US-01, US-02, US-03, US-06, US-07, US-08, US-10}\} 
 4. System blocks any expired or zero-stock products (**US-07**).
 5. The cart computes items, taxes, and grand total (**US-08**).
 6. Cashier confirms payment; stock decrements atomically; and an itemized receipt is generated (**US-10**).
+
+### Operational requirements added after the lab demonstration
+
+| User operation | Acceptance criterion |
+| --- | --- |
+| Set up a shared workstation | The selected language, direction, theme, device queues and paper sizes persist after restart. A missing selected printer produces an error. |
+| Identify a package | A scan returns an exact inventory, supplier or offline catalog match. An unidentified package can be registered manually. |
+| Receive a paid supplier invoice | A manager selects the destination warehouse. Each lot records quantity, cost and expiry. A repeated supplier invoice cannot add stock twice. |
+| Replenish the counter | A transfer reduces the warehouse lot and increases saleable stock together. The warehouse quantity cannot go below zero. |
+| Reconcile money movements | Opening float, cash sales, cards, paid purchases, cash deposits, expenses, counted handovers and differences appear in the pharmacy-local report. Managers can record a review and print a selected date range. |
+| Recover local records | An administrator can download a consistent single-pharmacy SQLite snapshot. The recovered database accepts the original account and retains stock and transactions. |

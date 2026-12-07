@@ -1,6 +1,6 @@
 # PharmaSys database
 
-The desktop and development API share the SQLite schema defined in [models.py](../../backend/app/models.py). The diagram shows the five persisted tables and the fields used in checkout, reporting and shift reconciliation.
+The desktop and development API share the SQLite schema. Checkout and shifts live in [models.py](../../backend/app/models.py). Supplier receiving, reserve stock, cash movements and handover reviews live in [operations_models.py](../../backend/app/operations_models.py).
 
 ```mermaid
 erDiagram
@@ -8,6 +8,22 @@ erDiagram
     users ||--o{ shifts : works
     sales ||--|{ sale_items : contains
     medicines ||--o{ sale_items : supplies
+    suppliers ||--o{ purchases : invoices
+    warehouses ||--o{ purchases : receives
+    users ||--o{ purchases : records
+    purchases ||--|{ purchase_lots : contains
+    medicines ||--o{ purchase_lots : identifies
+    purchase_lots ||--o{ counter_transfers : releases
+    users ||--o{ counter_transfers : moves
+    users ||--o{ treasury_entries : posts
+    shifts ||--o| handover_reviews : closes
+    users ||--o{ handover_reviews : reviews
+    supplier_packs {
+        string pharmacy_id PK
+        string barcode PK
+        string name
+        string manufacturer
+    }
     users {
         int id PK
         string pharmacy_id

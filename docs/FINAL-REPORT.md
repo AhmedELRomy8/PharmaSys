@@ -11,7 +11,7 @@ The reviewed implementation is an educational MVP with a React web client and a 
 | Phase | Evidence | What to inspect |
 |---|---|---|
 | Requirements and scope | [SRS](requirements.md), [use cases](use-cases.md) | Actors, 27 prioritized stories, acceptance criteria and measurable quality targets |
-| Design | [UML diagrams](diagrams/exports), [database ERD](diagrams/database.md), [architecture decisions](adr) | Compare the planned system with the five persisted tables and the request path below |
+| Design | [UML diagrams](diagrams/exports), [database ERD](diagrams/database.md), [architecture decisions](adr) | Follow the sale, warehouse and treasury relationships in the implemented schema |
 | Implementation | [Application walkthrough](APP-WALKTHROUGH.md), [backend](../backend/app), [frontend](../frontend/src) | Follow checkout from a screen through a router, service and repository |
 | Verification | [Backend tests](../backend/tests), [Windows build workflow](../.github/workflows/windows.yml) | Run service and database tests, package the application and exercise it with a disposable database |
 | Delivery and learning | [Setup and operation](APP-WALKTHROUGH.md), [team practice](team/ORAL-PRACTICE.md), [working agreement](team/TEAM-PLAN.md) | Install, demonstrate a sale, rotate roles and practice a live change |
@@ -40,4 +40,6 @@ backend/.venv/Scripts/python backend/tests/smoke_packaged_api.py
 
 The unsigned x64 installer met the SRS size limit of 150 MB on the development computer. The Windows workflow packages a fresh checkout and exercises silent installation, the installed backend and uninstallation on a Windows Server runner. Each run publishes its result and, on success, the downloadable installer. A clean Windows 10/11 workstation rehearsal, actual printer alignment and hardware scanner checks remain open.
 
-The implemented scope covers login, roles, the medicine catalog, POS, receipts, staff accounts, shifts, drawer reconciliation, barcode labels, the dashboard, period reports and desktop packaging. The eight optional stories still on the backlog are US-17, US-18, US-20, US-22, US-23, US-24, US-26 and US-27. Hosted synchronization, production migrations, backup recovery, availability and audit-retention targets also require implementation or operational evidence before hospital deployment.
+The workstation extension adds local backup and recovery, an offline package index, supplier invoices, warehouse lots and transfers, treasury and handover reviews, printer selection, Arabic and dark mode (US-27). The packaged smoke test exercises a duplicate invoice, a rejected over-transfer, a shortage, card settlement and recovery in a separate installation directory. [Arabic operator walkthrough](PHARMACY-OPERATIONS-AR.md)
+
+The remaining optional stories are US-17, US-18, US-20, US-22, US-23, US-24 and US-26. Hosted synchronization, production migrations, availability and audit-retention targets still require implementation or operational evidence before hospital deployment.

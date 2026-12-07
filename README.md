@@ -2,7 +2,7 @@
 
 **A pharmacy management MVP for the Damanhour University Hospital pharmacy.**
 
-The current web MVP includes secure sign-in, a barcode-friendly point of sale, transactional checkout, staff shifts, inventory and cost tracking, an admin dashboard, sales reports, barcode label printing, and a Windows desktop installer. Multi-tenant deployment, returns, and device integrations remain planned work.
+PharmaSys includes secure sign-in, barcode checkout, shifts, warehouse receiving, treasury reconciliation and printable reports. The Windows desktop installer adds local database backups and separate system printer selections for receipts and barcode labels. Both clients include Arabic and English interfaces, light and dark themes and an offline Egyptian package catalog. [دليل تشغيل الصيدلية بالعربي](docs/PHARMACY-OPERATIONS-AR.md)
 
 > Software Engineering Final Project · Faculty of Computers and Information, Damanhour University · 2027
 

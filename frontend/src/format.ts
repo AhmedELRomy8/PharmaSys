@@ -1,5 +1,6 @@
+import { locale } from "./preferences";
 export function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat("en-EG", {
+  return new Intl.NumberFormat(locale(), {
     style: "currency",
     currency: "EGP",
     minimumFractionDigits: 2,
@@ -7,13 +8,14 @@ export function formatCurrency(amount: number): string {
 }
 
 export function formatCompactCurrency(amount: number): string {
-  return "EGP " + new Intl.NumberFormat("en-EG", {
+  return new Intl.NumberFormat(locale(), {
+    style: "currency", currency: "EGP", minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);
 }
 
 export function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("en-EG", {
+  return new Intl.DateTimeFormat(locale(), {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -22,7 +24,7 @@ export function formatDate(value: string): string {
 }
 
 export function formatTime(value: string): string {
-  return new Intl.DateTimeFormat("en-EG", {
+  return new Intl.DateTimeFormat(locale(), {
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Africa/Cairo",
@@ -30,7 +32,7 @@ export function formatTime(value: string): string {
 }
 
 export function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat("en-EG", {
+  return new Intl.DateTimeFormat(locale(), {
     day: "2-digit",
     month: "short",
     year: "numeric",
