@@ -114,3 +114,14 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
     .login-illustration { max-height: 180px; }
   }
 }
+
+.stocktake-page .count-fields { display: grid; gap: 14px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.stocktake-page .purchase-product-picker { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); }
+.stocktake-page td small { display: block; color: var(--ink-soft); }
+.label-preview-card strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.label-preview-card .label-expiry { font-weight: 650; font-size: 12px; }
+#print-job .print-label { justify-content: center; gap: 0.5mm; color: black; background: white; }
+#print-job .print-label strong { flex: 0 1 auto; font-size: 8pt; overflow-wrap: anywhere; }
+#print-job .print-label .label-expiry { flex: none; color: black; font: 600 7pt/1.35 "Noto Sans Arabic Variable", Arial, sans-serif; }
+#print-job .print-label svg { flex: 0 0 10mm; height: 10mm; width: calc(100% - 2mm); }
+#print-job .print-label code { flex: none; color: black; line-height: 1.1; direction: ltr; }

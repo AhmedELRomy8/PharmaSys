@@ -30,6 +30,7 @@ async def create_schema() -> None:
         await connection.run_sync(_add_cost_snapshot_columns)
         await connection.run_sync(_allow_unreceived_products)
         await connection.run_sync(_add_lot_retail_price)
+        await connection.run_sync(_allow_opening_lots)
 
 
 def _add_lot_retail_price(connection: Connection) -> None:
@@ -58,6 +59,7 @@ def _add_cost_snapshot_columns(connection: Connection) -> None:
         if "unit_cost" not in columns:
             connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN unit_cost NUMERIC(12, 2)")
 
+
 def _migrate_usernames(connection: Connection) -> None:
     inspector = inspect(connection)
     if not inspector.has_table("users") or "email" not in {c["name"] for c in inspector.get_columns("users")}:
@@ -78,3 +80,30 @@ def _migrate_usernames(connection: Connection) -> None:
         used.add(candidate)
         connection.execute(text("UPDATE users SET username=:name, legacy_email=:old WHERE id=:id"),
                            {"name": candidate, "old": old, "id": user_id})
+
+
+def _allow_opening_lots(connection: Connection) -> None:
+    from sqlalchemy.schema import CreateTable
+    from app.operations_models import PurchaseLot
+
+    table = PurchaseLot.__table__
+    if "opening_warehouse_id" in {c["name"] for c in inspect(connection).get_columns(table.name)}:
+        return
+    if connection.dialect.name == "sqlite":
+        # Rebuild inside create_schema's immediate transaction and keep all historic lot IDs.
+        ddl = str(CreateTable(table).compile(connection)).replace("CREATE TABLE purchase_lots", "CREATE TABLE migrated_lots", 1)
+        connection.exec_driver_sql(ddl)
+        fields = ", ".join(c.name for c in table.columns if c.name != "opening_warehouse_id")
+        connection.exec_driver_sql(f"INSERT INTO migrated_lots ({fields}) SELECT {fields} FROM purchase_lots")
+        connection.exec_driver_sql("DROP TABLE purchase_lots")
+        connection.exec_driver_sql("ALTER TABLE migrated_lots RENAME TO purchase_lots")
+        for index in table.indexes:
+            index.create(connection)
+        if connection.exec_driver_sql("PRAGMA foreign_key_check(counter_transfers)").first():
+            raise RuntimeError("Invalid historic transfer reference during lot migration.")
+    else:
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ALTER COLUMN purchase_id DROP NOT NULL")
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ALTER COLUMN cost DROP NOT NULL")
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ADD COLUMN opening_warehouse_id INTEGER REFERENCES warehouses(id)")
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ADD CONSTRAINT ck_lot_source CHECK ((purchase_id IS NULL) <> (opening_warehouse_id IS NULL))")
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ADD UNIQUE (opening_warehouse_id, medicine_id, batch, expires)")

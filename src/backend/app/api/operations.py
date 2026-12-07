@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -78,7 +78,7 @@ async def save(db, conflict):
 
 
 @router.get("/stock")
-async def stock(user: AdminUser, db: DB):
+async def stock(user: AdminUser, db: DB, medicine_id: int | None = None):
     async def names(model):
         result = await db.execute(
             select(model.id, model.name)
@@ -87,9 +87,10 @@ async def stock(user: AdminUser, db: DB):
         )
         return result.mappings().all()
 
-    lots = await db.execute(
+    query = (
         select(
             PurchaseLot.id,
+            Warehouse.id.label("warehouse_id"),
             Medicine.name,
             Warehouse.name.label("warehouse"),
             Supplier.name.label("supplier"),
@@ -102,13 +103,16 @@ async def stock(user: AdminUser, db: DB):
             PurchaseLot.remaining,
         )
         .select_from(PurchaseLot)
-        .join(Purchase)
+        .outerjoin(Purchase)
         .join(Medicine, Medicine.id == PurchaseLot.medicine_id)
-        .join(Warehouse, Warehouse.id == Purchase.warehouse_id)
-        .join(Supplier, Supplier.id == Purchase.supplier_id)
-        .where(Purchase.pharmacy_id == user.pharmacy_id)
+        .join(Warehouse, Warehouse.id == func.coalesce(Purchase.warehouse_id, PurchaseLot.opening_warehouse_id))
+        .outerjoin(Supplier, Supplier.id == Purchase.supplier_id)
+        .where(Warehouse.pharmacy_id == user.pharmacy_id)
         .order_by(PurchaseLot.id.desc())
     )
+    if medicine_id is not None:
+        query = query.where(PurchaseLot.medicine_id == medicine_id)
+    lots = await db.execute(query)
     return {
         "warehouses": await names(Warehouse),
         "suppliers": await names(Supplier),
@@ -179,8 +183,8 @@ async def receive(data: Receipt, user: AdminUser, db: DB):
 async def transfer(lot_id: int, data: Transfer, user: AdminUser, db: DB):
     lot = await db.scalar(
         select(PurchaseLot)
-        .join(Purchase)
-        .where(PurchaseLot.id == lot_id, Purchase.pharmacy_id == user.pharmacy_id)
+        .join(Medicine, Medicine.id == PurchaseLot.medicine_id)
+        .where(PurchaseLot.id == lot_id, Medicine.pharmacy_id == user.pharmacy_id)
     )
     if not lot or lot.expires <= pharmacy_today():
         raise DomainError(409, "Choose an unexpired lot in this pharmacy.")
@@ -196,7 +200,9 @@ async def transfer(lot_id: int, data: Transfer, user: AdminUser, db: DB):
     if not medicine.is_active or (medicine.stock_quantity and medicine.expiry_date != lot.expires):
         raise DomainError(409, "Sell through the existing counter expiry before moving this lot.")
     old = medicine.stock_quantity
-    if old == 0 or medicine.unit_cost is not None:
+    if lot.cost is None:
+        medicine.unit_cost = None
+    elif old == 0 or medicine.unit_cost is not None:
         medicine.unit_cost = (
             ((medicine.unit_cost or 0) * old + lot.cost * data.quantity) / (old + data.quantity)
         ).quantize(Decimal("0.01"))

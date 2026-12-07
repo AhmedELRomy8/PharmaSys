@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models import Base
@@ -43,14 +43,19 @@ class Purchase(Base):
 
 class PurchaseLot(Base):
     __tablename__ = "purchase_lots"
+    __table_args__ = (
+        CheckConstraint("(purchase_id IS NULL) <> (opening_warehouse_id IS NULL)", name="ck_lot_source"),
+        UniqueConstraint("opening_warehouse_id", "medicine_id", "batch", "expires"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
-    purchase_id: Mapped[int] = mapped_column(ForeignKey("purchases.id"), index=True)
+    opening_warehouse_id: Mapped[int | None] = mapped_column(ForeignKey("warehouses.id"))
+    purchase_id: Mapped[int | None] = mapped_column(ForeignKey("purchases.id"), index=True)
     medicine_id: Mapped[int] = mapped_column(ForeignKey("medicines.id"))
     batch: Mapped[str]
     expires: Mapped[date]
     quantity: Mapped[int]
     remaining: Mapped[int]
-    cost: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     retail_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
 
 
@@ -89,3 +94,20 @@ class SupplierPack(Base):
     barcode: Mapped[str] = mapped_column(primary_key=True)
     name: Mapped[str]
     manufacturer: Mapped[str]
+
+
+class StocktakeEntry(Base):
+    __tablename__ = "stocktakes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[str] = mapped_column(unique=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    medicine_id: Mapped[int] = mapped_column(ForeignKey("medicines.id"))
+    warehouse_id: Mapped[int | None] = mapped_column(ForeignKey("warehouses.id"))
+    lot_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_lots.id"))
+    expires: Mapped[date | None]
+    before: Mapped[int]
+    counted: Mapped[int]
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

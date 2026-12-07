@@ -1,6 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { t } from "../i18n";
-import { Archive, Barcode, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Printer, Search, X } from "lucide-react";
+import { StocktakePage } from "./StocktakePage";
+import { Archive, ClipboardCheck, Barcode, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Printer, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import JsBarcode from "jsbarcode";
@@ -33,6 +34,7 @@ const emptyMedicine: NewMedicine = {
 };
 
 export function InventoryPage({ canManage }: InventoryPageProps) {
+  const [counting, setCounting] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const [windowData, setWindowData] = useState({ key: "", start: 0, items: [] as Medicine[], count: 0 });
   const [search, setSearch] = useState("");
@@ -55,6 +57,11 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
   const [draft, setDraft] = useState<NewMedicine>(emptyMedicine);
   const [labelMedicine, setLabelMedicine] = useState<Medicine | null>(null);
+  const [labelLots, setLabelLots] = useState<{id: number; batch: string; expires: string; warehouse: string}[]>([]);
+  const [labelLot, setLabelLot] = useState("");
+  const [lotsReady, setLotsReady] = useState(false);
+  const counterExpiry = labelMedicine?.stock_quantity ? labelMedicine.expiry_date : null;
+  const labelExpiry = labelLots.find(l => String(l.id) === labelLot)?.expires ?? counterExpiry;
   const [labelCopies, setLabelCopies] = useState(1);
   const [barcodeError, setBarcodeError] = useState("");
   const [source,setSource]=useState("");
@@ -117,6 +124,18 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     }, term && offset === 0 ? 120 : 0);
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [term, view, offset, revision, queryKey]);
+
+  useEffect(() => {
+    if (!labelMedicine) return;
+    const controller = new AbortController();
+    request<typeof labelLots>("/medicines/" + labelMedicine.id + "/label-lots", {signal: controller.signal}).then(items => {
+      if (controller.signal.aborted) return;
+      setLabelLots(items);
+      if (!labelMedicine.stock_quantity && items.length === 1) setLabelLot(String(items[0].id));
+      setLotsReady(true);
+    }).catch(e => { if (!controller.signal.aborted) setBarcodeError(String(e)); });
+    return () => controller.abort();
+  }, [labelMedicine]);
 
   useEffect(() => {
     if (!labelMedicine || !barcodePreview.current) return;
@@ -197,6 +216,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   }
 
   function openLabelDialog(medicine: Medicine) {
+    setLabelLots([]); setLabelLot(""); setLotsReady(false);
     setLabelMedicine(medicine);
     setLabelCopies(1);
     setBarcodeError("");
@@ -244,6 +264,8 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     }
   }
 
+  if (counting && canManage) return <StocktakePage onBack={() => { setCounting(false); refresh(); }} />;
+
   const {total, units: stockUnits, low: lowStock, expiring} = summary;
 
   return (
@@ -257,6 +279,8 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
         <div className="heading-actions">
           <button className="button button-secondary" type="button" onClick={() => void refresh()}>
             <Download size={16} /> {t("Refresh list")} </button>
+          {canManage && <button className="button button-secondary" type="button" onClick={() => setCounting(true)}>
+            <ClipboardCheck size={16} /> {bi("Physical stocktake", "جرد البضاعة")}</button>}
           {canManage && <button className="button button-primary" type="button" onClick={openAddForm}>
             <PackagePlus size={17} /> {t("Add medicine")} </button>}
         </div>
@@ -436,9 +460,14 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                 <button className="icon-button" type="button" aria-label={t("Close label dialog")} onClick={() => setLabelMedicine(null)}><X size={19} /></button>
               </div>
               <div className="label-dialog-content">
+                {labelLots.length > 0 && <label className="label-copy-control">{bi("Label stock / batch", "مكان العبوات والتشغيلة")}
+                  <select value={labelLot} onChange={e => setLabelLot(e.target.value)}>
+                    <option value="">{counterExpiry ? bi("Sales counter", "كاونتر البيع") + " · " + counterExpiry : bi("Choose a batch", "اختر التشغيلة")}</option>
+                    {labelLots.map(l => <option value={l.id} key={l.id}>{l.warehouse} · {l.batch} · {l.expires}</option>)}
+                  </select></label>}
                 <div className="label-preview-card" aria-label={t("Barcode label preview")}>
-                  <strong>{labelMedicine.name}</strong>
-                  {labelMedicine.dosage && <span>{labelMedicine.dosage} · {t(labelMedicine.package_unit)}</span>}
+                  <strong dir="auto">{labelMedicine.name}</strong>
+                  <LabelExpiry date={labelExpiry} />
                   <svg ref={barcodePreview} className="label-preview-barcode" role="img" aria-label={`Code 128 barcode ${labelMedicine.barcode}`} />
                   <code>{labelMedicine.barcode}</code>
                 </div>
@@ -448,7 +477,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                 <p className="label-print-help">{prefs.labelSize==="A4"?t("A4 · 3 × 8 · 64 × 34 mm"):prefs.labelSize+t(" mm")} · {bi("Print at 100% scale.","اطبع بالمقاس الفعلي.")}</p>
                 <div className="modal-actions">
                   <button className="button button-secondary" type="button" onClick={() => setLabelMedicine(null)}>{t("Cancel")}</button>
-                  <button className="button button-primary" type="button" disabled={!barcodeReady} onClick={() => printDocument("label",document.querySelector(".label-print-sheet")).catch(e=>setBarcodeError(String(e)))}>
+                  <button className="button button-primary" type="button" disabled={!barcodeReady || !lotsReady || (labelLots.length > 0 && !labelExpiry)} onClick={() => printDocument("label",document.querySelector(".label-print-sheet")).catch(e=>setBarcodeError(String(e)))}>
                     <Printer size={16} /> {t("Print")} {labelCopies} {labelCopies === 1 ? t("label") : t("labels")}
                   </button>
                 </div>
@@ -459,8 +488,8 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
             <div className="label-print-sheet" aria-hidden="true">
               {Array.from({ length: labelCopies }, (_, index) => (
                 <div className="print-label" key={`${labelMedicine.id}-${index}`}>
-                  <strong>{labelMedicine.name}</strong>
-                  {labelMedicine.dosage && <span>{labelMedicine.dosage} · {t(labelMedicine.package_unit)}</span>}
+                  <strong dir="auto">{labelMedicine.name}</strong>
+                  <LabelExpiry date={labelExpiry} />
                   <LabelBarcode value={labelMedicine.barcode} />
                   <code>{labelMedicine.barcode}</code>
                 </div>
@@ -472,6 +501,10 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       )}
     </div>
   );
+}
+
+function LabelExpiry({ date }: { date: string | null }) {
+  return <span className="label-expiry">{bi("Expiry", "الصلاحية")} · <bdi>{date || bi("Not recorded", "غير مسجّلة")}</bdi></span>;
 }
 
 function LabelBarcode({ value }: { value: string }) {

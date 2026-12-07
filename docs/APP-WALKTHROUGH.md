@@ -42,7 +42,7 @@ These credentials and the default signing key are for local development only. Re
 3. **src/backend/app/api/auth.py** validates the request with **LoginRequest** and hands it to **AuthService**.
 4. **AuthService** asks **SQLAlchemyUserRepository** for the account. It checks the submitted password against the stored bcrypt hash and rejects incorrect or deactivated accounts.
 5. On success, the service issues a signed, expiring JWT. The API returns the token and the user's role.
-6. The browser stores the token locally. Later API calls add it as a Bearer token.
+6. The window keeps the token in session storage until it closes. Later API calls add it as a Bearer token.
 7. **get_current_user** verifies the token, reloads the account, and lets protected routes apply their role rule.
 
 The layers have distinct jobs:
