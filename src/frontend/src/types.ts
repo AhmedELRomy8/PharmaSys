@@ -49,7 +49,7 @@ export interface Medicine {
   unit_cost: number | null;
   stock_quantity: number;
   min_stock: number;
-  expiry_date: string;
+  expiry_date: string | null;
   is_active: boolean;
 }
 

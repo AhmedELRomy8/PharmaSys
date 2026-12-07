@@ -20,8 +20,25 @@ async def create_schema() -> None:
     from app.models import Base
 
     async with engine.begin() as connection:
+        if connection.dialect.name == "sqlite":
+            # sqlite3 legacy transaction mode otherwise commits DDL before the copy.
+            await connection.exec_driver_sql("BEGIN IMMEDIATE")
         await connection.run_sync(Base.metadata.create_all)
         await connection.run_sync(_add_cost_snapshot_columns)
+        await connection.run_sync(_allow_unreceived_products)
+
+
+def _allow_unreceived_products(connection: Connection) -> None:
+    columns = inspect(connection).get_columns("medicines")
+    if next(column for column in columns if column["name"] == "expiry_date")["nullable"]:
+        return
+    if connection.dialect.name == "sqlite":
+        connection.exec_driver_sql("ALTER TABLE medicines ADD COLUMN received_expiry DATE")
+        connection.exec_driver_sql("UPDATE medicines SET received_expiry = expiry_date")
+        connection.exec_driver_sql("ALTER TABLE medicines DROP COLUMN expiry_date")
+        connection.exec_driver_sql("ALTER TABLE medicines RENAME COLUMN received_expiry TO expiry_date")
+    else:
+        connection.exec_driver_sql("ALTER TABLE medicines ALTER COLUMN expiry_date DROP NOT NULL")
 
 
 def _add_cost_snapshot_columns(connection: Connection) -> None:

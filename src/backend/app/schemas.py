@@ -116,6 +116,7 @@ class MedicineUpdate(BaseModel):
 
 class MedicineRead(MedicineCreate):
     id: int
+    expiry_date: date | None
     barcode: str
     is_active: bool = True
     unit_price: float

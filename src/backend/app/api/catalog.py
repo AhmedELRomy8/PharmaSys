@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +10,19 @@ from app.schemas import MedicineRead
 from app.services.catalog_service import CatalogService
 
 router = APIRouter(prefix="/medicines", tags=["Medicine catalog"])
+
+
+@router.get("/inventory")
+async def inventory_page(
+    user: CurrentUser, session: Annotated[AsyncSession, Depends(get_session)],
+    search: Annotated[str, Query(max_length=120)] = "",
+    view: Literal["all", "low", "expiring", "attention"] = "all",
+    offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=100)] = 50,
+):
+    summary, count, medicines = await SQLAlchemyMedicineRepository(session).inventory_page(
+        user.pharmacy_id, search.strip(), view, offset, limit
+    )
+    return {"summary": dict(summary), "count": count, "items": [MedicineRead.model_validate(m) for m in medicines]}
 
 
 @router.get("", response_model=list[MedicineRead])

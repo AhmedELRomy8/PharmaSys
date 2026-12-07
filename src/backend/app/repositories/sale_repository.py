@@ -33,6 +33,7 @@ class SQLAlchemySaleRepository:
                         Medicine.is_active.is_(True),
                         Medicine.stock_quantity >= quantity,
                         Medicine.expiry_date > sold_on,
+                        Medicine.unit_price > 0,
                     )
                     .values(stock_quantity=Medicine.stock_quantity - quantity)
                 )

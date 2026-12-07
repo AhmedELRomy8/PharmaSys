@@ -1,9 +1,9 @@
 import { t } from "../i18n";
 import { Archive, Barcode, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Printer, Search, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import JsBarcode from "jsbarcode";
-import { addMedicine, discontinueMedicine, listMedicines, updateMedicine, request } from "../api";
+import { addMedicine, discontinueMedicine, inventoryPage, updateMedicine, request } from "../api";
 import { bi, locale, prefs } from "../preferences";
 import { printDocument } from "../printing";
 import { packageBarcode } from "../barcodes";
@@ -32,8 +32,13 @@ const emptyMedicine: NewMedicine = {
 };
 
 export function InventoryPage({ canManage }: InventoryPageProps) {
-  const [medicines, setMedicines] = useState<Medicine[]>([]);
+  const [visibleMedicines, setMedicines] = useState<Medicine[]>([]);
   const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [matched, setMatched] = useState(0);
+  const [summary, setSummary] = useState({total: 0, units: 0, low: 0, expiring: 0});
+  const pageSize = 50;
   const [filter, setFilter] = useState<InventoryFilter>("All medicines");
   const [showMedicineForm, setShowMedicineForm] = useState(false);
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
@@ -79,21 +84,34 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   const searchInput = useRef<HTMLInputElement>(null);
   const barcodePreview = useRef<SVGSVGElement>(null);
 
-  async function refresh() {
-    setLoading(true);
-    try {
-      setMedicines(await listMedicines());
-      setError("");
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : t("Could not load inventory."));
-    } finally {
-      setLoading(false);
-    }
+  function refresh() {
+    setRevision(value => value + 1);
   }
 
   useEffect(() => {
-    void refresh();
-  }, []);
+    const controller = new AbortController();
+    setLoading(true);
+    const view = filter === "Low stock" ? "low" : filter === "Expiring soon" ? "expiring" : "all";
+    const timer = window.setTimeout(async () => {
+      try {
+        const page = await inventoryPage(search.trim(), view, offset, pageSize, controller.signal);
+        if (controller.signal.aborted) return;
+        if (offset >= page.count && offset > 0) {
+          setOffset(Math.max(0, Math.floor((page.count - 1) / pageSize) * pageSize));
+          return;
+        }
+        setMedicines(page.items);
+        setSummary(page.summary);
+        setMatched(page.count);
+        setError("");
+      } catch (e) {
+        if (!controller.signal.aborted) setError(String(e));
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, search ? 180 : 0);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [search, filter, offset, revision]);
 
   useEffect(() => {
     if (!labelMedicine || !barcodePreview.current) return;
@@ -132,32 +150,13 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
         searchInput.current?.focus();
       }
       if (event.key === "Escape" && document.activeElement === searchInput.current) {
-        setSearch("");
+        setSearch(""); setOffset(0);
         searchInput.current?.blur();
       }
     }
     window.addEventListener("keydown", focusSearch);
     return () => window.removeEventListener("keydown", focusSearch);
   }, []);
-
-  const visibleMedicines = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return medicines.filter((medicine) => {
-      const matchesSearch = !query || [
-        medicine.name,
-        medicine.generic_name,
-        medicine.barcode,
-        medicine.manufacturer,
-      ].some((value) => value.toLowerCase().includes(query));
-      const low = isLowStock(medicine);
-      const expiring = isExpiringSoon(medicine.expiry_date);
-      const matchesFilter =
-        filter === "All medicines" ||
-        (filter === "Low stock" && low) ||
-        (filter === "Expiring soon" && expiring);
-      return matchesSearch && matchesFilter;
-    });
-  }, [filter, medicines, search]);
 
   function openAddForm() {
     filledPack.current = null;
@@ -185,7 +184,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       unit_cost: medicine.unit_cost,
       stock_quantity: medicine.stock_quantity,
       min_stock: medicine.min_stock,
-      expiry_date: medicine.expiry_date,
+      expiry_date: medicine.expiry_date ?? "",
     });
     setError("");
     setMessage("");
@@ -206,7 +205,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     setMessage("");
     try {
       const savedMedicine = editingMedicine
-        ? await updateMedicine(editingMedicine.id, { ...draft, barcode: draft.barcode?.trim() || null })
+        ? await updateMedicine(editingMedicine.id, { ...draft, expiry_date: draft.expiry_date || undefined, unit_price: draft.unit_price || undefined, barcode: draft.barcode?.trim() || null })
         : await addMedicine(draft);
       setDraft(emptyMedicine);
       setEditingMedicine(null);
@@ -240,10 +239,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     }
   }
 
-  const stockUnits = medicines.filter((medicine) => !isExpired(medicine.expiry_date))
-    .reduce((total, medicine) => total + medicine.stock_quantity, 0);
-  const lowStock = medicines.filter(isLowStock).length;
-  const expiring = medicines.filter((medicine) => isExpiringSoon(medicine.expiry_date)).length;
+  const {total, units: stockUnits, low: lowStock, expiring} = summary;
 
   return (
     <div className="page-stack">
@@ -262,7 +258,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       </div>
 
       <section className="inventory-summary" aria-label={t("Inventory summary")}>
-        <SummaryTile label={t("Medicine types")} value={String(medicines.length)} sublabel={t("Active catalog")} />
+        <SummaryTile label={t("Medicine types")} value={total.toLocaleString(locale())} sublabel={t("Active catalog")} />
         <SummaryTile label={t("Units in stock")} value={new Intl.NumberFormat(locale()).format(stockUnits)} sublabel={t("Total catalog stock")} />
         <SummaryTile label={t("Low stock")} value={String(lowStock)} sublabel={t("At or below threshold")} tone={lowStock ? "warning" : undefined} />
         <SummaryTile label={t("Expiring soon")} value={String(expiring)} sublabel={t("Within 90 days")} tone={expiring ? "warning" : undefined} />
@@ -280,7 +276,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                 type="button"
                 className={filter === option ? "inventory-tab inventory-tab-active" : "inventory-tab"}
                 aria-pressed={filter === option}
-                onClick={() => setFilter(option)}
+                onClick={() => { setFilter(option); setOffset(0); }}
               >
                 {t(option)}
                 {option === "Low stock" && lowStock > 0 && <span className="tab-count">{lowStock}</span>}
@@ -290,7 +286,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
           <label className="table-search">
             <Search size={16} />
             <span className="visually-hidden">{t("Search medicines")}</span>
-            <input ref={searchInput} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("Name, barcode, or generic")} />
+            <input ref={searchInput} value={search} maxLength={120} onChange={(event) => { setSearch(event.target.value); setOffset(0); }} placeholder={t("Name, barcode, or generic")} />
             <kbd>/</kbd>
           </label>
         </div>
@@ -333,16 +329,16 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                         <small className="stock-threshold">{t("Threshold")} {medicine.min_stock}</small>
                       </td>
                       <td className="price-cell">
-                        <strong>{formatCurrency(medicine.unit_price)}</strong>
+                        <strong>{medicine.unit_price > 0 ? formatCurrency(medicine.unit_price) : bi("Price pending", "السعر غير محدد")}</strong>
                         <small className={medicine.unit_cost === null ? "cost-cell-detail cost-untracked" : "cost-cell-detail"}>
                           {medicine.unit_cost === null ? t("Cost not recorded") : `${t("Cost")} ${formatCurrency(medicine.unit_cost)}`}
                         </small>
                       </td>
-                      <td><span className="table-muted"><CalendarClock size={14} /> {formatDate(medicine.expiry_date)}</span></td>
+                      <td><span className="table-muted"><CalendarClock size={14} /> {medicine.expiry_date ? formatDate(medicine.expiry_date) : "—"}</span></td>
                       <td>
-                        <span className={"status-badge " + (expired ? "status-danger" : low || soon ? "status-warning" : "status-good")}>
+                        <span className={"status-badge " + (!medicine.expiry_date ? "" : expired ? "status-danger" : low || soon ? "status-warning" : "status-good")}>
                           <span className="badge-dot" />
-                          {expired ? t("Expired") : low ? t("Low stock") : soon ? t("Expiring") : t("In stock")}
+                          {!medicine.expiry_date ? bi("Awaiting receipt", "بانتظار الاستلام") : expired ? t("Expired") : low ? t("Low stock") : soon ? t("Expiring") : t("In stock")}
                         </span>
                       </td>
                       <td className="align-right inventory-actions">
@@ -364,12 +360,15 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
             <span className="empty-state-icon"><CircleAlert size={22} /></span>
             <strong>{t("No medicines match these filters")}</strong>
             <span>{t("Try a different search or clear the active filter.")}</span>
-            <button className="text-button" onClick={() => { setSearch(""); setFilter("All medicines"); }}>{t("Clear filters")}</button>
+            <button className="text-button" onClick={() => { setSearch(""); setOffset(0); setFilter("All medicines"); }}>{t("Clear filters")}</button>
           </div>
         )}
         <div className="table-footer">
-          <span>{t("Showing")} <strong>{visibleMedicines.length}</strong> {t("of")} <strong>{medicines.length}</strong> {t("medicines")}</span>
-          <span>{t("Inventory updates after each completed sale")}</span>
+          <span aria-live="polite">{matched ? offset + 1 : 0}–{Math.min(matched, offset + pageSize)} / {matched.toLocaleString(locale())}</span>
+          <div className="heading-actions">
+            <button type="button" className="button button-small button-secondary" disabled={loading || !offset} onClick={() => setOffset(offset - pageSize)}>{bi("Previous", "السابق")}</button>
+            <button type="button" className="button button-small button-secondary" disabled={loading || offset + pageSize >= matched} onClick={() => setOffset(offset + pageSize)}>{bi("Next", "التالي")}</button>
+          </div>
         </div>
       </section>
 
@@ -400,18 +399,18 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
               </label>
               <label>{t("Strength / dosage")}<input placeholder={t("e.g. 500 mg")} value={draft.dosage} onChange={(e) => setDraft({ ...draft, dosage: e.target.value })} /></label>
               <label>{t("Dosage form")} <select value={draft.dosage_form} onChange={(e) => setDraft({ ...draft, dosage_form: e.target.value })}>
-                  <option value="Tablet">{t("Tablet")}</option><option value="Capsule">{t("Capsule")}</option><option value="Syrup">{t("Syrup")}</option><option value="Injection">{t("Injection")}</option><option value="Drop">{t("Drop")}</option><option value="Cream">{t("Cream")}</option><option value="Gel">{t("Gel")}</option>
+                  <option value="">{bi("Unspecified", "غير محدد")}</option><option value="Tablet">{t("Tablet")}</option><option value="Capsule">{t("Capsule")}</option><option value="Syrup">{t("Syrup")}</option><option value="Injection">{t("Injection")}</option><option value="Drop">{t("Drop")}</option><option value="Cream">{t("Cream")}</option><option value="Gel">{t("Gel")}</option>
                 </select>
               </label>
               <label>{t("Package unit")}<input required value={draft.package_unit} onChange={(e) => setDraft({ ...draft, package_unit: e.target.value })} /></label>
               <label>{t("Manufacturer")}<input value={draft.manufacturer} onChange={(e) => setDraft({ ...draft, manufacturer: e.target.value })} /></label>
-              <label>{t("Unit price (EGP)")}<input required type="number" min="0.01" step="0.01" value={draft.unit_price || ""} onChange={(e) => setDraft({ ...draft, unit_price: Number(e.target.value) })} /></label>
+              <label>{t("Unit price (EGP)")}<input required={!editingMedicine || draft.stock_quantity > 0} type="number" min="0.01" step="0.01" value={draft.unit_price || ""} onChange={(e) => setDraft({ ...draft, unit_price: Number(e.target.value) })} /></label>
               <label>{t("Unit cost (EGP)")} <input type="number" min="0.01" step="0.01" value={draft.unit_cost ?? ""} onChange={(e) => setDraft({ ...draft, unit_cost: e.target.value === "" ? null : Number(e.target.value) })} aria-describedby="medicine-cost-help" />
                 <small id="medicine-cost-help">{t("Optional purchase cost per package; used for gross profit reports.")}</small>
               </label>
               <label>{editingMedicine ? t("Stock quantity") : t("Starting stock")}<input required type="number" min="0" step="1" value={draft.stock_quantity} onChange={(e) => setDraft({ ...draft, stock_quantity: Number(e.target.value) })} /></label>
               <label>{t("Low-stock threshold")}<input required type="number" min="0" step="1" value={draft.min_stock} onChange={(e) => setDraft({ ...draft, min_stock: Number(e.target.value) })} /></label>
-              <label className="field-span-two">{t("Expiry date")}<input required type="date" min={new Date().toISOString().slice(0, 10)} value={draft.expiry_date} onChange={(e) => setDraft({ ...draft, expiry_date: e.target.value })} /></label>
+              <label className="field-span-two">{t("Expiry date")}<input required={!editingMedicine || draft.stock_quantity > 0} type="date" min={new Date().toISOString().slice(0, 10)} value={draft.expiry_date} onChange={(e) => setDraft({ ...draft, expiry_date: e.target.value })} /></label>
               {error && <p className="form-error field-span-two" role="alert">{error}</p>}
               <div className="modal-actions field-span-two">
                 <button className="button button-secondary" type="button" onClick={() => setShowMedicineForm(false)}>{t("Cancel")}</button>
@@ -509,7 +508,7 @@ function MedicineGlyph({ form }: { form: string }) {
   return <span className="medicine-glyph" aria-label={form}>{form.toLowerCase().includes("syrup") ? "S" : form.toLowerCase().includes("cream") || form.toLowerCase().includes("gel") ? "G" : "T"}</span>;
 }
 
-function isExpiringSoon(dateText: string): boolean {
+function isExpiringSoon(dateText: string | null): boolean {
   const expiry = new Date(dateText + "T00:00:00");
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -517,12 +516,12 @@ function isExpiringSoon(dateText: string): boolean {
   return daysAway > 0 && daysAway <= 90;
 }
 
-function isExpired(dateText: string): boolean {
+function isExpired(dateText: string | null): boolean {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return new Date(dateText + "T00:00:00") <= today;
 }
 
 function isLowStock(medicine: Medicine): boolean {
-  return !isExpired(medicine.expiry_date) && medicine.stock_quantity <= medicine.min_stock;
+  return !!medicine.expiry_date && !isExpired(medicine.expiry_date) && medicine.stock_quantity <= medicine.min_stock;
 }

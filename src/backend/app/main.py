@@ -8,8 +8,9 @@ from fastapi.responses import JSONResponse
 from app.api import auth, catalog, dashboard, medicines, operations, reports, sales, setup, shifts, staff, workstation
 from app.core.config import settings
 from app.core.errors import DomainError
-from app.db import SessionFactory, create_schema
+from app.db import SessionFactory, create_schema, engine
 from app.seed import seed_demo_data
+from app.services.opening_catalog import install_opening_catalog
 
 
 @asynccontextmanager
@@ -18,6 +19,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if settings.seed_demo_data:
         async with SessionFactory() as session:
             await seed_demo_data(session)
+    if settings.preload_inventory:
+        async with engine.begin() as connection:
+            await connection.exec_driver_sql("BEGIN IMMEDIATE")
+            await connection.run_sync(install_opening_catalog, settings.default_pharmacy_id)
     yield
 
 
