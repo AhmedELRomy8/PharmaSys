@@ -18,14 +18,14 @@ async def seed_demo_data(session: AsyncSession) -> None:
             [
                 User(
                     pharmacy_id=pharmacy_id,
-                    email="admin@pharmasys.app",
+                    username="admin",
                     full_name="Mariam Hassan",
                     password_hash=hash_password("Pharmacy123!"),
                     role="ADMIN",
                 ),
                 User(
                     pharmacy_id=pharmacy_id,
-                    email="cashier@pharmasys.app",
+                    username="cashier",
                     full_name="Omar Khaled",
                     password_hash=hash_password("Pharmacy123!"),
                     role="STAFF",

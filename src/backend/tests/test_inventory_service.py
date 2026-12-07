@@ -38,7 +38,7 @@ def admin_user() -> User:
     return User(
         id=3,
         pharmacy_id="demo-pharmacy",
-        email="admin@example.test",
+        username="admin",
         full_name="Demo Admin",
         password_hash="unused",
         role="ADMIN",

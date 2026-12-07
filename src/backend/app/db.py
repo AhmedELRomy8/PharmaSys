@@ -1,6 +1,8 @@
 from collections.abc import AsyncIterator
 
-from sqlalchemy import inspect
+import re
+
+from sqlalchemy import inspect, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -23,6 +25,7 @@ async def create_schema() -> None:
         if connection.dialect.name == "sqlite":
             # sqlite3 legacy transaction mode otherwise commits DDL before the copy.
             await connection.exec_driver_sql("BEGIN IMMEDIATE")
+        await connection.run_sync(_migrate_usernames)
         await connection.run_sync(Base.metadata.create_all)
         await connection.run_sync(_add_cost_snapshot_columns)
         await connection.run_sync(_allow_unreceived_products)
@@ -54,3 +57,24 @@ def _add_cost_snapshot_columns(connection: Connection) -> None:
         columns = {column["name"] for column in inspector.get_columns(table)}
         if "unit_cost" not in columns:
             connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN unit_cost NUMERIC(12, 2)")
+
+def _migrate_usernames(connection: Connection) -> None:
+    inspector = inspect(connection)
+    if not inspector.has_table("users") or "email" not in {c["name"] for c in inspector.get_columns("users")}:
+        return
+    connection.exec_driver_sql("ALTER TABLE users RENAME COLUMN email TO username")
+    connection.exec_driver_sql("ALTER TABLE users ADD COLUMN legacy_email VARCHAR(255)")
+    rows = connection.execute(text("SELECT id, username FROM users ORDER BY id")).all()
+    used = {name.lower() for _, name in rows}
+    for user_id, old in rows:
+        if "@" not in old:
+            continue
+        stem = re.sub(r"[^\w.-]", "_", old.partition("@")[0].strip().lower())[:64] or "user"
+        candidate = stem
+        suffix = 1
+        while candidate in used:
+            suffix += 1
+            candidate = f"{stem}-{suffix}"
+        used.add(candidate)
+        connection.execute(text("UPDATE users SET username=:name, legacy_email=:old WHERE id=:id"),
+                           {"name": candidate, "old": old, "id": user_id})

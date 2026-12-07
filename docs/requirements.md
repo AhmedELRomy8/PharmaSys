@@ -60,7 +60,7 @@ All stories satisfy the **INVEST** criteria:
 
 | Story ID | User Role | User Story Statement | Priority (MoSCoW) | Owner | Target Sprint |
 |:---:|:---|:---|:---:|:---:|:---:|
-| **US-01** | Staff / Admin | **As a** staff member or admin, **I want to** authenticate with my email and password **so that** I can access the system securely based on my permissions. | **Must Have** | Ahmed | Sprint 2 |
+| **US-01** | Staff / Admin | **As a** staff member or admin, **I want to** authenticate with my username and password **so that** I can access the system securely based on my permissions. | **Must Have** | Ahmed | Sprint 2 |
 | **US-02** | Admin | **As an** admin, **I want to** enforce role-based access control (RBAC) **so that** staff members cannot access administrative settings, dashboards, or cost reports. | **Must Have** | Ali | Sprint 3 |
 | **US-03** | Admin | **As an** admin, **I want to** add new medicines specifying both dosage form and package unit **so that** medicines are accurately categorized and tracked in inventory. | **Must Have** | Abdelrahman | Sprint 3 |
 | **US-04** | Admin | **As an** admin, **I want to** update medicine details (price, dosage, min-stock threshold) **so that** catalog information remains accurate. | **Should Have** | Ahmed | Sprint 5 |
@@ -104,21 +104,21 @@ Feature: User Login and Authentication
   So that I can access authorized pharmacy operations
 
   Scenario: Successful login with valid credentials (Normal Flow)
-    Given an active user exists with email "pharmacist@pharmasys.app" and password "ValidPass123"
-    When the user submits email "pharmacist@pharmasys.app" and password "ValidPass123"
+    Given an active user exists with username "pharmacist" and password "ValidPass123"
+    When the user submits username "pharmacist" and password "ValidPass123"
     Then the system returns HTTP 200 OK
     And a signed JWT access token valid for 8 hours is issued
     And the user is redirected to the POS sales invoice screen
 
   Scenario: Login attempt with invalid password (Failure Scenario)
-    Given an active user exists with email "pharmacist@pharmasys.app"
-    When the user submits email "pharmacist@pharmasys.app" and password "WrongPassword"
+    Given an active user exists with username "pharmacist"
+    When the user submits username "pharmacist" and password "WrongPassword"
     Then the system rejects the request with HTTP 401 Unauthorized
-    And an error message "Invalid email or password" is displayed
+    And an error message "Invalid username or password" is displayed
     And no access token is issued
 
   Scenario: Login attempt with deactivated account (Failure Scenario)
-    Given a user account with email "former_staff@pharmasys.app" is marked as deactivated
+    Given a user account with username "former_staff" is marked as deactivated
     When the user attempts to log in with correct credentials
     Then the system rejects the request with HTTP 403 Forbidden
     And an error message "Account is deactivated. Contact pharmacy administrator." is displayed

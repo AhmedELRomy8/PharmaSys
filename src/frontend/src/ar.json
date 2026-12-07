@@ -476,5 +476,13 @@
   "This cash movement was already posted.": "تم تسجيل حركة النقدية بالفعل.",
   "This transfer was already posted.": "تم تسجيل الصرف بالفعل.",
   "Choose active products and a future expiry for each lot.": "اختر أصنافًا نشطة وصلاحية مستقبلية لكل تشغيلة.",
-  "Database backup is available on an enabled single-pharmacy installation.": "النسخ الاحتياطي متاح عند تفعيله في نسخة الصيدلية المستقلة."
+  "Database backup is available on an enabled single-pharmacy installation.": "النسخ الاحتياطي متاح عند تفعيله في نسخة الصيدلية المستقلة.",
+  "Username": "اسم المستخدم",
+  "Minimum 8 characters": "٨ أحرف أو أرقام على الأقل",
+  "Password (at least 8 characters)": "كلمة المرور (٨ أحرف أو أرقام على الأقل)",
+  "Name, username, or role": "الاسم أو اسم المستخدم أو الدور",
+  "Create a staff account for this pharmacy.": "أنشئ حساب موظف لهذه الصيدلية.",
+  "Sign in with your pharmacy username and password.": "ادخل باسم المستخدم وكلمة المرور الخاصين بك.",
+  "Username or password is incorrect.": "اسم المستخدم أو كلمة المرور غير صحيحة.",
+  "An account with this username already exists.": "اسم المستخدم مسجّل بالفعل."
 }

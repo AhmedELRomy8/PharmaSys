@@ -22,7 +22,7 @@ def user(role: str = "ADMIN") -> User:
     return User(
         id=1,
         pharmacy_id="demo-pharmacy",
-        email="admin@example.test",
+        username="admin",
         full_name="Demo Admin",
         password_hash="unused",
         role=role,
@@ -89,7 +89,7 @@ async def test_report_aggregates_local_days_cost_coverage_and_pharmacy_scope(tod
         cashier = User(
             id=2,
             pharmacy_id="other-pharmacy",
-            email="other@example.test",
+            username="other",
             full_name="Other User",
             password_hash="unused",
             role="STAFF",

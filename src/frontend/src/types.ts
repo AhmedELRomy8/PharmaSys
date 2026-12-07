@@ -2,7 +2,7 @@ export type Role = "ADMIN" | "STAFF";
 
 export interface User {
   id: number;
-  email: string;
+  username: string;
   full_name: string;
   role: Role;
 }
@@ -12,14 +12,14 @@ export interface StaffMember extends User {
 }
 
 export interface NewStaffMember {
-  email: string;
+  username: string;
   full_name: string;
   password: string;
   role: Role;
 }
 
 export interface StaffUpdate {
-  email?: string;
+  username?: string;
   full_name?: string;
   password?: string;
   role?: Role;

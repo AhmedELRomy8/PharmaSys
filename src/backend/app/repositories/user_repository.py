@@ -10,8 +10,10 @@ class SQLAlchemyUserRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def by_email(self, email: str) -> User | None:
-        result = await self.session.execute(select(User).where(func.lower(User.email) == email.lower()))
+    async def by_login(self, username: str) -> User | None:
+        identifier = username.strip().lower()
+        column = User.legacy_email if "@" in identifier else User.username
+        result = await self.session.execute(select(User).where(column == identifier))
         return result.scalar_one_or_none()
 
     async def by_id(self, user_id: int) -> User | None:
@@ -48,6 +50,6 @@ class SQLAlchemyUserRepository:
             await self.session.commit()
         except IntegrityError as error:
             await self.session.rollback()
-            raise DomainError(409, "An account with this email already exists.") from error
+            raise DomainError(409, "An account with this username already exists.") from error
         await self.session.refresh(user)
         return user

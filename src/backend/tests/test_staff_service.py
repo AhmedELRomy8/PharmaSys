@@ -13,8 +13,8 @@ class MemoryUsers:
     def __init__(self, users: list[User]) -> None:
         self.users = users
 
-    async def by_email(self, email: str) -> User | None:
-        return next((user for user in self.users if user.email.lower() == email.lower()), None)
+    async def by_login(self, username: str) -> User | None:
+        return next((user for user in self.users if user.username.lower() == username.lower()), None)
 
     async def by_id(self, user_id: int) -> User | None:
         return next((user for user in self.users if user.id == user_id), None)
@@ -37,7 +37,7 @@ class MemoryUsers:
 def sample_user(
     user_id: int,
     *,
-    email: str,
+    username: str,
     pharmacy_id: str = "demo-pharmacy",
     role: str = "STAFF",
     active: bool = True,
@@ -45,26 +45,26 @@ def sample_user(
     return User(
         id=user_id,
         pharmacy_id=pharmacy_id,
-        email=email,
-        full_name=email.split("@")[0].title(),
+        username=username,
+        full_name=username.title(),
         password_hash="unused",
         role=role,
         is_active=active,
     )
 
 
-def new_account(email: str = "tech@example.com") -> StaffCreate:
-    return StaffCreate(email=email, full_name="New Technician", password="LongPass123!", role="STAFF")
+def new_account(username: str = "tech") -> StaffCreate:
+    return StaffCreate(username=username, full_name="New Technician", password="LongPass123!", role="STAFF")
 
 
 @pytest.mark.asyncio
-async def test_create_staff_normalizes_email_and_hashes_password() -> None:
-    admin = sample_user(1, email="admin@example.com", role="ADMIN")
+async def test_create_staff_normalizes_username_and_hashes_password() -> None:
+    admin = sample_user(1, username="admin", role="ADMIN")
     repository = MemoryUsers([admin])
 
-    created = await StaffService(repository).create(admin, new_account("  Tech@Example.com "))
+    created = await StaffService(repository).create(admin, new_account("  Tech "))
 
-    assert created.email == "tech@example.com"
+    assert created.username == "tech"
     assert created.pharmacy_id == admin.pharmacy_id
     assert created.role == "STAFF" and created.is_active
     assert verify_password("LongPass123!", created.password_hash)
@@ -72,20 +72,20 @@ async def test_create_staff_normalizes_email_and_hashes_password() -> None:
 
 
 @pytest.mark.asyncio
-async def test_duplicate_staff_email_is_rejected() -> None:
-    admin = sample_user(1, email="admin@example.com", role="ADMIN")
-    repository = MemoryUsers([admin, sample_user(2, email="tech@example.com")])
+async def test_duplicate_staff_username_is_rejected() -> None:
+    admin = sample_user(1, username="admin", role="ADMIN")
+    repository = MemoryUsers([admin, sample_user(2, username="tech")])
 
     with pytest.raises(DomainError) as error:
-        await StaffService(repository).create(admin, new_account("TECH@example.com"))
+        await StaffService(repository).create(admin, new_account("TECH"))
 
     assert error.value.status_code == 409
 
 
 @pytest.mark.asyncio
 async def test_staff_update_changes_name_role_and_active_state() -> None:
-    admin = sample_user(1, email="admin@example.com", role="ADMIN")
-    staff = sample_user(2, email="tech@example.com")
+    admin = sample_user(1, username="admin", role="ADMIN")
+    staff = sample_user(2, username="tech")
     repository = MemoryUsers([admin, staff])
 
     updated = await StaffService(repository).update(
@@ -101,7 +101,7 @@ async def test_staff_update_changes_name_role_and_active_state() -> None:
 
 @pytest.mark.asyncio
 async def test_last_active_admin_cannot_be_deactivated_or_demoted() -> None:
-    admin = sample_user(1, email="admin@example.com", role="ADMIN")
+    admin = sample_user(1, username="admin", role="ADMIN")
     repository = MemoryUsers([admin])
 
     with pytest.raises(DomainError) as error:
@@ -113,8 +113,8 @@ async def test_last_active_admin_cannot_be_deactivated_or_demoted() -> None:
 
 @pytest.mark.asyncio
 async def test_account_updates_are_scoped_to_the_admin_pharmacy() -> None:
-    admin = sample_user(1, email="admin@example.com", role="ADMIN")
-    other = sample_user(2, email="other@example.com", pharmacy_id="other-pharmacy")
+    admin = sample_user(1, username="admin", role="ADMIN")
+    other = sample_user(2, username="other", pharmacy_id="other-pharmacy")
     service = StaffService(MemoryUsers([admin, other]))
 
     with pytest.raises(DomainError) as error:
@@ -124,7 +124,7 @@ async def test_account_updates_are_scoped_to_the_admin_pharmacy() -> None:
 
 
 @pytest.mark.asyncio
-async def test_user_repository_enforces_unique_email_and_pharmacy_list() -> None:
+async def test_user_repository_enforces_unique_username_and_pharmacy_list() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
@@ -132,13 +132,13 @@ async def test_user_repository_enforces_unique_email_and_pharmacy_list() -> None
 
     async with sessions() as session:
         repository = SQLAlchemyUserRepository(session)
-        first = sample_user(1, email="one@example.com", role="ADMIN")
-        second = sample_user(2, email="two@example.com")
-        outside = sample_user(3, email="outside@example.com", pharmacy_id="other-pharmacy")
+        first = sample_user(1, username="one", role="ADMIN")
+        second = sample_user(2, username="two")
+        outside = sample_user(3, username="outside", pharmacy_id="other-pharmacy")
         await repository.add(first)
         await repository.add(second)
         await repository.add(outside)
-        duplicate = sample_user(4, email="one@example.com")
+        duplicate = sample_user(4, username="one")
 
         with pytest.raises(DomainError) as error:
             await repository.add(duplicate)
@@ -146,4 +146,4 @@ async def test_user_repository_enforces_unique_email_and_pharmacy_list() -> None
 
     await engine.dispose()
     assert error.value.status_code == 409
-    assert {user.email for user in listed} == {"one@example.com", "two@example.com"}
+    assert {user.username for user in listed} == {"one", "two"}
