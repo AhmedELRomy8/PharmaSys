@@ -9,7 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import AdminUser
+from app.api.dependencies import PurchasingUser, TreasuryUser
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.db import get_session
@@ -78,7 +78,7 @@ async def save(db, conflict):
 
 
 @router.get("/stock")
-async def stock(user: AdminUser, db: DB, medicine_id: int | None = None):
+async def stock(user: PurchasingUser, db: DB, medicine_id: int | None = None):
     async def names(model):
         result = await db.execute(
             select(model.id, model.name)
@@ -121,7 +121,7 @@ async def stock(user: AdminUser, db: DB, medicine_id: int | None = None):
 
 
 @router.post("/directories/{kind}", status_code=201)
-async def directory(kind: Literal["warehouses", "suppliers"], data: Named, user: AdminUser, db: DB):
+async def directory(kind: Literal["warehouses", "suppliers"], data: Named, user: PurchasingUser, db: DB):
     model = Warehouse if kind == "warehouses" else Supplier
     obj = model(pharmacy_id=user.pharmacy_id, name=data.name)
     db.add(obj)
@@ -130,7 +130,7 @@ async def directory(kind: Literal["warehouses", "suppliers"], data: Named, user:
 
 
 @router.post("/purchases", status_code=201)
-async def receive(data: Receipt, user: AdminUser, db: DB):
+async def receive(data: Receipt, user: PurchasingUser, db: DB):
     for model, key in [(Warehouse, data.warehouse_id), (Supplier, data.supplier_id)]:
         obj = await db.get(model, key)
         if not obj or obj.pharmacy_id != user.pharmacy_id:
@@ -180,7 +180,7 @@ async def receive(data: Receipt, user: AdminUser, db: DB):
 
 
 @router.post("/lots/{lot_id}/transfer", status_code=201)
-async def transfer(lot_id: int, data: Transfer, user: AdminUser, db: DB):
+async def transfer(lot_id: int, data: Transfer, user: PurchasingUser, db: DB):
     lot = await db.scalar(
         select(PurchaseLot)
         .join(Medicine, Medicine.id == PurchaseLot.medicine_id)
@@ -218,7 +218,7 @@ async def transfer(lot_id: int, data: Transfer, user: AdminUser, db: DB):
 
 
 @router.post("/cash", status_code=201)
-async def cash(data: CashMovement, user: AdminUser, db: DB):
+async def cash(data: CashMovement, user: TreasuryUser, db: DB):
     db.add(
         TreasuryEntry(
             pharmacy_id=user.pharmacy_id,
@@ -233,7 +233,7 @@ async def cash(data: CashMovement, user: AdminUser, db: DB):
 
 
 @router.post("/handovers/{shift_id}", status_code=201)
-async def review(shift_id: int, data: Review, user: AdminUser, db: DB):
+async def review(shift_id: int, data: Review, user: TreasuryUser, db: DB):
     shift = await db.get(Shift, shift_id)
     if not shift or shift.pharmacy_id != user.pharmacy_id or not shift.ended_at:
         raise DomainError(409, "Choose a closed shift in this pharmacy.")
@@ -243,7 +243,7 @@ async def review(shift_id: int, data: Review, user: AdminUser, db: DB):
 
 
 @router.get("/movements")
-async def report(start: date, end: date, user: AdminUser, db: DB):
+async def report(start: date, end: date, user: TreasuryUser, db: DB):
     if start > end or (end - start).days > 366:
         raise DomainError(422, "Choose a date range of up to one year.")
     return await movement_report(db, user.pharmacy_id, start, end)

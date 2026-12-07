@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser
+from app.api.dependencies import CatalogUser, InventoryUser
 from app.operations_models import Purchase, PurchaseLot, Warehouse
 from app.db import get_session
 from app.repositories.medicine_repository import SQLAlchemyMedicineRepository
@@ -16,7 +16,7 @@ router = APIRouter(prefix="/medicines", tags=["Medicine catalog"])
 
 @router.get("/inventory")
 async def inventory_page(
-    user: CurrentUser, session: Annotated[AsyncSession, Depends(get_session)],
+    user: InventoryUser, session: Annotated[AsyncSession, Depends(get_session)],
     search: Annotated[str, Query(max_length=120)] = "",
     view: Literal["all", "low", "expiring", "attention"] = "all",
     offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -29,7 +29,7 @@ async def inventory_page(
 
 @router.get("", response_model=list[MedicineRead])
 async def search_medicines(
-    user: CurrentUser,
+    user: CatalogUser,
     session: Annotated[AsyncSession, Depends(get_session)],
     search: Annotated[str | None, Query(max_length=120)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 500,
@@ -38,7 +38,7 @@ async def search_medicines(
     return [MedicineRead.model_validate(medicine) for medicine in medicines]
 
 @router.get("/{medicine_id}/label-lots")
-async def label_lots(medicine_id: int, user: CurrentUser, session: Annotated[AsyncSession, Depends(get_session)]):
+async def label_lots(medicine_id: int, user: InventoryUser, session: Annotated[AsyncSession, Depends(get_session)]):
     query = select(PurchaseLot.id, PurchaseLot.batch, PurchaseLot.expires, Warehouse.name.label("warehouse")).select_from(
         PurchaseLot
     ).outerjoin(Purchase).join(Warehouse, Warehouse.id == func.coalesce(Purchase.warehouse_id, PurchaseLot.opening_warehouse_id)).where(

@@ -26,6 +26,7 @@ async def create_schema() -> None:
             # sqlite3 legacy transaction mode otherwise commits DDL before the copy.
             await connection.exec_driver_sql("BEGIN IMMEDIATE")
         await connection.run_sync(_migrate_usernames)
+        await connection.run_sync(_add_permission_overrides)
         await connection.run_sync(Base.metadata.create_all)
         await connection.run_sync(_add_cost_snapshot_columns)
         await connection.run_sync(_allow_unreceived_products)
@@ -58,6 +59,12 @@ def _add_cost_snapshot_columns(connection: Connection) -> None:
         columns = {column["name"] for column in inspector.get_columns(table)}
         if "unit_cost" not in columns:
             connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN unit_cost NUMERIC(12, 2)")
+
+
+def _add_permission_overrides(connection: Connection) -> None:
+    inspector = inspect(connection)
+    if inspector.has_table("users") and "permission_overrides" not in {c["name"] for c in inspector.get_columns("users")}:
+        connection.exec_driver_sql("ALTER TABLE users ADD COLUMN permission_overrides JSON")
 
 
 def _migrate_usernames(connection: Connection) -> None:

@@ -52,6 +52,10 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
+    if (token && (response.status === 401 || response.status === 403)) {
+      if (response.status === 401 && path === "/auth/me" && token === getToken()) saveToken(null);
+      if (path !== "/auth/me") window.dispatchEvent(new Event("pharmasys-access-changed"));
+    }
     throw new Error(t(readErrorDetail(payload)));
   }
   return payload as T;

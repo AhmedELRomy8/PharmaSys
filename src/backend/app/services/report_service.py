@@ -64,8 +64,8 @@ class SalesReportService:
         self.reports = reports
 
     async def generate(self, admin: User, start_date: date, end_date: date) -> SalesReportRead:
-        if admin.role != "ADMIN":
-            raise DomainError(403, "Admin permission is required for sales reports.")
+        if "reports" not in admin.permissions:
+            raise DomainError(403, "You do not have permission for sales reports.")
         if start_date > end_date:
             raise DomainError(422, "Start date must be on or before end date.")
         if (end_date - start_date).days + 1 > MAX_REPORT_DAYS:

@@ -51,9 +51,9 @@ export function StocktakePage({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (!place || !product) return;
     const controller = new AbortController();
-    request<{lots: Lot[]}>("/operations/stock?medicine_id=" + product.id, { signal: controller.signal }).then(response => {
+    request<Lot[]>("/stocktakes/lots/" + product.id, { signal: controller.signal }).then(response => {
       if (controller.signal.aborted) return;
-      const available = response.lots.filter(item => String(item.warehouse_id) === place);
+      const available = response.filter(item => String(item.warehouse_id) === place);
       setLots(available);
       setLotKey(available.length ? "" : "new");
     }).catch(e => { if (!controller.signal.aborted) setError(String(e)); });

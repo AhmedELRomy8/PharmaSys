@@ -55,7 +55,8 @@ async function startApplication() {
   async function requireManager(event, token) {
     contents(event);
     const r = await fetch(apiBaseUrl + "/auth/me", {headers:{Authorization:"Bearer " + token}});
-    if (!r.ok || (await r.json()).role !== "ADMIN") throw new Error("Admin access required.");
+    const account = r.ok ? await r.json() : null;
+    if (account?.role !== "ADMIN" || !account.permissions.includes("settings")) throw new Error("Admin access required.");
   }
   ipcMain.handle("pharmasys:backup-status", async (event, token) => {
     await requireManager(event,token);

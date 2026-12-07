@@ -26,12 +26,12 @@ DEFAULT_EXE = (
 )
 
 
-def request(base, route, payload=None, token=None):
+def request(base, route, payload=None, token=None, method=None):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(payload).encode() if payload is not None else None
-    with urlopen(Request(base + route, data=data, headers=headers), timeout=5) as response:
+    with urlopen(Request(base + route, data=data, headers=headers, method=method), timeout=5) as response:
         return json.load(response)
 
 
@@ -78,9 +78,9 @@ def running_api(executable, directory, secret):
             process.wait(timeout=10)
 
 
-def expect_error(status, base, route, data, token):
+def expect_error(status, base, route, data, token, method=None):
     try:
-        request(base, route, data, token)
+        request(base, route, data, token, method)
     except HTTPError as exc:
         assert exc.code == status, (route, exc.code, exc.read())
     else:
@@ -184,6 +184,42 @@ def station_checks(base, token, cashier, shift, item, day, directory):
         assert restored.execute("SELECT remaining FROM purchase_lots").fetchone() == (2,)
 
 
+def team_access_checks(base, admin, cashier):
+    manager = request(base, "/auth/me", token=admin)
+    member = request(base, "/auth/me", token=cashier)
+    role_defaults = member["permissions"]
+    assert set(role_defaults) == {"inventory", "shifts", "pos", "settings"}
+    member_url = f"/staff/{member['id']}"
+    own_url = f"/staff/{manager['id']}"
+
+    def change(permissions):
+        return request(base, member_url, {"permissions": permissions}, admin, method="PATCH")
+
+    expect_error(409, base, own_url, {"permissions": []}, admin, "PATCH")
+    expect_error(422, base, member_url, {"permissions": ["inventory_manage"]}, admin, "PATCH")
+    change(["staff", "reports", "purchasing", "treasury", "dashboard"])
+    assert request(base, "/staff", token=cashier)
+    assert request(base, "/operations/stock", token=cashier)["lots"]
+    assert "recent_sales" in request(base, "/dashboard/summary", token=cashier)
+    assert "invoice_count" in request(base, "/reports/sales?start_date=2024-01-01&end_date=2024-01-02", token=cashier)
+    assert "rows" in request(base, "/operations/movements?start=2024-01-01&end=2024-01-02", token=cashier)
+    expect_error(403, base, member_url, {"role": "ADMIN"}, cashier, "PATCH")
+    expect_error(403, base, "/workstation/backup", None, cashier)
+    change(["inventory", "inventory_manage"])
+    assert request(base, "/stocktakes", token=cashier)
+    assert request(base, "/stocktakes/warehouses", token=cashier)
+    expect_error(403, base, "/operations/stock", None, cashier)
+    assert change([])["permissions"] == []
+    # A session issued before the edits uses the current stored permissions.
+    for route in ["/staff", "/stocktakes", "/shifts/current", "/sales/settings", "/medicines",
+                  "/medicines/inventory", "/dashboard/summary", "/operations/stock",
+                  "/reports/sales?start_date=2024-01-01&end_date=2024-01-02",
+                  "/operations/movements?start=2024-01-01&end=2024-01-02"]:
+        expect_error(403, base, route, None, cashier)
+    assert change(None)["permissions"] == role_defaults
+    assert request(base, "/medicines/inventory?limit=1", token=cashier)["count"] > 0
+
+
 def stocktake_checks(base, admin, cashier):
     item = request(base, "/medicines?search=6221000003295", token=admin)[0]
     warehouse = request(base, "/stocktakes/warehouses", token=admin)[0]
@@ -274,6 +310,7 @@ def main(executable):
                 totals = "SELECT (SELECT count(*) FROM purchases), (SELECT count(*) FROM treasury_entries), (SELECT count(*) FROM sales)"
                 before = audit.execute(totals).fetchone()
                 assert stocktake_checks(base, token, cashier) == 4
+                team_access_checks(base, token, cashier)
                 assert before == audit.execute(totals).fetchone()
         # Restore the verified backup as the live database of this disposable installation.
         recovery = Path(directory) / "Recovered pharmacy"

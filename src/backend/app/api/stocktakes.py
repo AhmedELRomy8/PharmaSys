@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 
-from app.api.dependencies import AdminUser
+from app.api.dependencies import StockEditor
 from app.api.operations import Amount, DB, Name, save
 from app.core.errors import DomainError
 from app.models import Medicine, User
@@ -36,7 +36,7 @@ def stale_count():
 
 
 @router.post("", status_code=201)
-async def post_count(data: Count, user: AdminUser, db: DB):
+async def post_count(data: Count, user: StockEditor, db: DB):
     # Acquire the product write lock before reading either counter or lot quantities.
     locked = await db.execute(update(Medicine).where(
         Medicine.id == data.medicine_id, Medicine.pharmacy_id == user.pharmacy_id,
@@ -106,14 +106,25 @@ async def post_count(data: Count, user: AdminUser, db: DB):
     return {"id": entry.id, "difference": entry.counted - entry.before}
 
 
+@router.get("/lots/{medicine_id}")
+async def count_lots(medicine_id: int, user: StockEditor, db: DB):
+    query = select(PurchaseLot.id, Warehouse.id.label("warehouse_id"), PurchaseLot.batch,
+                   PurchaseLot.expires, PurchaseLot.remaining, Purchase.reference).select_from(PurchaseLot).outerjoin(
+        Purchase
+    ).join(Warehouse, Warehouse.id == func.coalesce(Purchase.warehouse_id, PurchaseLot.opening_warehouse_id)).where(
+        Warehouse.pharmacy_id == user.pharmacy_id, PurchaseLot.medicine_id == medicine_id
+    ).order_by(PurchaseLot.expires, PurchaseLot.id)
+    return (await db.execute(query)).mappings().all()
+
+
 @router.get("/warehouses")
-async def warehouses(user: AdminUser, db: DB):
+async def warehouses(user: StockEditor, db: DB):
     query = select(Warehouse.id, Warehouse.name).where(Warehouse.pharmacy_id == user.pharmacy_id).order_by(Warehouse.name)
     return (await db.execute(query)).mappings().all()
 
 
 @router.get("")
-async def history(user: AdminUser, db: DB, before_id: Annotated[int | None, Query(gt=0)] = None):
+async def history(user: StockEditor, db: DB, before_id: Annotated[int | None, Query(gt=0)] = None):
     query = select(
         StocktakeEntry.id, Medicine.name, Warehouse.name.label("warehouse"), PurchaseLot.batch,
         StocktakeEntry.expires, StocktakeEntry.before, StocktakeEntry.counted, StocktakeEntry.note,

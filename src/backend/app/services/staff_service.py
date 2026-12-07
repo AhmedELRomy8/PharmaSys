@@ -41,6 +41,11 @@ class StaffService:
 
         next_role = values.get("role", target.role)
         next_active = values.get("is_active", target.is_active)
+        overrides = values.get("permissions", None if next_role != target.role else target.permission_overrides)
+        if overrides is not None and "inventory_manage" in overrides and "inventory" not in overrides:
+            raise DomainError(422, "Stock management requires inventory access.")
+        if target.id == admin.id and overrides is not None and "staff" not in overrides:
+            raise DomainError(409, "Keep team access on your own administrator account.")
         removes_admin_access = target.role == "ADMIN" and target.is_active and (next_role != "ADMIN" or not next_active)
         if removes_admin_access:
             if target.id == admin.id:
@@ -48,6 +53,7 @@ class StaffService:
             if await self.users.active_admin_count(admin.pharmacy_id) <= 1:
                 raise DomainError(409, "The pharmacy must keep at least one active admin account.")
 
+        target.permission_overrides = overrides
         if values.get("username") is not None:
             target.username = values["username"].strip().lower()
         if values.get("full_name") is not None:

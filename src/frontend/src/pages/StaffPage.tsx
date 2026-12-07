@@ -1,3 +1,5 @@
+import { MemberAccessDialog } from "../components/MemberAccessDialog";
+import { bi } from "../preferences";
 import { t } from "../i18n";
 import { KeyRound, Pencil, Plus, Search, Shield, UserRound, UserRoundCheck, UserRoundX, X } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -11,6 +13,8 @@ interface StaffPageProps {
 const emptyDraft: NewStaffMember = { username: "", full_name: "", password: "", role: "STAFF" };
 
 export function StaffPage({ user }: StaffPageProps) {
+  const canManage = user.role === "ADMIN";
+  const [accessMember, setAccessMember] = useState<StaffMember | null>(null);
   const [members, setMembers] = useState<StaffMember[]>([]);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState<NewStaffMember>(emptyDraft);
@@ -75,6 +79,7 @@ export function StaffPage({ user }: StaffPageProps) {
           ...(draft.password ? { password: draft.password } : {}),
         };
         await updateStaff(editing.id, changes);
+        window.dispatchEvent(new Event("pharmasys-access-changed"));
         setMessage(t("Team member updated."));
       } else {
         await createStaff(draft);
@@ -110,9 +115,9 @@ export function StaffPage({ user }: StaffPageProps) {
         <div>
           <p className="eyebrow">{t("ACCESS & RESPONSIBILITY")}</p>
           <h1>{t("Team members")}</h1>
-          <p className="page-subtitle">{t("Manage who can sign in and which pharmacy tasks they can access.")}</p>
+          <p className="page-subtitle">{canManage ? t("Manage who can sign in and which pharmacy tasks they can access.") : bi("Accounts in this pharmacy", "حسابات الفريق في هذه الصيدلية")}</p>
         </div>
-        <button className="button button-primary" type="button" onClick={openCreate}><Plus size={17} /> {t("Add team member")}</button>
+        {canManage && <button className="button button-primary" type="button" onClick={openCreate}><Plus size={17} /> {t("Add team member")}</button>}
       </div>
 
       <section className="inventory-summary staff-summary" aria-label={t("Team account summary")}>
@@ -142,7 +147,7 @@ export function StaffPage({ user }: StaffPageProps) {
         ) : visibleMembers.length ? (
           <div className="table-wrap">
             <table className="data-table staff-table">
-              <thead><tr><th>{t("Team member")}</th><th>{t("Role")}</th><th>{t("Account status")}</th><th className="align-right">{t("Actions")}</th></tr></thead>
+              <thead><tr><th>{t("Team member")}</th><th>{t("Role")}</th><th>{t("Account status")}</th>{canManage && <th className="align-right">{t("Actions")}</th>}</tr></thead>
               <tbody>
                 {visibleMembers.map((member) => (
                   <tr key={member.id}>
@@ -154,7 +159,8 @@ export function StaffPage({ user }: StaffPageProps) {
                     </td>
                     <td><span className={member.role === "ADMIN" ? "role-pill role-admin" : "role-pill"}><Shield size={13} /> {member.role === "ADMIN" ? t("Admin") : t("Staff")}</span></td>
                     <td><span className={member.is_active ? "status-badge status-good" : "status-badge status-neutral"}><span className="badge-dot" />{member.is_active ? t("Active") : t("Deactivated")}</span></td>
-                    <td className="align-right staff-actions">
+                    {canManage && <td className="align-right staff-actions">
+                      <button type="button" className="button button-small button-secondary" onClick={() => setAccessMember(member)}><Shield size={14} /> {bi("Permissions", "الصلاحيات")}</button>
                       <button type="button" className="button button-small button-secondary" onClick={() => openEdit(member)}><Pencil size={14} /> {t("Edit")}</button>
                       <button
                         type="button"
@@ -165,7 +171,7 @@ export function StaffPage({ user }: StaffPageProps) {
                       >
                         {member.is_active ? <><UserRoundX size={14} /> {t("Deactivate")}</> : <><UserRoundCheck size={14} /> {t("Activate")}</>}
                       </button>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -181,7 +187,13 @@ export function StaffPage({ user }: StaffPageProps) {
         <div className="table-footer"><span>{t("Showing")} <strong>{visibleMembers.length}</strong> {t("of")} <strong>{members.length}</strong> {t("accounts")}</span><span>{t("Passwords are stored as one-way hashes.")}</span></div>
       </section>
 
-      {modalOpen && (
+      {accessMember && canManage && <MemberAccessDialog member={accessMember} ownAccount={accessMember.id === user.id}
+        onClose={() => setAccessMember(null)} onSaved={() => {
+          setAccessMember(null);
+          setMessage(bi("Permissions saved for ", "تم حفظ صلاحيات ") + accessMember.full_name);
+          void refresh();
+        }} />}
+      {modalOpen && canManage && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setModalOpen(false)}>
           <section className="modal-card staff-modal" role="dialog" aria-modal="true" aria-labelledby="staff-modal-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="modal-heading">
