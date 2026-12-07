@@ -9,17 +9,17 @@ From the repository root, open two PowerShell windows.
 Backend:
 
 ~~~powershell
-cd backend
+cd src/backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ~~~
 
 Frontend:
 
 ~~~powershell
-cd frontend
+cd src/frontend
 npm install
 npm run dev
 ~~~
@@ -37,9 +37,9 @@ These credentials and the default signing key are for local development only. Re
 
 ## Sign-in request, end to end
 
-1. **LoginPage.tsx** collects the email and password and calls **login()** in **frontend/src/api.ts**.
+1. **LoginPage.tsx** collects the email and password and calls **login()** in **src/frontend/src/api.ts**.
 2. The API client sends JSON to **POST /api/auth/login**.
-3. **backend/app/api/auth.py** validates the request with **LoginRequest** and hands it to **AuthService**.
+3. **src/backend/app/api/auth.py** validates the request with **LoginRequest** and hands it to **AuthService**.
 4. **AuthService** asks **SQLAlchemyUserRepository** for the account. It checks the submitted password against the stored bcrypt hash and rejects incorrect or deactivated accounts.
 5. On success, the service issues a signed, expiring JWT. The API returns the token and the user's role.
 6. The browser stores the token locally. Later API calls add it as a Bearer token.
@@ -50,10 +50,10 @@ The layers have distinct jobs:
 | Layer | Example | Job |
 |---|---|---|
 | Presentation | LoginPage.tsx | Collect input and show progress or errors |
-| HTTP/API | backend/app/api/auth.py | Validate the request and shape the response |
-| Service | backend/app/services/auth_service.py | Apply sign-in and account-status rules |
-| Repository | backend/app/repositories/user_repository.py | Read the account from SQLAlchemy |
-| Persistence | backend/app/models.py, backend/app/db.py | Describe the table and open database sessions |
+| HTTP/API | src/backend/app/api/auth.py | Validate the request and shape the response |
+| Service | src/backend/app/services/auth_service.py | Apply sign-in and account-status rules |
+| Repository | src/backend/app/repositories/user_repository.py | Read the account from SQLAlchemy |
+| Persistence | src/backend/app/models.py, src/backend/app/db.py | Describe the table and open database sessions |
 
 Routers do not query the database or implement business rules. The service depends on a repository contract, so business decisions can be exercised without a live database.
 
@@ -179,7 +179,7 @@ The desktop package runs the same React interface inside Electron and starts a l
 From the repository root, install the backend packaging dependency and create the Windows installer:
 
 ~~~powershell
-cd backend
+cd src/backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-desktop.txt
@@ -188,7 +188,7 @@ npm install
 npm run desktop:installer
 ~~~
 
-The installer is written to `frontend/release/PharmaSys-Setup.exe`. It installs per-machine under Program Files and creates Start Menu and desktop shortcuts. On first launch, create the initial admin account; desktop databases are not seeded with the public demo credentials. Pharmacy data and the signing key live in `%APPDATA%\PharmaSys` and remain after uninstall. A custom local Electron protocol, context isolation, disabled renderer Node integration, sandboxing, and a restrictive content security policy isolate the UI from the local API process.
+The installer is written to `src/frontend/release/PharmaSys-Setup.exe`. It installs per-machine under Program Files and creates Start Menu and desktop shortcuts. On first launch, create the initial admin account; desktop databases are not seeded with the public demo credentials. Pharmacy data and the signing key live in `%APPDATA%\PharmaSys` and remain after uninstall. A custom local Electron protocol, context isolation, disabled renderer Node integration, sandboxing, and a restrictive content security policy isolate the UI from the local API process.
 
 The installer is currently unsigned, so Windows may show its normal publisher verification prompt. The desktop build stores data locally and supports local checkout; automatic synchronization with a cloud service and production database migrations are separate unfinished requirements.
 

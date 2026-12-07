@@ -123,10 +123,13 @@ PharmaSys/
 │   ├── requirements.md        # 27 user stories with Gherkin acceptance criteria
 │   ├── use-cases.md           # Fully-dressed use case specifications
 │   └── traceability.md        # Bidirectional requirements-to-design matrix
-├── backend/
-│   ├── app/                    # FastAPI layers: API, services, repositories, models
-│   └── tests/                  # pytest unit and SQLite integration tests
-├── frontend/src/               # React + TypeScript application
+├── src/
+│   ├── backend/
+│   │   ├── app/                # FastAPI, services, repositories and models
+│   │   └── tests/              # Unit, database and packaged API checks
+│   └── frontend/
+│       ├── src/                # React and TypeScript application
+│       └── desktop/            # Electron launcher and Windows integrations
 ├── pytest.ini
 ├── TEAM.md                     # Team profiles and roles
 └── .github/workflows/          # Repository automation, when configured
@@ -137,18 +140,18 @@ PharmaSys/
 Start the API from one terminal:
 
 ```powershell
-cd backend
+cd src/backend
 Copy-Item .env.example .env
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
 Start the web app from a second terminal:
 
 ```powershell
-cd frontend
+cd src/frontend
 npm ci
 npm run dev
 ```

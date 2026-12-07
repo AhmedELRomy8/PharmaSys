@@ -1,6 +1,6 @@
 # PharmaSys database
 
-The desktop and development API share the SQLite schema. Checkout and shifts live in [models.py](../../backend/app/models.py). Supplier receiving, reserve stock, cash movements and handover reviews live in [operations_models.py](../../backend/app/operations_models.py).
+The desktop and development API share the SQLite schema. Checkout and shifts live in [models.py](../../src/backend/app/models.py). Supplier receiving, reserve stock, cash movements and handover reviews live in [operations_models.py](../../src/backend/app/operations_models.py).
 
 ```mermaid
 erDiagram
