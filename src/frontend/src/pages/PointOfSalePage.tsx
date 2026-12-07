@@ -63,9 +63,10 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     const line = list.querySelector<HTMLElement>(`[data-medicine-id="${scannedId.current}"]`);
     if (!line) return;
     const bounds = list.getBoundingClientRect();
+    const visibleTop = bounds.top + (list.querySelector<HTMLElement>(".cart-column-headings")?.offsetHeight ?? 0);
     const item = line.getBoundingClientRect();
     if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
-    else if (item.top < bounds.top) list.scrollTop -= bounds.top - item.top;
+    else if (item.top < visibleTop) list.scrollTop -= visibleTop - item.top;
     scannedId.current = null;
   }, [cart, search]);
 
@@ -217,16 +218,9 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
           <p className="page-subtitle">{t("Scan a barcode or search the medicine catalog to get started.")}</p>
         </div>
         {user.permissions.includes("sale_returns") && <button className="button button-secondary" onClick={() => setReturnsOpen(true)}>{bi("Customer returns", "مرتجعات البيع")}</button>}
-        <div className="pos-heading-status">
-          <span className="status-live-dot" />
-          <span>{t("Catalog ready")}</span>
-          <span className="heading-divider" />
-          <span>F2 <small>{t("Checkout")}</small></span>
-        </div>
       </div>
 
-      <div className="pos-layout">
-        <section className="pos-catalog" aria-label={t("Medicine catalog")}>
+      <div className="pos-scan-area">
           <form className="pos-search" onSubmit={scanOrSearch}>
             <span className="pos-search-icon"><Barcode size={20} /></span>
             <label htmlFor="pos-search-input" className="visually-hidden">{t("Scan barcode or search by medicine")}</label>
@@ -255,7 +249,10 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
               <span>{message}</span>
             </div>
           )}
+      </div>
 
+      <div className="pos-layout">
+        <section className="pos-catalog" aria-label={t("Medicine catalog")}>
           {search.trim() && <section className="sale-results" aria-label={t("Search results")}>
             <h2>{t("Search results")}</h2>
             {loading ? <p role="status">{t("Loading medicines…")}</p> : !visibleMedicines.length ?
@@ -273,10 +270,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
 
           {!search.trim() && <section className="sale-lines-panel" aria-label={t("Current sale")}>
           <div className="cart-panel-heading">
-            <div>
-              <p className="eyebrow">{t("ACTIVE TRANSACTION")}</p>
-              <h2>{t("Current sale")} <span className="cart-count">{cart.length}</span></h2>
-            </div>
+            <h2>{t("Current sale")} <span className="cart-count">{cart.length}</span></h2>
             <button
               className="cart-clear"
               type="button"
@@ -287,22 +281,35 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
 
           {cart.length ? (
             <div className="cart-lines" ref={cartList}>
+              <div className="cart-column-headings" aria-hidden="true">
+                <span>{bi("Product", "الصنف")}</span>
+                <span>{bi("Unit price", "سعر الوحدة")}</span>
+                <span>{bi("Quantity", "الكمية")}</span>
+                <span>{bi("Line total", "إجمالي الصنف")}</span>
+              </div>
               {cart.map((line) => (
                 <article key={line.id} data-medicine-id={line.id} className="cart-line">
-                  <span className="cart-line-mark"><MedicineMark form={line.dosage_form} /></span>
                   <div className="cart-line-details">
-                    <strong>{line.name}</strong>
-                    <small>{line.dosage} · {formatCurrency(line.unit_price)}</small>
-                    <div className="quantity-control" aria-label={t("Quantity for ") + line.name}>
-                      <button type="button" aria-label={t("Decrease ") + line.name + t(" quantity")} onClick={() => changeQuantity(line.id, line.quantity - 1)}><Minus size={13} /></button>
+                    <strong><bdi>{line.name}</bdi></strong>
+                    {line.dosage && <small><bdi>{line.dosage}</bdi></small>}
+                  </div>
+                  <div className="cart-line-unit">
+                    <span className="cart-field-label">{bi("Unit price", "سعر الوحدة")}</span>
+                    <bdi>{formatCurrency(line.unit_price)}</bdi>
+                  </div>
+                  <div className="cart-line-quantity">
+                    <span className="cart-field-label">{bi("Quantity", "الكمية")}</span>
+                    <div className="quantity-control" role="group" aria-label={t("Quantity for ") + line.name}>
+                      <button type="button" aria-label={t("Decrease ") + line.name + t(" quantity")} onClick={() => changeQuantity(line.id, line.quantity - 1)}><Minus size={16} /></button>
                       <span>{line.quantity}</span>
-                      <button type="button" aria-label={t("Increase ") + line.name + t(" quantity")} onClick={() => changeQuantity(line.id, line.quantity + 1)}><Plus size={13} /></button>
+                      <button type="button" aria-label={t("Increase ") + line.name + t(" quantity")} onClick={() => changeQuantity(line.id, line.quantity + 1)}><Plus size={16} /></button>
                     </div>
                   </div>
                   <div className="cart-line-total">
-                    <strong>{formatCurrency(line.unit_price * line.quantity)}</strong>
-                    <button type="button" aria-label={t("Remove ") + line.name} onClick={() => changeQuantity(line.id, 0)}><Trash2 size={14} /></button>
+                    <span className="cart-field-label">{bi("Line total", "إجمالي الصنف")}</span>
+                    <strong><bdi>{formatCurrency(line.unit_price * line.quantity)}</bdi></strong>
                   </div>
+                  <button className="icon-button cart-remove" type="button" aria-label={t("Remove ") + line.name} onClick={() => changeQuantity(line.id, 0)}><Trash2 size={17} /></button>
                 </article>
               ))}
             </div>
@@ -321,7 +328,6 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
           <div className="customer-strip">
             <span className="customer-icon"><UserRound size={17} /></span>
             <span><strong>{t("Walk-in customer")}</strong><small>{t("Optional details at checkout")}</small></span>
-            <span className="optional-label">{t("OPTIONAL")}</span>
           </div>
 
           <div className="cart-summary">
@@ -419,12 +425,6 @@ function ReceiptDialog({ sale, operator, onClose }: { sale: Sale; operator: stri
       </section>
     </div>
   );
-}
-
-function MedicineMark({ form }: { form: string }) {
-  const label = form.toLowerCase();
-  const mark = label.includes("syrup") || label.includes("spray") ? "S" : label.includes("cream") || label.includes("gel") ? "G" : "T";
-  return <span className="medicine-mark" aria-hidden="true">{mark}</span>;
 }
 
 function isExpired(expiryDate: string | null): boolean {
