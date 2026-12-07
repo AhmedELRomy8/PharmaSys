@@ -1,6 +1,6 @@
-import { locale } from "./preferences";
-export function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat(locale(), {
+import { locale, prefs } from "./preferences";
+export function formatCurrency(amount: number, language = prefs.language): string {
+  return new Intl.NumberFormat(locale(language), {
     style: "currency",
     currency: "EGP",
     minimumFractionDigits: 2,
@@ -48,7 +48,7 @@ export function formatReceiptDateTime(value: string): string {
   const date = new Intl.DateTimeFormat("en-GB", {
     timeZone, day: "2-digit", month: "2-digit", year: "numeric",
   }).format(instant);
-  const time = new Intl.DateTimeFormat(locale(), {
+  const time = new Intl.DateTimeFormat(locale(prefs.receiptLanguage), {
     timeZone, hour: "2-digit", minute: "2-digit", hour12: true, numberingSystem: "latn",
   }).format(instant);
   return date + " " + time;

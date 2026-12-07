@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 const ReturnsPage = lazy(() => import("./ReturnsPage").then(m => ({default:m.ReturnsPage})));
 import { SaleReceipt } from "../components/ThermalReceipt";
-import { bi } from "../preferences";
+import { bi, prefs } from "../preferences";
 import { t } from "../i18n";
 import { packageBarcode } from "../barcodes";
 import {
@@ -20,7 +20,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { checkoutSettings, createSale, listMedicines } from "../api";
 import { formatCurrency } from "../format";
 import type { Medicine, Sale, User } from "../types";
@@ -396,23 +396,25 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
         </div>
       )}
 
-      {receipt && <ReceiptDialog sale={receipt} operator={user.full_name} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptDialog key={receipt.id} sale={receipt} operator={user.full_name} onClose={() => setReceipt(null)} />}
     </div>
   );
 }
 
 function ReceiptDialog({ sale, operator, onClose }: { sale: Sale; operator: string; onClose: () => void }) {
+  const [autoPrintPending, setAutoPrintPending] = useState(prefs.autoPrintReceipt);
+  const finishAutoPrint = useCallback(() => setAutoPrintPending(false), []);
   return (
-    <div className="modal-backdrop receipt-backdrop" role="presentation" onMouseDown={onClose}>
+    <div className="modal-backdrop receipt-backdrop" role="presentation" onMouseDown={autoPrintPending ? undefined : onClose}>
       <section className="modal-card receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="receipt-success">
           <span><CheckCircle2 size={24} /></span>
           <div><h2 id="receipt-title">{t("Sale complete")}</h2><p>{t("Invoice")} {sale.invoice_number} {t("is ready.")}</p></div>
-          <button type="button" className="icon-button" aria-label={t("Close receipt")} onClick={onClose}><X size={19} /></button>
+          <button type="button" className="icon-button" disabled={autoPrintPending} aria-label={t("Close receipt")} onClick={onClose}><X size={19} /></button>
         </div>
-        <SaleReceipt sale={sale} operator={operator} />
+        <SaleReceipt sale={sale} operator={operator} onAutoPrintDone={autoPrintPending ? finishAutoPrint : undefined} />
         <div className="receipt-actions">
-          <button className="button button-secondary" type="button" onClick={onClose}>{t("New sale")}</button>
+          <button className="button button-secondary" type="button" disabled={autoPrintPending} onClick={onClose}>{t("New sale")}</button>
         </div>
       </section>
     </div>
