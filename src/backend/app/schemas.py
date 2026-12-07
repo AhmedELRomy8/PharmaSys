@@ -1,13 +1,30 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, AfterValidator, BaseModel, ConfigDict, Field, field_validator
+
+
+def normalize_username(value: str) -> str:
+    name = value.strip().lower()
+    if not 1 <= len(name) <= 80 or not all(c.isalnum() or c in "._-" for c in name):
+        raise ValueError("Use letters, numbers, dots, underscores or hyphens for the username.")
+    return name
+
+
+def validate_password(value: str) -> str:
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("The password must fit in 72 UTF-8 bytes.")
+    return value
+
+
+Username = Annotated[str, AfterValidator(normalize_username)]
+NewPassword = Annotated[str, Field(min_length=8, max_length=72), AfterValidator(validate_password)]
 
 
 class UserRead(BaseModel):
     id: int
-    email: str
+    username: str
     full_name: str
     role: Literal["ADMIN", "STAFF"]
 
@@ -19,18 +36,10 @@ class StaffRead(UserRead):
 
 
 class StaffCreate(BaseModel):
-    email: str = Field(min_length=6, max_length=255)
+    username: Username
     full_name: str = Field(min_length=2, max_length=160)
-    password: str = Field(min_length=12, max_length=128)
+    password: NewPassword
     role: Literal["ADMIN", "STAFF"] = "STAFF"
-
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, value: str) -> str:
-        normalized = value.strip().lower()
-        if "@" not in normalized or "." not in normalized.rsplit("@", 1)[-1] or any(char.isspace() for char in normalized):
-            raise ValueError("Enter a valid email address.")
-        return normalized
 
     @field_validator("full_name")
     @classmethod
@@ -42,18 +51,11 @@ class StaffCreate(BaseModel):
 
 
 class StaffUpdate(BaseModel):
-    email: str | None = Field(default=None, min_length=6, max_length=255)
+    username: Username | None = None
     full_name: str | None = Field(default=None, min_length=2, max_length=160)
-    password: str | None = Field(default=None, min_length=12, max_length=128)
+    password: NewPassword | None = None
     role: Literal["ADMIN", "STAFF"] | None = None
     is_active: bool | None = None
-
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        return StaffCreate.normalize_email(value)
 
     @field_validator("full_name")
     @classmethod
@@ -64,7 +66,7 @@ class StaffUpdate(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
+    username: str = Field(min_length=1, max_length=255, validation_alias=AliasChoices("username", "email"))
     password: str = Field(min_length=1, max_length=128)
 
 
@@ -79,9 +81,9 @@ class SetupStatus(BaseModel):
 
 
 class AdminSetupRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
+    username: Username
     full_name: str = Field(min_length=2, max_length=160)
-    password: str = Field(min_length=12, max_length=128)
+    password: NewPassword
 
 
 class MedicineCreate(BaseModel):

@@ -61,7 +61,7 @@ class Pharmacy {
 class User {
   - id: int
   - fullName: String
-  - email: String
+  - username: String
   - passwordHash: String
   - role: UserRole
   - isActive: bool

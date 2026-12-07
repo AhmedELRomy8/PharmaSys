@@ -28,16 +28,16 @@ Open http://127.0.0.1:5173. The API's interactive schema is at http://127.0.0.1:
 
 Local demo accounts:
 
-| Role | Email | Password |
+| Role | Username | Password |
 |---|---|---|
-| Admin | admin@pharmasys.app | Pharmacy123! |
-| Staff | cashier@pharmasys.app | Pharmacy123! |
+| Admin | admin | Pharmacy123! |
+| Staff | cashier | Pharmacy123! |
 
 These credentials and the default signing key are for local development only. Replace them before deploying the application.
 
 ## Sign-in request, end to end
 
-1. **LoginPage.tsx** collects the email and password and calls **login()** in **src/frontend/src/api.ts**.
+1. **LoginPage.tsx** collects the username and password and calls **login()** in **src/frontend/src/api.ts**.
 2. The API client sends JSON to **POST /api/auth/login**.
 3. **src/backend/app/api/auth.py** validates the request with **LoginRequest** and hands it to **AuthService**.
 4. **AuthService** asks **SQLAlchemyUserRepository** for the account. It checks the submitted password against the stored bcrypt hash and rejects incorrect or deactivated accounts.
@@ -69,9 +69,9 @@ All three members should trace this flow in the code, explain the answer in thei
 ## Staff accounts, end to end
 
 1. An admin opens **Staff** and requests **GET /api/staff**. The route requires `AdminUser` and the repository scopes the results to that admin's pharmacy.
-2. **Add team member** collects a normalized email, name, role, and initial password. **POST /api/staff** validates the input and stores only a bcrypt password hash.
+2. **Add team member** collects a username, display name, and initial password of at least eight characters. **POST /api/staff** validates the input and stores only a bcrypt password hash.
 3. **PATCH /api/staff/{id}** updates the selected account. Passwords can be reset without reading the old password, and a member can be deactivated without deleting past sale records.
-4. The service rejects changes outside the admin's pharmacy, duplicate email addresses, and deactivating or demoting the final active administrator.
+4. The service rejects changes outside the admin's pharmacy, duplicate usernames, and deactivating or demoting the final active administrator.
 5. `get_current_user` checks `is_active` on each request, so deactivated accounts lose access immediately even if a browser still has an unexpired token.
 
 ### Staff account walkthrough questions

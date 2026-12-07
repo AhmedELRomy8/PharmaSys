@@ -8,10 +8,10 @@ class AuthService:
     def __init__(self, users: UserRepository) -> None:
         self.users = users
 
-    async def login(self, email: str, password: str) -> tuple[str, User]:
-        user = await self.users.by_email(email)
+    async def login(self, username: str, password: str) -> tuple[str, User]:
+        user = await self.users.by_login(username)
         if user is None or not verify_password(password, user.password_hash):
-            raise DomainError(401, "Email or password is incorrect.")
+            raise DomainError(401, "Username or password is incorrect.")
         if not user.is_active:
             raise DomainError(403, "This account has been deactivated.")
         return create_access_token(user.id), user

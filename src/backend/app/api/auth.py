@@ -18,7 +18,7 @@ async def login(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> LoginResponse:
     token, user = await AuthService(SQLAlchemyUserRepository(session)).login(
-        request.email,
+        request.username,
         request.password,
     )
     return LoginResponse(access_token=token, user=UserRead.model_validate(user))

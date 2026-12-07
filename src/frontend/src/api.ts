@@ -19,15 +19,17 @@ import type {
 export const API_BASE = window.pharmasys?.apiBaseUrl ?? import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
 const TOKEN_KEY = "pharmasys.access-token";
 
+window.localStorage.removeItem(TOKEN_KEY);
+
 export function getToken(): string | null {
-  return window.localStorage.getItem(TOKEN_KEY);
+  return window.sessionStorage.getItem(TOKEN_KEY);
 }
 
 export function saveToken(token: string | null): void {
   if (token) {
-    window.localStorage.setItem(TOKEN_KEY, token);
+    window.sessionStorage.setItem(TOKEN_KEY, token);
   } else {
-    window.localStorage.removeItem(TOKEN_KEY);
+    window.sessionStorage.removeItem(TOKEN_KEY);
   }
 }
 
@@ -75,10 +77,10 @@ function readErrorDetail(payload: unknown): string {
   return issues.length ? issues.join("; ") : "Something went wrong.";
 }
 
-export function login(email: string, password: string): Promise<LoginResult> {
+export function login(username: string, password: string): Promise<LoginResult> {
   return request<LoginResult>("/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ username, password }),
   });
 }
 
@@ -90,10 +92,10 @@ export function setupStatus(): Promise<SetupStatus> {
   return request<SetupStatus>("/setup/status");
 }
 
-export function createInitialAdmin(email: string, fullName: string, password: string): Promise<LoginResult> {
+export function createInitialAdmin(username: string, fullName: string, password: string): Promise<LoginResult> {
   return request<LoginResult>("/setup/admin", {
     method: "POST",
-    body: JSON.stringify({ email, full_name: fullName, password }),
+    body: JSON.stringify({ username, full_name: fullName, password }),
   });
 }
 

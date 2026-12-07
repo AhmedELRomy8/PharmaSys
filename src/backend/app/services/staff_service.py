@@ -13,13 +13,13 @@ class StaffService:
         return await self.users.list_for_pharmacy(admin.pharmacy_id)
 
     async def create(self, admin: User, details: StaffCreate) -> User:
-        email = details.email.strip().lower()
-        if await self.users.by_email(email) is not None:
-            raise DomainError(409, "An account with this email already exists.")
+        username = details.username.strip().lower()
+        if await self.users.by_login(username) is not None:
+            raise DomainError(409, "An account with this username already exists.")
         return await self.users.add(
             User(
                 pharmacy_id=admin.pharmacy_id,
-                email=email,
+                username=username,
                 full_name=details.full_name,
                 password_hash=hash_password(details.password),
                 role=details.role,
@@ -35,7 +35,7 @@ class StaffService:
         values = changes.model_dump(exclude_unset=True)
         if not values:
             raise DomainError(422, "Provide at least one account field to update.")
-        for field in ("email", "full_name", "role", "is_active"):
+        for field in ("username", "full_name", "role", "is_active"):
             if field in values and values[field] is None:
                 raise DomainError(422, f"{field.replace('_', ' ').capitalize()} cannot be empty.")
 
@@ -48,8 +48,8 @@ class StaffService:
             if await self.users.active_admin_count(admin.pharmacy_id) <= 1:
                 raise DomainError(409, "The pharmacy must keep at least one active admin account.")
 
-        if values.get("email") is not None:
-            target.email = values["email"].strip().lower()
+        if values.get("username") is not None:
+            target.username = values["username"].strip().lower()
         if values.get("full_name") is not None:
             target.full_name = values["full_name"]
         if values.get("role") is not None:

@@ -187,7 +187,7 @@ def station_checks(base, token, cashier, shift, item, day, directory):
 def main(executable):
     with tempfile.TemporaryDirectory(prefix="PharmaSys smoke ") as directory:
         secret = secrets.token_urlsafe(40)
-        credentials = {"email": "qa@example.test", "password": secrets.token_urlsafe(24)}
+        credentials = {"username": "qa", "password": secrets.token_urlsafe(24)}
         admin = dict(credentials, full_name="Packaging QA")
         with running_api(executable, directory, secret) as base:
             assert request(base, "/setup/status")["required"]
@@ -213,8 +213,8 @@ def main(executable):
                 token,
             )
             assert item["barcode"].startswith("PS")
-            staff = {"email": "cashier@example.test", "password": secrets.token_urlsafe(24)}
-            request(base, "/staff", dict(staff, full_name="Test Cashier", role="STAFF"), token)
+            staff = {"username": "cashier", "password": "01234567"}
+            request(base, "/staff", dict(staff, full_name="Test Cashier"), token)
             cashier = request(base, "/auth/login", staff)["access_token"]
             shift = request(base, "/shifts/start", {"opening_cash": 20}, cashier)
             sale = request(
