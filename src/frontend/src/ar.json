@@ -1,4 +1,9 @@
 {
+  "Customer balance changed. Review the return again.": "تغير رصيد العميل. راجع المرتجع مرة أخرى.",
+  "Payment exceeds the remaining invoice balance.": "المبلغ أكبر من المتبقي على الفاتورة.",
+  "A customer with this name and phone already exists.": "يوجد عميل مسجل بنفس الاسم والهاتف.",
+  "Customer was not found.": "لم يتم العثور على العميل.",
+  "On account": "على الحساب",
   "Date and time": "التاريخ والوقت",
   " added to the current sale.": " أُضيف إلى الفاتورة.",
   " completed orders": " طلبات مكتملة",

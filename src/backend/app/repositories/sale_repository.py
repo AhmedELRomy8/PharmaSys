@@ -10,7 +10,8 @@ from sqlalchemy.orm import selectinload
 from app.core.errors import DomainError
 from app.core.clock import pharmacy_day_bounds_utc
 from app.models import Medicine, Sale
-from app.operations_models import InvoiceReturn
+from app.operations_models import Customer, InvoiceReturn
+from app.services.account_cash import post_account_cash
 
 
 class SQLAlchemySaleRepository:
@@ -25,6 +26,12 @@ class SQLAlchemySaleRepository:
         sold_on: date,
     ) -> Sale:
         try:
+            if sale.customer_id is not None:
+                customer = await self.session.scalar(select(Customer).where(
+                    Customer.id == sale.customer_id, Customer.pharmacy_id == pharmacy_id))
+                if customer is None:
+                    raise DomainError(404, "Customer was not found.")
+                sale.customer_name, sale.customer_phone = customer.name, customer.phone or None
             lines = {item.medicine_id: item for item in sale.items}
             for medicine_id, quantity in quantities:
                 result = await self.session.execute(
@@ -54,6 +61,8 @@ class SQLAlchemySaleRepository:
             self.session.add(sale)
             await self.session.flush()
             sale.invoice_number = f"INV-{sold_on.year}-{sale.id:05d}"
+            if sale.payment_method == "CREDIT" and sale.amount_received:
+                await post_account_cash(self.session, sale, sale.cashier_id, sale.amount_received)
             await self.session.flush()
             await self.session.commit()
             await self.session.refresh(sale)

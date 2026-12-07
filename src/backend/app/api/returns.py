@@ -14,7 +14,8 @@ from app.api.operations import DB
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.models import Medicine, Sale, SaleItem, Shift, User
-from app.operations_models import CounterTransfer, InvoiceReturn, InvoiceReturnLine, Purchase, PurchaseLot, Supplier
+from app.operations_models import AccountCash, CounterTransfer, InvoiceReturn, InvoiceReturnLine, Purchase, PurchaseLot, Supplier
+from app.services.account_cash import post_account_cash
 from app.services.sale_service import money
 
 router = APIRouter(prefix="/returns", tags=["Invoice returns"])
@@ -43,6 +44,7 @@ class ReturnRequest(BaseModel):
     lines: list[Selection] = Field(min_length=1, max_length=1000)
     reason: str = Field(max_length=200, default="")
     expected_total: Decimal | None = Field(default=None, ge=0)
+    expected_cash: Decimal | None = Field(default=None, ge=0)
 
 
 def source(kind):
@@ -116,7 +118,10 @@ async def voucher(db, record):
         .outerjoin(PurchaseLot, PurchaseLot.id == InvoiceReturnLine.lot_id)
         .outerjoin(Medicine, Medicine.id == PurchaseLot.medicine_id)
         .where(InvoiceReturnLine.return_id == record.id).order_by(InvoiceReturnLine.id))
-    return dict(id=record.id, number=f"RET-{record.id:06d}", total=record.total, net=record.net, method=record.method,
+    cash = None
+    if record.method == "CREDIT":
+        cash = -(await db.scalar(select(AccountCash.amount).where(AccountCash.return_id == record.id)) or Decimal(0))
+    return dict(id=record.id, number=f"RET-{record.id:06d}", total=record.total, net=record.net, method=record.method, cash_refund=cash,
                 created_at=record.created_at, reason=record.reason, operator=await db.scalar(select(User.full_name).where(User.id == record.user_id)),
                 lines=[dict(name=name, quantity=line.quantity, counter_quantity=line.counter_quantity, amount=line.amount) for line, name in rows])
 
@@ -141,7 +146,8 @@ def allocation(target, subtotal, start, end):
 async def process(kind: Kind, invoice_id: int, action: Literal["preview", "post"], data: ReturnRequest, user: Operator, db: DB):
     posting = action == "post"
     invoice = await load_invoice(db, kind, invoice_id, user.pharmacy_id, posting)
-    digest = sha256(f"{kind}/{invoice_id}/{data.model_dump_json()}".encode()).hexdigest()
+    payload = data.model_dump_json(exclude={"expected_cash"} if data.expected_cash is None else set())
+    digest = sha256(f"{kind}/{invoice_id}/{payload}".encode()).hexdigest()
     if posting:
         previous = await db.scalar(select(InvoiceReturn).where(InvoiceReturn.request_id == str(data.request_id)))
         if previous:
@@ -201,11 +207,14 @@ async def process(kind: Kind, invoice_id: int, action: Literal["preview", "post"
             amount=amt, expires=expiry))
     if selections:
         raise DomainError(422, "Choose only lines from this invoice.")
+    method = invoice.payment_method if kind == "sales" else invoice.method
+    cash_refund = max(Decimal(0), total - invoice.balance_due) if method == "CREDIT" else None
     if not posting:
-        return {"total": total, "net": net}
+        return {"total": total, "net": net, "cash_refund": cash_refund}
     if data.expected_total != total:
         raise DomainError(409, "Review the refund total before confirming.")
-    method = invoice.payment_method if kind == "sales" else invoice.method
+    if method == "CREDIT" and data.expected_cash != cash_refund:
+        raise DomainError(409, "Customer balance changed. Review the return again.")
     shift_id = None
     if kind == "sales" and method == "CASH":
         shift_id = await db.scalar(select(Shift.id).where(Shift.user_id == user.id, Shift.pharmacy_id == user.pharmacy_id,
@@ -221,6 +230,10 @@ async def process(kind: Kind, invoice_id: int, action: Literal["preview", "post"
         raise DomainError(409, "This return reference was already used.") from exc
     for line in records:
         line.return_id = record.id
+    if method == "CREDIT":
+        invoice.balance_due -= total - cash_refund
+        if cash_refund:
+            await post_account_cash(db, invoice, user.id, -cash_refund, return_id=record.id)
     db.add_all(records)
     await db.commit()
     await db.refresh(record)

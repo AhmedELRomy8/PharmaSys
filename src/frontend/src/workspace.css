@@ -136,6 +136,18 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
   }
 }
 
+.inventory-product-link {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;color:var(--ink);text-align:start;cursor:pointer}
+.inventory-product-link:hover {text-decoration:underline}
+.inventory-search-field {background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-radius:6px;padding:5px;max-width:100%}
+.inventory-heading .heading-actions,.inventory-toolbar {flex-wrap:wrap}
+.station-scroll td small {display:block;color:var(--ink-soft)}
+.account-dialog {width:min(100%,540px);text-align:start}
+.account-dialog form,.account-results {display:grid;gap:10px}
+.account-results {max-height:42vh;overflow:auto}
+.account-result,.customer-picker {text-align:start;cursor:pointer}
+.account-result {display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:7px;color:var(--ink)}
+.account-result:hover,.customer-picker:hover {background:var(--primary-soft)}
+.customer-picker {width:100%}
 .stocktake-page .count-fields { display: grid; gap: 14px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .stocktake-page .purchase-product-picker { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); }
 .stocktake-page td small { display: block; color: var(--ink-soft); }

@@ -1,6 +1,8 @@
 import { lazy, Suspense } from "react";
 const ReturnsPage = lazy(() => import("./ReturnsPage").then(m => ({default:m.ReturnsPage})));
 import { SaleReceipt } from "../components/ThermalReceipt";
+import type { Customer } from "../components/CustomerAccounts";
+const CustomerAccounts = lazy(() => import("../components/CustomerAccounts").then(m=>({default:m.CustomerAccounts})));
 import { bi, prefs } from "../preferences";
 import { t } from "../i18n";
 import { packageBarcode } from "../barcodes";
@@ -33,7 +35,7 @@ interface CartLine extends Medicine {
   quantity: number;
 }
 
-type PaymentMethod = "CASH" | "CARD";
+type PaymentMethod = "CASH" | "CARD" | "CREDIT";
 
 export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const [returnsOpen, setReturnsOpen] = useState(false);
@@ -50,10 +52,13 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [amountReceived, setAmountReceived] = useState("");
   const [discount, setDiscount] = useState("");
+  const [customer, setCustomer] = useState<Customer|null>(null);
+  const [accountsOpen, setAccountsOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const scannerInput = useRef<HTMLInputElement>(null);
+  const checkoutAttempt = useRef({signature:"", key:""});
   const cartList = useRef<HTMLDivElement>(null);
   const scannedId = useRef<number | null>(null);
 
@@ -163,7 +168,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
 
   function openCheckout() {
     if (!cart.length) return;
-    setAmountReceived(amountDue.toFixed(2));
+    setAmountReceived(paymentMethod === "CREDIT" ? "0" : amountDue.toFixed(2));
     setCheckoutOpen(true);
   }
 
@@ -172,15 +177,23 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     setSubmitting(true);
     setAlert("");
     try {
+      const lines = cart.map((line) => ({medicine_id:line.id, quantity:line.quantity}));
+      const signature = JSON.stringify([customer?.id,lines,paymentMethod,amountReceived,discountAmount,customerName,customerPhone]);
+      if(customer && checkoutAttempt.current.signature!==signature)checkoutAttempt.current={signature,key:crypto.randomUUID()};
       const sale = await createSale(
-        cart.map((line) => ({ medicine_id: line.id, quantity: line.quantity })),
+        lines,
         paymentMethod,
-        paymentMethod === "CASH" ? Number(amountReceived) || 0 : amountDue,
+        paymentMethod === "CARD" ? amountDue : Number(amountReceived) || 0,
         user.role === "ADMIN" ? discountAmount : 0,
         customerName.trim(),
         customerPhone.trim(),
+        customer?.id,
+        customer ? checkoutAttempt.current.key : undefined,
       );
+      checkoutAttempt.current.signature="";
       setReceipt(sale);
+      setCustomer(null);
+      setPaymentMethod("CASH");
       setCart([]);
       setDiscount("");
       setCustomerName("");
@@ -197,7 +210,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
-      if (event.key === "F2" && !returnsOpen && cart.length && !checkoutOpen && !receipt) {
+      if (event.key === "F2" && !accountsOpen && !returnsOpen && cart.length && !checkoutOpen && !receipt) {
         event.preventDefault();
         openCheckout();
       }
@@ -205,7 +218,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     }
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [amountDue, cart.length, checkoutOpen, receipt, returnsOpen]);
+  }, [amountDue, cart.length, checkoutOpen, receipt, returnsOpen, accountsOpen]);
 
   if (returnsOpen && user.permissions.includes("sale_returns")) return <Suspense fallback={<p role="status">{bi("Loading…","جارٍ التحميل…")}</p>}><ReturnsPage kind="sales" onBack={() => { setReturnsOpen(false); setCatalogRevision(n => n + 1); }} /></Suspense>;
 
@@ -325,10 +338,10 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
         </section>
         <aside className="cart-panel" aria-label={bi("Payment summary", "ملخص الدفع")}>
           <div className="cart-panel-heading"><h2>{bi("Payment summary", "ملخص الدفع")}</h2></div>
-          <div className="customer-strip">
+          <button type="button" className="customer-strip customer-picker" onClick={()=>setAccountsOpen(true)}>
             <span className="customer-icon"><UserRound size={17} /></span>
-            <span><strong>{t("Walk-in customer")}</strong><small>{t("Optional details at checkout")}</small></span>
-          </div>
+            <span><strong>{customer?.name || t("Walk-in customer")}</strong><small>{bi("Choose customer or collect payment","اختيار عميل أو تحصيل حساب")}</small></span>
+          </button>
 
           <div className="cart-summary">
             <div className="summary-row"><span>{t("Subtotal")}</span><strong>{formatCurrency(subtotal)}</strong></div>
@@ -347,6 +360,9 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
         </aside>
       </div>
 
+      {accountsOpen && <Suspense fallback={<p role="status">{bi("Loading…","جارٍ التحميل…")}</p>}><CustomerAccounts selected={customer} onClose={()=>setAccountsOpen(false)} onChoose={c=>{
+        setCustomer(c);setAccountsOpen(false);setCustomerName(c?.name??"");setCustomerPhone(c?.phone??"");if(!c)setPaymentMethod("CASH");
+      }}/></Suspense>}
       {checkoutOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setCheckoutOpen(false)}>
           <section className="modal-card checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -365,13 +381,17 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
             <form className="checkout-form" onSubmit={completeSale}>
               <fieldset className="payment-methods">
                 <legend>{t("Payment method")}</legend>
-                <button type="button" className={paymentMethod === "CASH" ? "payment-option payment-option-active" : "payment-option"} aria-pressed={paymentMethod === "CASH"} onClick={() => setPaymentMethod("CASH")}>
+                <button type="button" className={paymentMethod === "CASH" ? "payment-option payment-option-active" : "payment-option"} aria-pressed={paymentMethod === "CASH"} onClick={() => {setPaymentMethod("CASH");setAmountReceived(amountDue.toFixed(2))}}>
                   <Wallet size={18} /><span><strong>{t("Cash")}</strong><small>{t("Calculate change")}</small></span>
                 </button>
                 <button type="button" className={paymentMethod === "CARD" ? "payment-option payment-option-active" : "payment-option"} aria-pressed={paymentMethod === "CARD"} onClick={() => setPaymentMethod("CARD")}>
                   <CreditCard size={18} /><span><strong>{t("Card")}</strong><small>{t("Exact amount")}</small></span>
                 </button>
+                {customer && <button type="button" className={paymentMethod==="CREDIT"?"payment-option payment-option-active":"payment-option"} aria-pressed={paymentMethod==="CREDIT"} onClick={()=>{setPaymentMethod("CREDIT");setAmountReceived("0")}}>
+                  <UserRound size={18}/><span><strong>{t("On account")}</strong><small>{customer.name}</small></span></button>}
               </fieldset>
+              {paymentMethod==="CREDIT" && <><label className="checkout-field">{bi("Cash paid now","المدفوع نقدًا الآن")}<input type="number" min="0" max={amountDue} step=".01" value={amountReceived} onChange={e=>setAmountReceived(e.target.value)}/></label>
+                <div className="change-due-row"><span>{bi("Add to customer balance","يُضاف إلى حساب العميل")}</span><strong>{formatCurrency(Math.max(0,amountDue-Number(amountReceived)))}</strong></div></>}
 
               {paymentMethod === "CASH" && (
                 <>
@@ -381,18 +401,18 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
                 </>
               )}
 
-              <div className="optional-fields">
+              {customer ? <p>{bi("Customer","العميل")} · <strong>{customer.name}</strong> <bdi>{customer.phone}</bdi></p> : <div className="optional-fields">
                 <label className="checkout-field">{t("Customer name")} <span>{t("Optional")}</span>
                   <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t("Add a name for the invoice")} />
                 </label>
                 <label className="checkout-field">{t("Phone number")} <span>{t("Optional")}</span>
                   <input type="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="01X XXX XXXX" />
                 </label>
-              </div>
+              </div>}
               {alert && <p className="form-error" role="alert">{alert}</p>}
               <div className="checkout-confirm-row">
                 <button className="button button-secondary" type="button" onClick={() => setCheckoutOpen(false)}>{t("Back to sale")}</button>
-                <button className="button button-primary" type="submit" disabled={submitting || (paymentMethod === "CASH" && (Number(amountReceived) || 0) < amountDue)}>
+                <button className="button button-primary" type="submit" disabled={submitting || (paymentMethod === "CREDIT" && (!customer || Number(amountReceived)<0 || Number(amountReceived)>=amountDue)) || (paymentMethod === "CASH" && (Number(amountReceived) || 0) < amountDue)}>
                   {submitting ? t("Processing…") : t("Confirm sale")} <ArrowRight size={16} />
                 </button>
               </div>

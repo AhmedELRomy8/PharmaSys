@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import AliasChoices, AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
@@ -139,8 +140,10 @@ class SaleLineCreate(BaseModel):
 
 
 class SaleCreate(BaseModel):
+    checkout_key: UUID | None = None
     items: list[SaleLineCreate] = Field(min_length=1)
-    payment_method: Literal["CASH", "CARD"]
+    payment_method: Literal["CASH", "CARD", "CREDIT"]
+    customer_id: int | None = Field(default=None, gt=0)
     amount_received: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     discount: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
     customer_name: str | None = Field(default=None, max_length=160)
