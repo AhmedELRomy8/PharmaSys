@@ -47,6 +47,7 @@ def running_api(executable, directory, secret):
         PHARMASYS_ALLOW_INITIAL_ADMIN_SETUP="true",
         PHARMASYS_ALLOW_LOCAL_BACKUP="true",
         PHARMASYS_SEED_DEMO_DATA="false",
+        PHARMASYS_PRELOAD_INVENTORY="true",
         PHARMASYS_DATABASE_URL="sqlite+aiosqlite:///./smoke.db",
         PHARMASYS_SECRET_KEY=secret,
     )
@@ -89,7 +90,14 @@ def expect_error(status, base, route, data, token):
 def station_checks(base, token, cashier, shift, item, day, directory):
     code = "6221000003295"
     pack = request(base, f"/workstation/packs?barcode={code}", token=token)
-    assert pack["name"] and "eg-drugs" in pack["source"]
+    assert pack["name"] and pack["source"] == "Inventory"
+    catalog = request(base, "/medicines/inventory?offset=27600", token=token)
+    assert catalog["summary"]["total"] == 27618 and len(catalog["items"]) == 18
+    product = request(base, "/medicines?limit=8&search=" + code, token=token)[0]
+    assert product["id"] == pack["medicine_id"] and product["stock_quantity"] == 0
+    assert product["expiry_date"] is None and product["unit_price"] == 0
+    expect_error(409, base, "/sales", {"items": [{"medicine_id": product["id"], "quantity": 1}],
+                 "payment_method": "CASH", "amount_received": 100}, cashier)
     assert request(base, "/workstation/packs?barcode=TEST-UNLISTED", token=token)["source"] is None
     headers = {"Authorization": "Bearer " + token, "Content-Type": "text/plain;charset=utf-8"}
     with urlopen(
@@ -233,8 +241,10 @@ def main(executable):
         with running_api(executable, recovery, secret) as base:
             assert not request(base, "/setup/status")["required"]
             token = request(base, "/auth/login", credentials)["access_token"]
-            catalog = request(base, "/medicines", token=token)
+            catalog = request(base, "/medicines?search=" + item["barcode"], token=token)
             assert len(catalog) == 1 and catalog[0]["stock_quantity"] == 3
+            inventory = request(base, "/medicines/inventory?limit=1", token=token)
+            assert inventory["count"] == 27618 and inventory["summary"]["units"] == 3
     print(
         "Packaged API passed checkout, barcodes, receiving, transfers, treasury, variance, permissions and backup restore."
     )

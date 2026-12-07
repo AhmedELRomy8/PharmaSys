@@ -42,6 +42,8 @@ class MedicineService:
             raise DomainError(422, "Medicine fields cannot be empty.")
         if "expiry_date" in values and values["expiry_date"] <= pharmacy_today():
             raise DomainError(422, "Expiry date must be in the future.")
+        if values.get("stock_quantity", medicine.stock_quantity) > 0 and not values.get("expiry_date", medicine.expiry_date):
+            raise DomainError(422, "Enter a batch expiry before adding stock.")
 
         for field, value in values.items():
             setattr(medicine, field, value)

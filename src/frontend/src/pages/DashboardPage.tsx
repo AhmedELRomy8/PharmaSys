@@ -2,7 +2,7 @@ import { locale } from "../preferences";
 import { t } from "../i18n";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Clock3, PackageCheck, Pill, ReceiptText, RefreshCw, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { dashboardSummary, listMedicines } from "../api";
+import { dashboardSummary, inventoryPage } from "../api";
 import { formatCompactCurrency, formatTime } from "../format";
 import type { DashboardSummary, Medicine } from "../types";
 
@@ -21,7 +21,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
   const refresh = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
     setError("");
-    const [dashboardResult, catalogResult] = await Promise.allSettled([dashboardSummary(), listMedicines()]);
+    const [dashboardResult, catalogResult] = await Promise.allSettled([dashboardSummary(), inventoryPage("", "attention", 0, 5)]);
     const failures: string[] = [];
     if (dashboardResult.status === "fulfilled") {
       setSummary(dashboardResult.value);
@@ -30,7 +30,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
       failures.push(dashboardResult.reason instanceof Error ? dashboardResult.reason.message : t("Sales metrics could not be loaded."));
     }
     if (catalogResult.status === "fulfilled") {
-      setMedicines(catalogResult.value);
+      setMedicines(catalogResult.value.items);
       setCatalogLoaded(true);
     } else {
       failures.push(catalogResult.reason instanceof Error ? catalogResult.reason.message : t("Inventory alerts could not be loaded."));
@@ -252,21 +252,21 @@ function cairoGreeting(): string {
   return hour < 12 ? t("Good morning") : hour < 17 ? t("Good afternoon") : t("Good evening");
 }
 
-function daysUntil(expiryDate: string, today = cairoToday()): number {
+function daysUntil(expiryDate: string | null, today = cairoToday()): number {
   const expiry = Date.parse(`${expiryDate}T00:00:00Z`);
   const current = Date.parse(`${today}T00:00:00Z`);
   return Math.round((expiry - current) / 86_400_000);
 }
 
-function isExpiringSoon(dateText: string, today: string): boolean {
+function isExpiringSoon(dateText: string | null, today: string): boolean {
   const daysAway = daysUntil(dateText, today);
   return daysAway > 0 && daysAway <= 90;
 }
 
 function isLowStock(medicine: Medicine, today: string): boolean {
-  return !isExpired(medicine.expiry_date, today) && medicine.stock_quantity <= medicine.min_stock;
+  return !!medicine.expiry_date && !isExpired(medicine.expiry_date, today) && medicine.stock_quantity <= medicine.min_stock;
 }
 
-function isExpired(dateText: string, today: string): boolean {
-  return dateText <= today;
+function isExpired(dateText: string | null, today: string): boolean {
+  return !!dateText && dateText <= today;
 }

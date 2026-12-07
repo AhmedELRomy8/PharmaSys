@@ -13,9 +13,11 @@ URL = f"https://raw.githubusercontent.com/mahmoudfalous/eg-drugs/{REVISION}/data
 
 def main():
     index, ambiguous = {}, set()
+    products = []
     with urlopen(URL, timeout=60) as response:
         for row in csv.DictReader(io.TextIOWrapper(response, encoding="utf-8-sig")):
             code = row["barcode"].strip()
+            products.append((row["id"], code, *(row[k].strip() for k in ("name", "arabic", "company", "active"))))
             if (
                 row["barcode_valid"] != "1"
                 or not code.isascii()
@@ -40,6 +42,18 @@ def main():
         gzip.compress(json.dumps(index, ensure_ascii=False, sort_keys=True).encode(), mtime=0)
     )
     print(f"{len(index)} distinct, unambiguous package barcodes")
+    inventory = []
+    seen = set()
+    for source_id, code, name, arabic, company, ingredient in products:
+        barcode = code if index.get(code.zfill(14)) == [name, arabic, company] else f"PS-EG-{source_id}"
+        if not name or barcode in seen:
+            continue
+        seen.add(barcode)
+        inventory.append([barcode, name, arabic, company, ingredient])
+    dest.with_name("inventory.json.gz").write_bytes(gzip.compress(
+        json.dumps(inventory, ensure_ascii=False, separators=(",", ":")).encode(), mtime=0
+    ))
+    print(f"{len(inventory)} inventory products")
 
 
 if __name__ == "__main__":

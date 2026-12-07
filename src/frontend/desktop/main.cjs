@@ -141,6 +141,7 @@ async function startBackend(port) {
       PHARMASYS_HOST: "127.0.0.1",
       PHARMASYS_PORT: String(port),
       PHARMASYS_SEED_DEMO_DATA: "false",
+      PHARMASYS_PRELOAD_INVENTORY: "true",
       PHARMASYS_ALLOW_INITIAL_ADMIN_SETUP: "true",
       PHARMASYS_ALLOW_LOCAL_BACKUP: "true",
     },

@@ -34,10 +34,12 @@ class SaleService:
             medicine = await self.medicines.by_id(medicine_id, user.pharmacy_id)
             if medicine is None:
                 raise DomainError(404, "One of the selected medicines is no longer available.")
-            if medicine.expiry_date <= today:
+            if medicine.expiry_date is not None and medicine.expiry_date <= today:
                 raise DomainError(409, f"{medicine.name} is expired and cannot be sold.")
             if medicine.stock_quantity < quantity:
                 raise DomainError(409, f"Only {medicine.stock_quantity} unit(s) of {medicine.name} remain.")
+            if medicine.unit_price <= 0 or medicine.expiry_date is None:
+                raise DomainError(409, "Set a selling price and receive a dated batch before checkout.")
 
             line_total = money(medicine.unit_price * quantity)
             subtotal += line_total

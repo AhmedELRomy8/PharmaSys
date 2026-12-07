@@ -1,3 +1,4 @@
+import { bi } from "../preferences";
 import { t } from "../i18n";
 import { printDocument } from "../printing";
 import { packageBarcode } from "../barcodes";
@@ -87,6 +88,11 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     }
     if (medicine.stock_quantity <= 0) {
       setAlert(medicine.name + t(" is out of stock."));
+      return;
+    }
+
+    if (!medicine.expiry_date || medicine.unit_price <= 0) {
+      setAlert(bi("Enter the selling price and batch expiry in Inventory.", "سجّل سعر البيع وصلاحية التشغيلة في المخزون."));
       return;
     }
 
@@ -475,7 +481,7 @@ function MedicineMark({ form }: { form: string }) {
   return <span className="medicine-mark" aria-hidden="true">{mark}</span>;
 }
 
-function isExpired(expiryDate: string): boolean {
+function isExpired(expiryDate: string | null): boolean {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return new Date(expiryDate + "T00:00:00") <= today;

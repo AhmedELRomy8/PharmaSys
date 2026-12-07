@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./pharmasys.db"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     seed_demo_data: bool = True
+    preload_inventory: bool = False
     allow_initial_admin_setup: bool = False
     allow_local_backup: bool = False
     access_token_minutes: int = 480

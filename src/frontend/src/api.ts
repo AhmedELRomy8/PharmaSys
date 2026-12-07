@@ -115,6 +115,13 @@ export function updateStaff(userId: number, changes: StaffUpdate): Promise<Staff
   });
 }
 
+export function inventoryPage(search: string, view: string, offset: number, limit: number, signal?: AbortSignal) {
+  const query = new URLSearchParams({search, view, offset: String(offset), limit: String(limit)});
+  return request<{items: Medicine[]; count: number; summary: {total: number; units: number; low: number; expiring: number}}>(
+    "/medicines/inventory?" + query, { signal },
+  );
+}
+
 export function listMedicines(search = "", limit = 500, signal?: AbortSignal): Promise<Medicine[]> {
   const query = new URLSearchParams({limit: String(limit)});
   if (search) query.set("search",search);

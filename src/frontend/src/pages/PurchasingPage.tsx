@@ -19,6 +19,7 @@ type Lot = {
 };
 type Stock = { warehouses: Named[]; suppliers: Named[]; lots: Lot[] };
 const newLine = () => ({
+  key: crypto.randomUUID(),
   medicine_id: "",
   quantity: "1",
   cost: "",
@@ -32,7 +33,6 @@ export function PurchasingPage() {
     suppliers: [],
     lots: [],
   });
-  const [meds, setMeds] = useState<Medicine[]>([]);
   const [supplier, setSupplier] = useState("");
   const [warehouse, setWarehouse] = useState("");
   const [ref, setRef] = useState("");
@@ -42,12 +42,7 @@ export function PurchasingPage() {
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("");
   async function refresh() {
-    const [s, m] = await Promise.all([
-      request<Stock>("/operations/stock"),
-      listMedicines(),
-    ]);
-    setStock(s);
-    setMeds(m);
+    setStock(await request<Stock>("/operations/stock"));
   }
   useEffect(() => {
     refresh().catch((e) => setNote(String(e)));
@@ -118,7 +113,7 @@ export function PurchasingPage() {
                 supplier_id: Number(supplier),
                 reference: ref,
                 method,
-                lines,
+                lines: lines.map(({key, ...line}) => line),
               }),
             });
             setLines([newLine()]);
@@ -173,25 +168,11 @@ export function PurchasingPage() {
           </label>
         </div>
         {lines.map((l, i) => (
-          <fieldset key={i} className="station-fields">
+          <fieldset key={l.key} className="station-fields">
             <legend>
               {bi("Item", "صنف")} {i + 1}
             </legend>
-            <label>
-              {bi("Product", "المنتج")}
-              <select
-                required
-                value={l.medicine_id}
-                onChange={(e) => change(i, "medicine_id", e.target.value)}
-              >
-                <option value="">—</option>
-                {meds.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} · {m.barcode}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ProductPicker value={l.medicine_id} onChange={id => change(i, "medicine_id", id)} />
             <label>
               {bi("Batch", "التشغيلة")}
               <input
@@ -365,4 +346,34 @@ export function PurchasingPage() {
       </section>
     </section>
   );
+}
+
+function ProductPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<Medicine[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await listMedicines(query.trim(), 8, controller.signal);
+        if (!controller.signal.aborted) { setMatches(result); setError(""); }
+      } catch (e) {
+        if (!controller.signal.aborted) setError(String(e));
+      }
+    }, 150);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [query]);
+  return <div>
+    <label>{bi("Find product by name or barcode", "ابحث باسم الصنف أو الباركود")}
+      <input type="search" maxLength={120} value={query} onChange={e => { setQuery(e.target.value); setMatches([]); onChange(""); }} />
+    </label>
+    <label>{bi("Product", "المنتج")}
+      <select required value={value} onChange={e => onChange(e.target.value)}>
+        <option value="">{bi("Select a product", "اختر الصنف")}</option>
+        {matches.map(m => <option key={m.id} value={m.id}>{m.name} · {m.barcode}</option>)}
+      </select>
+    </label>
+    {error && <small role="alert">{error}</small>}
+  </div>;
 }
