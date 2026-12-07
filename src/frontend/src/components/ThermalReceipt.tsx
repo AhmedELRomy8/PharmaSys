@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Printer } from "lucide-react";
 import { request } from "../api";
-import { formatCurrency, formatDateTime } from "../format";
+import { formatCurrency, formatReceiptDateTime } from "../format";
 import { bi, prefs } from "../preferences";
 import { printDocument } from "../printing";
 import type { Sale } from "../types";
@@ -11,7 +11,7 @@ export const receiptLabels = {
   sale:["Sales invoice","فاتورة بيع"], customer_return:["Customer return","إيصال مرتجع بيع"], supplier_return:["Supplier return","إيصال مرتجع مورد"],
   invoice:["Document no.","رقم المستند"], reference:["Original invoice","الفاتورة الأصلية"], date:["Date and time","التاريخ والوقت"],
   operator:["Operator","الموظف"], customer:["Customer","العميل"], phone:["Phone","الهاتف"], payment:["Payment","الدفع"], cash:["Cash","نقدي"], card:["Card","بطاقة"],
-  item:["Product","الصنف"], quantity:["Qty","الكمية"], price:["Unit price","سعر الوحدة"], amount:["Amount","المبلغ"],
+  item:["Product","الصنف"], quantity:["Qty","الكمية"], price:["Price","السعر"], amount:["Amount","المبلغ"],
   subtotal:["Subtotal","المجموع الفرعي"], discount:["Discount","الخصم"], tax:["Tax","الضريبة"], total:["Total","الإجمالي"],
   received:["Received","المدفوع"], change:["Change","الباقي"], reason:["Return reason","سبب الإرجاع"], restocked:["Restocked","عاد للبيع"],
   quarantined:["Quarantined","معزول"], counter:["Counter","الكاونتر"], warehouse:["Warehouse","المخزن"],
@@ -33,10 +33,13 @@ type PaperProps = {layout:Layout; operator:string} & (
 export function ReceiptPaper(props:PaperProps) {
   const {layout:cfg, sale, voucher, operator} = props;
   const label = (k:LabelKey) => cfg.labels[k] || labelText(k);
+  const columns: LabelKey[] = sale ? ["item", "quantity", "price", "amount"] : ["item", "quantity", "amount"];
   const visible = (k:string) => !cfg.hidden.includes(k);
   const currency = (n:number) => formatCurrency(Number(n));
   const title = label(sale ? "sale" : props.sales ? "customer_return" : "supplier_return");
-  const line = (key:LabelKey, value:string) => <div className="thermal-pair" key={key}><span>{label(key)}</span><bdi>{value}</bdi></div>;
+  const line = (key:LabelKey, value:string) => <div className="thermal-pair" key={key} data-field={key}>
+    <span>{label(key)}</span><bdi dir={key === "date" ? "ltr" : "auto"}>{value}</bdi>
+  </div>;
   const items = sale ? sale.items.map(item=>({name:item.medicine_name,qty:item.quantity,price:Number(item.unit_price),
     amount:Number(item.line_total), detail:visible("barcode") ? item.barcode : ""})) :
     voucher!.lines.map(item=>({name:item.name,qty:item.quantity,price:null,amount:Number(item.amount),
@@ -48,11 +51,13 @@ export function ReceiptPaper(props:PaperProps) {
       {(["address","phone","registration","header"] as const).map(key=>visible(key) && cfg[key] && <div key={key}>{cfg[key]}</div>)}
       <h3>{title}</h3></header>,
     details:<div>{line("invoice",sale?.invoice_number ?? voucher!.number)}{voucher && line("reference",props.reference!)}
-      {line("date",formatDateTime((sale ?? voucher!).created_at))}{visible("operator") && line("operator",operator)}
+      {line("date",formatReceiptDateTime((sale ?? voucher!).created_at))}{visible("operator") && line("operator",operator)}
       {sale && visible("customer") && <>{line("customer",sale.customer_name || bi("Walk-in","عميل نقدي"))}{sale.customer_phone && line("phone",sale.customer_phone)}</>}
       {line("payment",label((sale?.payment_method ?? voucher!.method) === "CASH" ? "cash" : "card"))}
       {voucher?.reason && line("reason",voucher.reason)}</div>,
-    items:<table><thead><tr><th>{label("item")}</th><th>{label("quantity")}</th>{sale && <th>{label("price")}</th>}<th>{label("amount")}</th></tr></thead>
+    items:<table><thead><tr>{columns.map(key => <th key={key} scope="col">
+      {cfg.labels[key] ? <span className="thermal-custom-heading">{label(key)}</span> : label(key)}
+    </th>)}</tr></thead>
       <tbody>{items.map((item,index)=><tr key={index}><td><bdi>{item.name}</bdi>{item.detail && <small><bdi>{item.detail}</bdi></small>}</td>
         <td>{item.qty}</td>{sale && <td><bdi>{item.price!.toFixed(2)}</bdi></td>}<td><bdi>{item.amount.toFixed(2)}</bdi></td></tr>)}</tbody></table>,
     totals:<div>{line("subtotal",currency(sale?.subtotal ?? voucher!.net))}

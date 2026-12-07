@@ -42,6 +42,18 @@ export function formatDateTime(value: string): string {
   }).format(parseApiTimestamp(value));
 }
 
+export function formatReceiptDateTime(value: string): string {
+  const instant = parseApiTimestamp(value);
+  const timeZone = "Africa/Cairo";
+  const date = new Intl.DateTimeFormat("en-GB", {
+    timeZone, day: "2-digit", month: "2-digit", year: "numeric",
+  }).format(instant);
+  const time = new Intl.DateTimeFormat(locale(), {
+    timeZone, hour: "2-digit", minute: "2-digit", hour12: true, numberingSystem: "latn",
+  }).format(instant);
+  return date + " " + time;
+}
+
 function parseApiTimestamp(value: string): Date {
   const hasOffset = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
   return new Date(hasOffset ? value : `${value}Z`);

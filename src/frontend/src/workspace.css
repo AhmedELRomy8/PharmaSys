@@ -161,9 +161,14 @@ dialog.access-dialog { position: fixed; inset: 0; margin: auto; width: min(520px
 .thermal-header h3 {font:inherit;font-weight:750;margin:1mm 0}
 .thermal-pair {display:flex;align-items:baseline;justify-content:space-between;gap:2mm}
 .thermal-pair bdi {text-align:end}
-.thermal-paper table,#print-job .thermal-paper table {width:100%;table-layout:auto;min-width:0;border-collapse:collapse;font:inherit;font-size:.83em}
+.thermal-pair[data-field="date"] {flex-wrap:wrap}
+.thermal-pair[data-field="date"] bdi {white-space:nowrap}
+.thermal-paper {container-type:inline-size}
+.thermal-paper table,#print-job .thermal-paper table {width:100%;table-layout:auto;min-width:0;border-collapse:collapse;font:inherit;font-size:min(.83em, 7cqi)}
 .thermal-paper :is(td,th),#print-job .thermal-paper :is(td,th) {padding:1mm .5mm;border:0;text-align:end;vertical-align:top;font-size:inherit}
-.thermal-paper :is(td,th):first-child,#print-job .thermal-paper :is(td,th):first-child {width:48%;text-align:start}
+.thermal-paper :is(td,th):first-child,#print-job .thermal-paper :is(td,th):first-child {width:42%;text-align:start}
+.thermal-paper :is(td,th):not(:first-child) {white-space:nowrap}
+.thermal-paper .thermal-custom-heading {display:inline-block;inline-size:max-content;max-inline-size:calc(var(--preview-width) * .23);white-space:normal;overflow-wrap:anywhere}
 .thermal-paper td small {display:block;font-size:.9em}
 .thermal-total {display:block;border-block:1px solid #000;padding-block:1mm;margin-block:1mm}
 #print-job[data-kind=receipt] .thermal-paper {width:100%;max-width:none}
