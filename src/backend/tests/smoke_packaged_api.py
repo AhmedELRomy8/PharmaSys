@@ -184,6 +184,62 @@ def station_checks(base, token, cashier, shift, item, day, directory):
         assert restored.execute("SELECT remaining FROM purchase_lots").fetchone() == (2,)
 
 
+def return_checks(base, admin, cashier, day):
+    expires = (date.today() + timedelta(days=420)).isoformat()
+    def medicine(name, price):
+        return request(base, "/medicines", dict(name=name, stock_quantity=10, min_stock=0, unit_price=price,
+                       unit_cost=2, expiry_date=expires), admin)
+    first, second = medicine("Return item one", 3.33), medicine("Return item two", 5.55)
+    shift = request(base, "/shifts/start", {"opening_cash": 20}, admin)
+    sale = request(base, "/sales", dict(payment_method="CASH", amount_received=100, discount=1.11,
+                   items=[dict(medicine_id=i["id"], quantity=q) for i,q in [(first,3),(second,2)]]), admin)
+    url = "/returns/sales/" + str(sale["id"])
+    detail = request(base, url, token=admin)
+    assert detail["lines"][0]["expires"] == expires
+    expect_error(403, base, url, None, cashier)
+    full = [{"line_id": l["id"], "quantity": l["quantity"], "counter_quantity": l["quantity"]} for l in detail["lines"]]
+    def post(route, lines):
+        data = dict(request_id=str(uuid4()), lines=lines, reason="QA return")
+        quote = request(base, route+"/preview",data,admin)
+        data["expected_total"] = quote["total"]
+        result = request(base, route+"/post",data,admin)
+        assert request(base, route+"/post",data,admin) == result
+        return Decimal(str(result["total"]))
+    before = request(base, "/reports/sales?start_date="+day+"&end_date="+day,token=admin)
+    part = post(url,[dict(full[0],quantity=1,counter_quantity=1)])
+    expect_error(409, base, url+"/preview", dict(request_id=str(uuid4()), lines=full), admin)
+    full[0].update(quantity=2,counter_quantity=1)
+    balance = post(url,full)
+    assert part + balance == Decimal(str(sale["total"]))
+    assert len(request(base,url,token=admin)["history"]) == 2
+    assert request(base,"/medicines?search="+first["barcode"],token=admin)[0]["stock_quantity"] == 9
+    after = request(base, "/reports/sales?start_date="+day+"&end_date="+day,token=admin)
+    assert Decimal(str(before["total_revenue"]))-Decimal(str(after["total_revenue"])) == part+balance
+    assert after["invoice_count"] == before["invoice_count"]
+    closed=request(base, f"/shifts/{shift['id']}/end", {"closing_cash": 20}, admin)
+    assert closed["expected_cash"]==20 and closed["variance"]==0
+    stock=request(base, "/operations/stock",token=admin)
+    bill=request(base,"/operations/purchases",dict(supplier_id=stock["suppliers"][0]["id"],warehouse_id=stock["warehouses"][0]["id"],
+        reference="QA-RETURN",method="CARD",lines=[dict(medicine_id=second["id"],batch="QAR",expires=expires,cost=2,quantity=6,retail_price=5.55)]),admin)
+    assert request(base,"/returns/purchases?q=QA-RETURN",token=admin)[0]["id"]==bill["id"]
+    route="/returns/purchases/"+str(bill["id"])
+    lot=request(base,route,token=admin)["lines"][0]
+    request(base,f"/operations/lots/{lot['id']}/transfer",dict(quantity=2,request_id=str(uuid4())),admin)
+    line={"line_id":lot["id"],"quantity":6,"counter_quantity":0}
+    expect_error(409,base,route+"/preview",dict(request_id=str(uuid4()),lines=[line]),admin)
+    assert post(route,[dict(line,quantity=2)])==4
+    assert post(route,[dict(line,quantity=4,counter_quantity=2)])==8
+    assert request(base,route,token=admin)["lines"][0]["remaining"] == 0
+    ledger=request(base, "/operations/movements?start="+day+"&end="+day,token=admin)
+    assert sum(Decimal(str(r["drawer"])) for r in ledger["rows"] if r["kind"]=="Customer return")==-part-balance
+    assert sum(Decimal(str(r["card"])) for r in ledger["rows"] if r["kind"]=="Supplier return")==12
+    template=request(base,"/receipt-layout",token=cashier)
+    template.update(name="Test Store",footer="Printed footer",labels={"total":"Final total"},font_size=12)
+    request(base,"/receipt-layout",template,admin,method="PUT")
+    assert request(base,"/receipt-layout",token=cashier)==template
+    expect_error(403,base,"/receipt-layout",template,cashier,"PUT")
+
+
 def team_access_checks(base, admin, cashier):
     manager = request(base, "/auth/me", token=admin)
     member = request(base, "/auth/me", token=cashier)
@@ -312,6 +368,7 @@ def main(executable):
                 assert stocktake_checks(base, token, cashier) == 4
                 team_access_checks(base, token, cashier)
                 assert before == audit.execute(totals).fetchone()
+            return_checks(base, token, cashier, day)
         # Restore the verified backup as the live database of this disposable installation.
         recovery = Path(directory) / "Recovered pharmacy"
         recovery.mkdir()

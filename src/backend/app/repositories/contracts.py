@@ -61,7 +61,18 @@ class SalesReportRow:
     unit_cost: Decimal | None
 
 
+@dataclass(frozen=True, slots=True)
+class RefundReportRow:
+    created_at: datetime
+    method: str
+    total: Decimal
+    net: Decimal
+    cost_recovered: Decimal | None
+
+
 class ReportingRepository(Protocol):
+    def iter_refunds(self, pharmacy_id: str, start_at: datetime, end_at: datetime) -> AsyncIterator[RefundReportRow]: ...
+
     def iter_sale_rows(
         self,
         pharmacy_id: str,

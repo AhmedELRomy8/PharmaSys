@@ -13,6 +13,10 @@ from app.services.report_service import REPORT_TIMEZONE, SalesReportService, sal
 
 
 class EmptyReportingRepository:
+    async def iter_refunds(self, pharmacy_id, start_at, end_at):
+        for row in []:
+            yield row
+
     async def iter_sale_rows(self, pharmacy_id, start_at, end_at):
         if False:
             yield None

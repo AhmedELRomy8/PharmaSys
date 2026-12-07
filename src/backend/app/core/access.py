@@ -1,6 +1,6 @@
 from typing import Literal, get_args
 
-Permission = Literal["dashboard", "pos", "inventory", "staff", "shifts", "reports", "purchasing", "treasury", "settings", "inventory_manage"]
+Permission = Literal["dashboard", "pos", "inventory", "staff", "shifts", "reports", "purchasing", "treasury", "settings", "inventory_manage", "sale_returns", "purchase_returns"]
 ALL_PERMISSIONS = get_args(Permission)
 STAFF_DEFAULTS = ("pos", "inventory", "shifts", "settings")
 

@@ -5,12 +5,24 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Sale, SaleItem
-from app.repositories.contracts import SalesReportRow
+from app.operations_models import InvoiceReturn
+from app.repositories.contracts import RefundReportRow, SalesReportRow
 
 
 class SQLAlchemyReportingRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def iter_refunds(self, pharmacy_id, start_at, end_at):
+        result = await self.session.stream(select(
+            InvoiceReturn.created_at, InvoiceReturn.method, InvoiceReturn.total, InvoiceReturn.net, InvoiceReturn.cost_recovered
+        ).where(InvoiceReturn.sale_id.is_not(None), InvoiceReturn.pharmacy_id == pharmacy_id,
+                InvoiceReturn.created_at >= start_at, InvoiceReturn.created_at < end_at))
+        try:
+            async for row in result:
+                yield RefundReportRow(*row)
+        finally:
+            await result.close()
 
     async def iter_sale_rows(
         self,
