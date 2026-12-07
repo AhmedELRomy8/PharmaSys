@@ -117,7 +117,7 @@ def station_checks(base, token, cashier, shift, item, day, directory):
     warehouse = request(base, "/operations/directories/warehouses", {"name": "Reserve"}, token)
     supplier = request(base, "/operations/directories/suppliers", {"name": "QA Supplier"}, token)
     line = dict(
-        medicine_id=item["id"], batch="LOT A", expires=item["expiry_date"], quantity=4, cost=2
+        medicine_id=item["id"], batch="LOT A", expires=item["expiry_date"], quantity=4, cost=2, retail_price=7
     )
     bill = dict(
         warehouse_id=warehouse["id"],
@@ -127,7 +127,7 @@ def station_checks(base, token, cashier, shift, item, day, directory):
         method="CASH",
     )
     assert Decimal(str(request(base, "/operations/purchases", bill, token)["total"])) == 8
-    expect_error(409, base, "/operations/purchases", bill, token)
+    expect_error(409, base, "/operations/purchases", dict(bill, lines=[dict(line, retail_price=12)]), token)
     expect_error(
         422,
         base,
@@ -137,6 +137,8 @@ def station_checks(base, token, cashier, shift, item, day, directory):
     )
     lots = request(base, "/operations/stock", token=token)["lots"]
     assert len(lots) == 1 and lots[0]["remaining"] == 4
+    assert Decimal(str(lots[0]["retail_price"])) == 7
+    assert request(base, "/medicines?search=" + item["barcode"], token=token)[0]["unit_price"] == 7
     route = f"/operations/lots/{lots[0]['id']}/transfer"
     expect_error(409, base, route, dict(quantity=5, request_id=str(uuid4())), token)
     move = dict(quantity=2, request_id=str(uuid4()))
@@ -170,7 +172,7 @@ def station_checks(base, token, cashier, shift, item, day, directory):
     assert Decimal(str(ledger["handovers"][0]["variance"])) == -1
     assert ledger["handovers"][0]["note"] == "Count confirmed"
     assert sum(Decimal(str(r["drawer"])) for r in ledger["rows"]) == 0
-    assert sum(Decimal(str(r["card"])) for r in ledger["rows"]) == 5
+    assert sum(Decimal(str(r["card"])) for r in ledger["rows"]) == 7
     snapshot = Path(directory) / "restore.sqlite3"
     with urlopen(Request(base + "/workstation/backup", headers=headers)) as response:
         snapshot.write_bytes(response.read())

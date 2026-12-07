@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, dialog, ipcMain, protocol } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen } = require("electron");
 const { spawn, execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const crypto = require("node:crypto");
@@ -178,11 +178,13 @@ async function startBackend(port) {
 }
 
 async function createMainWindow() {
+  Menu.setApplicationMenu(null);
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize;
   const window = new BrowserWindow({
-    width: 1440,
-    height: 960,
-    minWidth: 1024,
-    minHeight: 720,
+    width: Math.min(1440, area.width),
+    height: Math.min(960, area.height),
+    minWidth: Math.min(960, area.width),
+    minHeight: Math.min(600, area.height),
     show: false,
     backgroundColor: "#f6f8f8",
     webPreferences: {

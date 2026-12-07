@@ -51,6 +51,7 @@ class PurchaseLot(Base):
     quantity: Mapped[int]
     remaining: Mapped[int]
     cost: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    retail_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
 
 
 class CounterTransfer(Base):

@@ -42,6 +42,7 @@ class Line(BaseModel):
     expires: date
     quantity: Units
     cost: Amount
+    retail_price: Amount | None = None
 
 
 class Receipt(BaseModel):
@@ -96,6 +97,7 @@ async def stock(user: AdminUser, db: DB):
             PurchaseLot.batch,
             PurchaseLot.expires,
             PurchaseLot.cost,
+            PurchaseLot.retail_price,
             PurchaseLot.quantity,
             PurchaseLot.remaining,
         )
@@ -141,6 +143,12 @@ async def receive(data: Receipt, user: AdminUser, db: DB):
     )
     if found != ids or any(line.expires <= pharmacy_today() for line in data.lines):
         raise DomainError(422, "Choose active products and a future expiry for each lot.")
+    prices: dict[int, Decimal] = {}
+    for line in data.lines:
+        if line.retail_price is not None:
+            if line.medicine_id in prices and prices[line.medicine_id] != line.retail_price:
+                raise DomainError(422, "Use one retail price for each product on this invoice.")
+            prices[line.medicine_id] = line.retail_price
     value = sum(line.cost * line.quantity for line in data.lines)
     bill = Purchase(
         pharmacy_id=user.pharmacy_id,
@@ -154,6 +162,10 @@ async def receive(data: Receipt, user: AdminUser, db: DB):
     db.add(bill)
     try:
         await db.flush()
+        for medicine_id, price in prices.items():
+            await db.execute(update(Medicine).where(
+                Medicine.id == medicine_id, Medicine.pharmacy_id == user.pharmacy_id
+            ).values(unit_price=price))
         for line in data.lines:
             db.add(PurchaseLot(purchase_id=bill.id, remaining=line.quantity, **line.model_dump()))
         await db.commit()

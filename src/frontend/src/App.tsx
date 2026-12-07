@@ -1,3 +1,4 @@
+import { PagedSurface } from "./components/PagedSurface";
 import { t } from "./i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { prefs, subscribePrefs } from "./preferences";
@@ -56,17 +57,10 @@ export default function App() {
   }
 
   if (!user) {
-    if (setupRequired) {
-      return <SetupPage onSignedIn={(admin) => { setSetupRequired(false); setUser(admin); }} />;
-    }
-    return (
-      <LoginPage
-        onSignedIn={(signedInUser) => {
-          setUser(signedInUser);
-          setPage("pos");
-        }}
-      />
-    );
+    return <div className="auth-workspace"><PagedSurface>
+      {setupRequired ? <SetupPage onSignedIn={admin => { setSetupRequired(false); setUser(admin); }} /> :
+        <LoginPage onSignedIn={signedInUser => { setUser(signedInUser); setPage("pos"); }} />}
+    </PagedSurface></div>;
   }
 
   return (

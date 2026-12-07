@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { listMedicines, request } from "../api";
+import { ClipboardList, PackageOpen, Building2, Plus } from "lucide-react";
 import { bi } from "../preferences";
+import { packageBarcode } from "../barcodes";
 import { formatCurrency } from "../format";
 import type { Medicine } from "../types";
 
@@ -16,6 +18,7 @@ type Lot = {
   remaining: number;
   quantity: number;
   cost: number;
+  retail_price: number | null;
 };
 type Stock = { warehouses: Named[]; suppliers: Named[]; lots: Lot[] };
 const newLine = () => ({
@@ -23,6 +26,8 @@ const newLine = () => ({
   medicine_id: "",
   quantity: "1",
   cost: "",
+  retail_price: "",
+  productName: "",
   batch: "",
   expires: "",
 });
@@ -33,6 +38,8 @@ export function PurchasingPage() {
     suppliers: [],
     lots: [],
   });
+  const [tab, setTab] = useState<"receipt" | "stock" | "directory">("receipt");
+  const [lineIndex, setLineIndex] = useState(0);
   const [supplier, setSupplier] = useState("");
   const [warehouse, setWarehouse] = useState("");
   const [ref, setRef] = useState("");
@@ -79,10 +86,29 @@ export function PurchasingPage() {
       ls.map((line, n) => (n === i ? { ...line, [k]: v } : line)),
     );
   }
+  const activeLine = lines[lineIndex];
+  const total = lines.reduce((sum, line) => sum + Number(line.quantity) * Number(line.cost), 0);
+  function selectProduct(medicine?: Medicine) {
+    setLines(current => current.map(line => line.key !== activeLine.key ? line : {
+      ...line, medicine_id: medicine ? String(medicine.id) : "", productName: medicine?.name ?? "",
+      retail_price: medicine?.unit_price ? String(medicine.unit_price) : "",
+      cost: medicine?.unit_cost ? String(medicine.unit_cost) : "",
+    }));
+  }
+
   return (
-    <section className="station-page">
-      <h1>{bi("Purchasing and warehouses", "المشتريات والمخازن")}</h1>
-      <div className="station-grid">
+    <section className="station-page purchasing-page">
+      <header className="purchase-heading"><h1>{bi("Purchasing and warehouses", "المشتريات والمخازن")}</h1></header>
+      <nav className="purchase-tabs" aria-label={bi("Purchasing tasks", "مهام المشتريات")}>
+        {([
+          ["receipt", ClipboardList, bi("Receive invoice", "استلام فاتورة")],
+          ["stock", PackageOpen, bi("Warehouse stock", "أرصدة المخازن")],
+          ["directory", Building2, bi("Suppliers and warehouses", "الموردون والمخازن")],
+        ] as const).map(([id, Icon, label]) => <button key={id} type="button" aria-pressed={tab === id}
+          onClick={() => { setTab(id); setNote(""); }}><Icon size={16} />{label}</button>)}
+      </nav>
+      {note && <p role="status" className="station-notice">{note}</p>}
+      {tab === "directory" && <div className="station-grid">
         {(["warehouses", "suppliers"] as const).map((kind) => (
           <form
             className="station-panel"
@@ -100,11 +126,18 @@ export function PurchasingPage() {
             </button>
           </form>
         ))}
-      </div>
-      <form
-        className="station-panel"
+      </div>}
+      {tab === "receipt" && <form
+        className="station-panel purchase-invoice"
         onSubmit={(e) => {
           e.preventDefault();
+          const incomplete = lines.findIndex(line => !line.medicine_id || !line.batch.trim() || !line.expires ||
+            !Number.isInteger(Number(line.quantity)) || Number(line.quantity) < 1 || Number(line.cost) <= 0 || Number(line.retail_price) <= 0);
+          if (incomplete >= 0) {
+            setLineIndex(incomplete);
+            setNote(bi("Complete the selected invoice line.", "أكمل بيانات بند الفاتورة المحدد."));
+            return;
+          }
           void run(async () => {
             await request("/operations/purchases", {
               method: "POST",
@@ -113,9 +146,10 @@ export function PurchasingPage() {
                 supplier_id: Number(supplier),
                 reference: ref,
                 method,
-                lines: lines.map(({key, ...line}) => line),
+                lines: lines.map(({key, productName, ...line}) => line),
               }),
             });
+            setLineIndex(0);
             setLines([newLine()]);
             setRef("");
           });
@@ -167,19 +201,28 @@ export function PurchasingPage() {
             </select>
           </label>
         </div>
-        {lines.map((l, i) => (
-          <fieldset key={l.key} className="station-fields">
-            <legend>
-              {bi("Item", "صنف")} {i + 1}
-            </legend>
-            <ProductPicker value={l.medicine_id} onChange={id => change(i, "medicine_id", id)} />
+        <div className="purchase-line-nav">
+          <label>{bi("Invoice line", "بند الفاتورة")}
+            <select value={lineIndex} onChange={e => setLineIndex(Number(e.target.value))}>
+              {lines.map((line, i) => <option key={line.key} value={i}>{i + 1} / {lines.length} · {line.productName || bi("New product", "صنف جديد")}</option>)}
+            </select>
+          </label>
+          <button type="button" className="button button-secondary" disabled={lines.length >= 100}
+            onClick={() => { setLineIndex(lines.length); setLines([...lines, newLine()]); }}><Plus size={15}/>{bi("Add item", "إضافة صنف")}</button>
+          {lines.length > 1 && <button type="button" className="button button-quiet-danger" onClick={() => {
+            setLineIndex(Math.max(0, lineIndex - 1)); setLines(lines.filter((_, i) => i !== lineIndex));
+          }}>{bi("Remove line", "حذف البند")}</button>}
+        </div>
+        <fieldset className="purchase-line" key={activeLine.key}>
+          <legend className="visually-hidden">{bi("Line details", "بيانات البند")}</legend>
+          <ProductPicker value={activeLine.medicine_id} name={activeLine.productName} onChange={selectProduct}/>
             <label>
               {bi("Batch", "التشغيلة")}
               <input
                 required
                 maxLength={100}
-                value={l.batch}
-                onChange={(e) => change(i, "batch", e.target.value)}
+                value={activeLine.batch}
+                onChange={(e) => change(lineIndex, "batch", e.target.value)}
               />
             </label>
             <label>
@@ -187,8 +230,8 @@ export function PurchasingPage() {
               <input
                 type="date"
                 required
-                value={l.expires}
-                onChange={(e) => change(i, "expires", e.target.value)}
+                value={activeLine.expires}
+                onChange={(e) => change(lineIndex, "expires", e.target.value)}
               />
             </label>
             <label>
@@ -198,59 +241,35 @@ export function PurchasingPage() {
                 min="1"
                 step="1"
                 required
-                value={l.quantity}
-                onChange={(e) => change(i, "quantity", e.target.value)}
+                value={activeLine.quantity}
+                onChange={(e) => change(lineIndex, "quantity", e.target.value)}
               />
             </label>
             <label>
-              {bi("Cost per package", "تكلفة العبوة")}
+              {bi("Purchase price per pack (EGP)", "سعر الشراء للعبوة (ج.م.)")}
               <input
                 type="number"
                 min=".01"
                 step=".01"
                 required
-                value={l.cost}
-                onChange={(e) => change(i, "cost", e.target.value)}
+                value={activeLine.cost}
+                onChange={(e) => change(lineIndex, "cost", e.target.value)}
               />
             </label>
-            {lines.length > 1 && (
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => setLines((ls) => ls.filter((_, n) => n !== i))}
-              >
-                {bi("Remove", "حذف")}
-              </button>
-            )}
-          </fieldset>
-        ))}
-        <div className="station-actions">
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => setLines((ls) => [...ls, newLine()])}
-          >
-            {bi("Add item", "إضافة صنف")}
-          </button>
-          <strong>
-            {formatCurrency(
-              lines.reduce(
-                (n, l) => n + Number(l.quantity) * Number(l.cost),
-                0,
-              ),
-            )}
-          </strong>
+          <label>{bi("Retail price per pack (EGP)", "سعر الجمهور للعبوة (ج.م.)")}
+            <input type="number" min=".01" step=".01" required value={activeLine.retail_price}
+              onChange={e => change(lineIndex, "retail_price", e.target.value)} />
+          </label>
+        </fieldset>
+        <div className="purchase-totals">
+          <div><small>{bi("Line cost", "تكلفة البند")}</small><strong>{formatCurrency(Number(activeLine.cost) * Number(activeLine.quantity))}</strong></div>
+          <div><small>{bi("Supplier invoice total", "إجمالي فاتورة المورد")}</small><strong>{formatCurrency(total)}</strong></div>
           <button disabled={busy} className="button button-primary">
             {bi("Post paid invoice", "تسجيل الفاتورة المدفوعة")}
           </button>
         </div>
-      </form>
-      {note && (
-        <p role="status" className="station-notice">
-          {note}
-        </p>
-      )}
-      <section className="station-panel">
+      </form>}
+      {tab === "stock" && <section className="station-panel">
         <h2>{bi("Warehouse stock", "أرصدة المخازن")}</h2>
         <label>
           {bi("Filter by warehouse", "عرض مخزن")}
@@ -269,6 +288,7 @@ export function PurchasingPage() {
                   bi("Warehouse", "المخزن"),
                   bi("Product / batch", "الصنف / التشغيلة"),
                   bi("Invoice / supplier", "الفاتورة / المورد"),
+                  bi("Purchase / retail", "الشراء / الجمهور"),
                   bi("Expiry", "الصلاحية"),
                   bi("Available / received", "المتاح / المستلم"),
                   bi("Move to counter", "صرف لنقطة البيع"),
@@ -289,6 +309,7 @@ export function PurchasingPage() {
                     <td>
                       {l.reference} · {l.supplier}
                     </td>
+                    <td>{formatCurrency(l.cost)} / {l.retail_price == null ? "—" : formatCurrency(l.retail_price)}</td>
                     <td>{l.expires}</td>
                     <td>
                       {l.remaining} / {l.quantity}
@@ -343,20 +364,21 @@ export function PurchasingPage() {
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
     </section>
   );
 }
 
-function ProductPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+function ProductPicker({ value, name, onChange }: { value: string; name: string; onChange: (medicine?: Medicine) => void }) {
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<Medicine[]>([]);
+  const searchField = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const result = await listMedicines(query.trim(), 8, controller.signal);
+        const result = await listMedicines(packageBarcode(query.trim()), 8, controller.signal);
         if (!controller.signal.aborted) { setMatches(result); setError(""); }
       } catch (e) {
         if (!controller.signal.aborted) setError(String(e));
@@ -364,13 +386,26 @@ function ProductPicker({ value, onChange }: { value: string; onChange: (id: stri
     }, 150);
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [query]);
-  return <div>
+  async function pickScan() {
+    const term = packageBarcode(query.trim());
+    if (!term) return;
+    try {
+      const result = await listMedicines(term, 8);
+      if (!searchField.current || packageBarcode(searchField.current.value.trim()) !== term) return;
+      setMatches(result);
+      const exact = result.find(item => item.barcode === term);
+      if (exact) { onChange(exact); setError(""); }
+      else if (!result.length) setError(bi("No matching product", "لا يوجد صنف مطابق"));
+    } catch (err) { setError(String(err)); }
+  }
+  return <div className="purchase-product-picker">
     <label>{bi("Find product by name or barcode", "ابحث باسم الصنف أو الباركود")}
-      <input type="search" maxLength={120} value={query} onChange={e => { setQuery(e.target.value); setMatches([]); onChange(""); }} />
+      <input ref={searchField} type="search" maxLength={120} value={query} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void pickScan(); } }} onChange={e => { setQuery(e.target.value); setMatches([]); onChange(); }} />
     </label>
     <label>{bi("Product", "المنتج")}
-      <select required value={value} onChange={e => onChange(e.target.value)}>
+      <select required value={value} onChange={e => onChange(matches.find(m => String(m.id) === e.target.value))}>
         <option value="">{bi("Select a product", "اختر الصنف")}</option>
+        {value && !matches.some(m => String(m.id) === value) && <option value={value}>{name}</option>}
         {matches.map(m => <option key={m.id} value={m.id}>{m.name} · {m.barcode}</option>)}
       </select>
     </label>

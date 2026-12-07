@@ -1,3 +1,4 @@
+import { PagedSurface } from "../components/PagedSurface";
 import { bi } from "../preferences";
 import { t } from "../i18n";
 import { printDocument } from "../printing";
@@ -42,7 +43,12 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [alert, setAlert] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [resultPage, setResultPage] = useState(0);
+  const [cartPage, setCartPage] = useState(0);
+  const pageSize = 4;
+  const lastCartPage = Math.max(0, Math.ceil(cart.length / pageSize) - 1);
+  const currentCartPage = Math.min(cartPage, lastCartPage);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
@@ -57,6 +63,9 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     checkoutSettings().then(settings=>setTaxRate(settings.tax_rate_percent)).catch(e=>setAlert(String(e)));
   }, []);
   useEffect(() => {
+    setResultPage(0);
+    setCatalog([]);
+    if (!search.trim()) { setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true);
     const timer = window.setTimeout(() => {
@@ -107,6 +116,8 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
       }
       return [...current, { ...medicine, quantity: 1 }];
     });
+    const index = cart.findIndex(line => line.id === medicine.id);
+    setCartPage(Math.floor((index < 0 ? cart.length : index) / pageSize));
     setMessage(medicine.name + t(" added to the current sale."));
     if (clearSearch) setSearch("");
     scannerInput.current?.focus();
@@ -191,7 +202,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     <div className="pos-page page-stack">
       <div className="page-heading pos-heading">
         <div>
-          <p className="eyebrow">{t("COUNTER 02")} <span className="heading-dot">•</span> {t("NEW SALE")}</p>
+
           <h1>{t("Point of sale")}</h1>
           <p className="page-subtitle">{t("Scan a barcode or search the medicine catalog to get started.")}</p>
         </div>
@@ -220,14 +231,6 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
             <button className="button button-primary search-submit" type="submit" aria-label={t("Search medicines")}><Search size={17} /><span>{t("Find medicine")}</span></button>
           </form>
 
-          <div className="catalog-toolbar">
-            <div>
-              <h2>{search ? t("Search results") : t("Quick add")}</h2>
-              <p>{search ? t("Choose the matching medicine") : t("Popular medicines in this pharmacy")}</p>
-            </div>
-            <span className="catalog-count">{visibleMedicines.length} {t("catalog items")}</span>
-          </div>
-
           {alert && (
             <div className="pos-alert pos-alert-error" role="alert">
               <AlertTriangle size={17} />
@@ -242,62 +245,23 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
             </div>
           )}
 
-          {loading ? (
-            <div className="catalog-loading" aria-live="polite">
-              <span className="loading-pulse" />
-              <span>{t("Loading medicines…")}</span>
-            </div>
-          ) : visibleMedicines.length ? (
-            <div className="product-grid">
-              {visibleMedicines.map((medicine) => {
-                const expired = isExpired(medicine.expiry_date);
-                const unavailable = medicine.stock_quantity <= 0 || expired;
-                const cartQuantity = cart.find((line) => line.id === medicine.id)?.quantity ?? 0;
-                return (
-                  <article key={medicine.id} className={"product-card" + (unavailable ? " product-unavailable" : "")}>
-                    <div className="product-card-top">
-                      <span className="product-icon"><MedicineMark form={medicine.dosage_form} /></span>
-                      <span className={"product-stock " + (medicine.stock_quantity <= medicine.min_stock ? "product-stock-low" : "")}>
-                        {expired ? t("Expired") : medicine.stock_quantity <= 0 ? t("Out of stock") : medicine.stock_quantity + t(" in stock")}
-                      </span>
-                    </div>
-                    <div className="product-copy">
-                      <h3>{medicine.name}</h3>
-                      <p>{medicine.dosage} · {medicine.dosage_form}</p>
-                      <span>{medicine.generic_name || medicine.package_unit}</span>
-                    </div>
-                    <div className="product-card-bottom">
-                      <strong>{formatCurrency(medicine.unit_price)}</strong>
-                      <button
-                        type="button"
-                        className={cartQuantity ? "add-product add-product-added" : "add-product"}
-                        disabled={unavailable || cartQuantity >= medicine.stock_quantity}
-                        onClick={() => addToCart(medicine)}
-                        aria-label={t("Add ") + medicine.name + t(" to cart")}
-                      >
-                        {cartQuantity ? <><CheckCircle2 size={15} /> {t("Added (")}{cartQuantity})</> : <><Plus size={16} /> {t("Add")}</>}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="empty-state catalog-empty">
-              <span className="empty-state-icon"><Search size={22} /></span>
-              <strong>{t("No matching medicine")}</strong>
-              <span>{t("Try a different name or scan a barcode from the package.")}</span>
-            </div>
-          )}
+          {search.trim() && <section className="sale-results" aria-label={t("Search results")}>
+            <h2>{t("Search results")}</h2>
+            {loading ? <p role="status">{t("Loading medicines…")}</p> : !visibleMedicines.length ?
+              <p>{t("No matching medicine")}</p> : <>
+                {visibleMedicines.slice(resultPage * pageSize, (resultPage + 1) * pageSize).map(medicine => (
+                  <div className="sale-result" key={medicine.id}>
+                    <div><strong>{medicine.name}</strong><small><bdi>{medicine.barcode}</bdi> · {medicine.stock_quantity} {t("in stock")}</small></div>
+                    <b>{medicine.unit_price ? formatCurrency(medicine.unit_price) : "—"}</b>
+                    <button className="button button-small button-secondary" type="button" disabled={!medicine.stock_quantity || isExpired(medicine.expiry_date) || !medicine.unit_price}
+                      onClick={() => addToCart(medicine)}>{t("Add")}</button>
+                  </div>
+                ))}
+                <SalePages page={resultPage} count={Math.ceil(visibleMedicines.length / pageSize)} change={setResultPage}/>
+              </>}
+          </section>}
 
-          <div className="catalog-tip">
-            <span className="keyboard-tip-icon"><Barcode size={17} /></span>
-            <span><strong>{t("Scanner ready.")}</strong> {t("Most USB barcode readers work like a keyboard. Scan, then press Enter.")}</span>
-            <button type="button" aria-label={t("Clear search")} onClick={() => { setSearch(""); scannerInput.current?.focus(); }}>{t("Clear")} <X size={13} /></button>
-          </div>
-        </section>
-
-        <aside className="cart-panel" aria-label={t("Current sale")}>
+          {!search.trim() && <section className="sale-lines-panel" aria-label={t("Current sale")}>
           <div className="cart-panel-heading">
             <div>
               <p className="eyebrow">{t("ACTIVE TRANSACTION")}</p>
@@ -311,15 +275,9 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
             >{t("Clear")} </button>
           </div>
 
-          <div className="customer-strip">
-            <span className="customer-icon"><UserRound size={17} /></span>
-            <span><strong>{t("Walk-in customer")}</strong><small>{t("Optional details at checkout")}</small></span>
-            <span className="optional-label">{t("OPTIONAL")}</span>
-          </div>
-
           {cart.length ? (
             <div className="cart-lines">
-              {cart.map((line) => (
+              {cart.slice(currentCartPage * pageSize, (currentCartPage + 1) * pageSize).map((line) => (
                 <article key={line.id} className="cart-line">
                   <span className="cart-line-mark"><MedicineMark form={line.dosage_form} /></span>
                   <div className="cart-line-details">
@@ -337,8 +295,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
                   </div>
                 </article>
               ))}
-              <button type="button" className="add-another" onClick={() => scannerInput.current?.focus()}>
-                <Plus size={15} /> {t("Add another medicine")} </button>
+              <SalePages page={currentCartPage} count={lastCartPage + 1} change={setCartPage}/>
             </div>
           ) : (
             <div className="cart-empty">
@@ -347,6 +304,16 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
               <span>{t("Scan or select a medicine to add it to the cart.")}</span>
             </div>
           )}
+
+          </section>}
+        </section>
+        <aside className="cart-panel" aria-label={bi("Payment summary", "ملخص الدفع")}>
+          <div className="cart-panel-heading"><h2>{bi("Payment summary", "ملخص الدفع")}</h2></div>
+          <div className="customer-strip">
+            <span className="customer-icon"><UserRound size={17} /></span>
+            <span><strong>{t("Walk-in customer")}</strong><small>{t("Optional details at checkout")}</small></span>
+            <span className="optional-label">{t("OPTIONAL")}</span>
+          </div>
 
           <div className="cart-summary">
             <div className="summary-row"><span>{t("Subtotal")}</span><strong>{formatCurrency(subtotal)}</strong></div>
@@ -358,18 +325,16 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
             )}
             {taxRate > 0 && <div className="summary-row"><span>{t("Tax (")}{taxRate}%)</span><strong>{formatCurrency(taxAmount)}</strong></div>}
             <div className="summary-row summary-total"><span>{t("Total due")}</span><strong>{formatCurrency(amountDue)}</strong></div>
-            <div className="cart-summary-note"><ShieldCheck size={14} /> {t("Expiry and stock are checked again at checkout.")}</div>
             <button type="button" className="button button-primary checkout-button" disabled={!cart.length} onClick={openCheckout}>
               <span>{t("Continue to payment")}</span><ArrowRight size={17} /><kbd>F2</kbd>
             </button>
-            <p className="checkout-hint">{t("Review the bill, then confirm payment.")}</p>
           </div>
         </aside>
       </div>
 
       {checkoutOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setCheckoutOpen(false)}>
-          <section className="modal-card checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" onMouseDown={(event) => event.stopPropagation()}>
+          <section className="modal-card checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" onMouseDown={(event) => event.stopPropagation()}><PagedSurface>
             <div className="modal-heading">
               <div>
                 <p className="eyebrow">{t("FINAL REVIEW")}</p>
@@ -418,7 +383,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
               </div>
               <p className="secure-checkout-note"><ShieldCheck size={14} /> {t("Stock is reduced only after the sale is saved.")}</p>
             </form>
-          </section>
+          </PagedSurface></section>
         </div>
       )}
 
@@ -431,7 +396,7 @@ function ReceiptDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) {
   const [printError,setPrintError]=useState("");
   return (
     <div className="modal-backdrop receipt-backdrop" role="presentation" onMouseDown={onClose}>
-      <section className="modal-card receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title" onMouseDown={(event) => event.stopPropagation()}>
+      <section className="modal-card receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title" onMouseDown={(event) => event.stopPropagation()}><PagedSurface>
         <div className="receipt-success">
           <span><CheckCircle2 size={24} /></span>
           <div><h2 id="receipt-title">{t("Sale complete")}</h2><p>{t("Invoice")} {sale.invoice_number} {t("is ready.")}</p></div>
@@ -470,9 +435,18 @@ function ReceiptDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) {
           <button className="button button-primary" type="button" onClick={() => printDocument("receipt",document.querySelector(".receipt-sheet")).catch(e=>setPrintError(String(e)))}><Printer size={16} /> {t("Print receipt")}</button>
           {printError&&<span role="alert">{printError}</span>}
         </div>
-      </section>
+      </PagedSurface></section>
     </div>
   );
+}
+
+function SalePages({page, count, change}: {page: number; count: number; change: (page: number) => void}) {
+  if (count <= 1) return null;
+  return <nav className="screen-controls" aria-label={bi("Item pages", "صفحات الأصناف")}>
+    <button type="button" disabled={page === 0} onClick={() => change(page - 1)}>{bi("Previous", "السابق")}</button>
+    <span>{page + 1} / {count}</span>
+    <button type="button" disabled={page + 1 >= count} onClick={() => change(page + 1)}>{bi("Next", "التالي")}</button>
+  </nav>;
 }
 
 function MedicineMark({ form }: { form: string }) {

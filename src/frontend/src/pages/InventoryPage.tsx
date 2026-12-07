@@ -1,3 +1,4 @@
+import { PagedSurface } from "../components/PagedSurface";
 import { t } from "../i18n";
 import { Archive, Barcode, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Printer, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -38,7 +39,13 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   const [revision, setRevision] = useState(0);
   const [matched, setMatched] = useState(0);
   const [summary, setSummary] = useState({total: 0, units: 0, low: 0, expiring: 0});
-  const pageSize = 50;
+  const rowsThatFit = () => Math.max(2, Math.min(25, Math.floor((window.innerHeight - 318) / 70)));
+  const [pageSize, setPageSize] = useState(rowsThatFit);
+  useEffect(() => {
+    function resize() { setPageSize(rowsThatFit()); setOffset(0); }
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
   const [filter, setFilter] = useState<InventoryFilter>("All medicines");
   const [showMedicineForm, setShowMedicineForm] = useState(false);
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
@@ -111,7 +118,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       }
     }, search ? 180 : 0);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [search, filter, offset, revision]);
+  }, [search, filter, offset, revision, pageSize]);
 
   useEffect(() => {
     if (!labelMedicine || !barcodePreview.current) return;
@@ -380,7 +387,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
             aria-modal="true"
             aria-labelledby="medicine-form-title"
             onMouseDown={(event) => event.stopPropagation()}
-          >
+          ><PagedSurface>
             <div className="modal-heading">
               <div>
                 <p className="eyebrow">{t("CATALOG MANAGEMENT")}</p>
@@ -417,14 +424,14 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                 <button className="button button-primary" type="submit" disabled={saving}>{saving ? t("Saving…") : editingMedicine ? t("Save changes") : t("Save medicine")}</button>
               </div>
             </form>
-          </section>
+          </PagedSurface></section>
         </div>
       )}
 
       {labelMedicine && (
         <>
           <div className="modal-backdrop" role="presentation" onMouseDown={() => setLabelMedicine(null)}>
-            <section className="modal-card label-modal" role="dialog" aria-modal="true" aria-labelledby="label-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
+            <section className="modal-card label-modal" role="dialog" aria-modal="true" aria-labelledby="label-dialog-title" onMouseDown={(event) => event.stopPropagation()}><PagedSurface>
               <div className="modal-heading">
                 <div>
                   <p className="eyebrow">{t("INVENTORY LABELS")}</p>
@@ -451,7 +458,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                   </button>
                 </div>
               </div>
-            </section>
+            </PagedSurface></section>
           </div>
           {createPortal(
             <div className="label-print-sheet" aria-hidden="true">

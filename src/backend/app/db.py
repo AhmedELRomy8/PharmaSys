@@ -26,6 +26,12 @@ async def create_schema() -> None:
         await connection.run_sync(Base.metadata.create_all)
         await connection.run_sync(_add_cost_snapshot_columns)
         await connection.run_sync(_allow_unreceived_products)
+        await connection.run_sync(_add_lot_retail_price)
+
+
+def _add_lot_retail_price(connection: Connection) -> None:
+    if "retail_price" not in {c["name"] for c in inspect(connection).get_columns("purchase_lots")}:
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ADD COLUMN retail_price NUMERIC(12, 2)")
 
 
 def _allow_unreceived_products(connection: Connection) -> None:
