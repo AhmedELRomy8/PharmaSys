@@ -4,11 +4,11 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CatalogUser, InventoryUser
+from app.api.dependencies import CatalogUser, InventoryUser, SalesUser
 from app.operations_models import Purchase, PurchaseLot, Warehouse
 from app.db import get_session
 from app.repositories.medicine_repository import SQLAlchemyMedicineRepository
-from app.schemas import MedicineRead
+from app.schemas import MedicineRead, POSAlternativesPage
 from app.services.catalog_service import CatalogService
 
 router = APIRouter(prefix="/medicines", tags=["Medicine catalog"])
@@ -37,6 +37,24 @@ async def search_medicines(
 ) -> list[MedicineRead]:
     medicines = await CatalogService(SQLAlchemyMedicineRepository(session)).search(user, search, limit)
     return [MedicineRead.model_validate(medicine) for medicine in medicines]
+
+
+@router.get("/{medicine_id}/pos-alternatives", response_model=POSAlternativesPage)
+async def pos_alternatives(
+    medicine_id: int,
+    user: SalesUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> POSAlternativesPage:
+    matches = await SQLAlchemyMedicineRepository(session).pos_alternatives(user.pharmacy_id, medicine_id, offset, limit + 1)
+    rows = matches or []
+    return POSAlternativesPage(
+        items=[MedicineRead.model_validate(row) for row in rows[:limit]],
+        has_more=len(rows) > limit,
+        composition_known=matches is not None,
+    )
+
 
 @router.get("/{medicine_id}/label-lots")
 async def label_lots(medicine_id: int, user: InventoryUser, session: Annotated[AsyncSession, Depends(get_session)]):

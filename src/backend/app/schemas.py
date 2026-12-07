@@ -134,6 +134,12 @@ class MedicineRead(MedicineCreate):
     model_config = ConfigDict(from_attributes=True)
 
 
+class POSAlternativesPage(BaseModel):
+    items: list[MedicineRead]
+    has_more: bool
+    composition_known: bool
+
+
 class SaleLineCreate(BaseModel):
     medicine_id: int
     quantity: int = Field(gt=0, le=999)

@@ -41,6 +41,29 @@ class SQLAlchemyMedicineRepository:
         result = await self.session.execute(query.order_by((Medicine.stock_quantity > 0).desc(), Medicine.name, Medicine.id).limit(limit))
         return list(result.scalars().all())
 
+    async def pos_alternatives(self, pharmacy_id: str, medicine_id: int, offset: int, limit: int) -> list[Medicine] | None:
+        scope = self._query(pharmacy_id)
+        source = await self.session.scalar(scope.where(Medicine.id == medicine_id))
+        if source is None:
+            raise DomainError(404, "Product was not found.")
+        if not source.composition:
+            return None
+        query = scope.where(
+            Medicine.id != source.id,
+            Medicine.composition == source.composition,
+            Medicine.stock_quantity > 0,
+            Medicine.expiry_date > pharmacy_today(),
+            Medicine.unit_price > 0,
+        )
+        # Many imported packages only record strength/form in the trade name. Keep those
+        # available for pharmacist review but exclude explicit conflicts in structured fields.
+        for column, value in ((Medicine.dosage, source.dosage), (Medicine.dosage_form, source.dosage_form)):
+            if value and value.strip():
+                recorded = func.lower(func.trim(column))
+                query = query.where(or_(recorded == "", recorded == value.strip().lower()))
+        rows = await self.session.scalars(query.order_by(Medicine.name, Medicine.id).offset(offset).limit(limit))
+        return list(rows)
+
     async def inventory_page(self, pharmacy_id, search, view, offset, limit, field="all"):
         today = pharmacy_today()
         valid = Medicine.expiry_date > today

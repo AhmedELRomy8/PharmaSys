@@ -141,6 +141,17 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
 .inventory-search-field {background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-radius:6px;padding:5px;max-width:100%}
 .inventory-heading .heading-actions,.inventory-toolbar {flex-wrap:wrap}
 .station-scroll td small {display:block;color:var(--ink-soft)}
+.pos-alternatives {position:fixed;inset:0;margin:auto;width:min(660px,calc(100% - 24px));max-height:calc(100dvh - 28px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:start}
+.pos-alternatives::backdrop {background:rgba(20,43,55,.48)}
+.pos-alternatives h2 {font-size:20px;font-weight:700}
+.pos-alternatives p {margin-block:12px;font-size:14px;color:var(--ink-soft)}
+.alternative-source {display:grid;gap:2px;padding:12px;margin-block-start:12px;background:var(--primary-soft);border-radius:8px;overflow-wrap:anywhere}
+.alternative-source span,.alternative-list small {display:block;color:var(--ink-soft);font-size:13px}
+.alternative-list {list-style:none;margin:0;padding:0}
+.alternative-list li {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding-block:12px;border-top:1px solid var(--line)}
+.alternative-list strong {overflow-wrap:anywhere}
+.alternative-list li>bdi {font-variant-numeric:tabular-nums;font-weight:650}
+@media(max-width:520px){.alternative-list li{grid-template-columns:1fr auto}.alternative-list li>div{grid-column:1/-1}}
 .account-dialog {width:min(100%,540px);text-align:start}
 .account-dialog form,.account-results {display:grid;gap:10px}
 .account-results {max-height:42vh;overflow:auto}
