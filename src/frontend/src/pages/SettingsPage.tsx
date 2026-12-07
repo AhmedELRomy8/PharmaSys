@@ -146,6 +146,23 @@ export function SettingsPage({ admin }: { admin: boolean }) {
             </label>
           ))}
           <label>
+            {bi("Print sales receipts", "طباعة فاتورة البيع")}
+            <select
+              value={prefs.autoPrintReceipt ? "automatic" : "manual"}
+              onChange={(e) => setPrefs({ autoPrintReceipt: e.target.value === "automatic" })}
+            >
+              <option value="manual">{bi("On request", "عند الطلب")}</option>
+              <option value="automatic">{bi("Automatically after each sale", "تلقائيًا بعد كل بيع")}</option>
+            </select>
+          </label>
+          <label>
+            {bi("Receipt language", "لغة الفاتورة")}
+            <select value={prefs.receiptLanguage} onChange={e => setPrefs({receiptLanguage: e.target.value as typeof prefs.receiptLanguage})}>
+              <option value="ar" lang="ar">العربية</option>
+              <option value="en" lang="en">English</option>
+            </select>
+          </label>
+          <label>
             {bi("Receipt paper", "ورق الفاتورة")}
             <select
               value={prefs.receiptSize}
@@ -180,6 +197,9 @@ export function SettingsPage({ admin }: { admin: boolean }) {
             </select>
           </label>
         </div>
+        {window.pharmasys && prefs.autoPrintReceipt && !prefs.receiptPrinter && (
+          <p>{bi("Automatic receipts use the default Windows printer.", "الفواتير التلقائية بتتطبع على طابعة ويندوز الافتراضية.")}</p>
+        )}
         {window.pharmasys && (
           <button className="button button-secondary" onClick={refresh}>
             {bi("Refresh printers", "تحديث الطابعات")}
