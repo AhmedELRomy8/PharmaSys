@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from app.api.dependencies import AdminUser
+from app.api.dependencies import SettingsAdmin, StockEditor
 from app.core.config import settings
 from app.core.errors import DomainError
 from app.db import engine, get_session
@@ -37,7 +37,7 @@ def pack_index():
 
 
 @router.get("/packs")
-async def lookup(barcode: str, user: AdminUser, db: DB):
+async def lookup(barcode: str, user: StockEditor, db: DB):
     code = barcode.strip()
     med = await db.scalar(
         select(Medicine).where(Medicine.pharmacy_id == user.pharmacy_id, Medicine.barcode == code)
@@ -68,7 +68,7 @@ async def lookup(barcode: str, user: AdminUser, db: DB):
 
 @router.post("/packs/import")
 async def import_packs(
-    user: AdminUser,
+    user: SettingsAdmin,
     db: DB,
     content: Annotated[str, Body(media_type="text/plain", max_length=2000000)],
 ):
@@ -117,7 +117,7 @@ def snapshot(source):
 
 
 @router.get("/backup")
-async def backup(user: AdminUser):
+async def backup(user: SettingsAdmin):
     if (
         not settings.allow_local_backup
         or user.pharmacy_id != settings.default_pharmacy_id

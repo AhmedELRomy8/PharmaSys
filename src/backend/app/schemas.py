@@ -5,6 +5,9 @@ from typing import Annotated, Literal
 from pydantic import AliasChoices, AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 
+from app.core.access import Permission
+
+
 def normalize_username(value: str) -> str:
     name = value.strip().lower()
     if not 1 <= len(name) <= 80 or not all(c.isalnum() or c in "._-" for c in name):
@@ -23,6 +26,7 @@ NewPassword = Annotated[str, Field(min_length=8, max_length=72), AfterValidator(
 
 
 class UserRead(BaseModel):
+    permissions: list[Permission]
     id: int
     username: str
     full_name: str
@@ -32,6 +36,7 @@ class UserRead(BaseModel):
 
 
 class StaffRead(UserRead):
+    default_permissions: list[Permission]
     is_active: bool
 
 
@@ -51,6 +56,7 @@ class StaffCreate(BaseModel):
 
 
 class StaffUpdate(BaseModel):
+    permissions: list[Permission] | None = None
     username: Username | None = None
     full_name: str | None = Field(default=None, min_length=2, max_length=160)
     password: NewPassword | None = None

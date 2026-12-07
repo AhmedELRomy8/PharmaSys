@@ -484,5 +484,8 @@
   "Create a staff account for this pharmacy.": "أنشئ حساب موظف لهذه الصيدلية.",
   "Sign in with your pharmacy username and password.": "ادخل باسم المستخدم وكلمة المرور الخاصين بك.",
   "Username or password is incorrect.": "اسم المستخدم أو كلمة المرور غير صحيحة.",
-  "An account with this username already exists.": "اسم المستخدم مسجّل بالفعل."
+  "An account with this username already exists.": "اسم المستخدم مسجّل بالفعل.",
+  "You do not have permission for this action.": "ليس لديك صلاحية لتنفيذ هذه العملية.",
+  "Stock management requires inventory access.": "فعّل شاشة المخزون أولًا لتعديل الأصناف والجرد.",
+  "Keep team access on your own administrator account.": "احتفظ بصلاحية إدارة الفريق لحساب المدير الخاص بك."
 }

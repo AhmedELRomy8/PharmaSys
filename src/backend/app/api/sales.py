@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CurrentUser
+from app.api.dependencies import SalesUser
 from app.db import get_session
 from app.repositories.medicine_repository import SQLAlchemyMedicineRepository
 from app.repositories.sale_repository import SQLAlchemySaleRepository
@@ -15,14 +15,14 @@ router = APIRouter(prefix="/sales", tags=["Point of sale"])
 
 
 @router.get("/settings", response_model=CheckoutSettingsRead)
-async def checkout_settings() -> CheckoutSettingsRead:
+async def checkout_settings(user: SalesUser) -> CheckoutSettingsRead:
     return CheckoutSettingsRead(tax_rate_percent=settings.tax_rate_percent)
 
 
 @router.post("", response_model=SaleRead, status_code=201)
 async def checkout(
     request: SaleCreate,
-    user: CurrentUser,
+    user: SalesUser,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> SaleRead:
     sale = await SaleService(

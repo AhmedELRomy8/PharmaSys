@@ -1,7 +1,9 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
+from app.core.access import effective_permissions
+
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -14,6 +16,16 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     pharmacy_id: Mapped[str] = mapped_column(String(80), index=True)
+    permission_overrides: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
+
+    @property
+    def permissions(self) -> list[str]:
+        return effective_permissions(self.role, self.permission_overrides)
+
+    @property
+    def default_permissions(self) -> list[str]:
+        return effective_permissions(self.role, None)
+
     legacy_email: Mapped[str | None] = mapped_column(String(255))
     username: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(160))

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import AdminUser
+from app.api.dependencies import ReportsUser
 from app.db import get_session
 from app.repositories.report_repository import SQLAlchemyReportingRepository
 from app.schemas import SalesReportRead
@@ -16,7 +16,7 @@ router = APIRouter(prefix="/reports", tags=["Sales reports"])
 
 @router.get("/sales", response_model=SalesReportRead)
 async def sales_report(
-    admin: AdminUser,
+    admin: ReportsUser,
     session: Annotated[AsyncSession, Depends(get_session)],
     start_date: Annotated[date, Query(description="First pharmacy-local date in the report")],
     end_date: Annotated[date, Query(description="Last pharmacy-local date in the report")],
@@ -26,7 +26,7 @@ async def sales_report(
 
 @router.get("/sales.csv", response_class=Response)
 async def sales_report_download(
-    admin: AdminUser,
+    admin: ReportsUser,
     session: Annotated[AsyncSession, Depends(get_session)],
     start_date: Annotated[date, Query(description="First pharmacy-local date in the report")],
     end_date: Annotated[date, Query(description="Last pharmacy-local date in the report")],

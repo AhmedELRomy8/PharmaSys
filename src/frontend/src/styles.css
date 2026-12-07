@@ -246,7 +246,6 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .pharmacy-name { display: grid; min-width: 0; flex: 1; gap: 3px; }
 .pharmacy-name strong { overflow: hidden; color: light-dark(#3b5666, #e5eff4); font-size: 10px; font-weight: 680; text-overflow: ellipsis; white-space: nowrap; }
 .pharmacy-name small { color: light-dark(#8a9aa2, #87ddd5); font-size: 9px; }
-.switcher-chevron { color: light-dark(#8fa0a8, #87ddd5); font-size: 17px; }
 .nav-section-label { margin: 0 10px 8px; color: light-dark(#a0acb2, #87ddd5); font-size: 9px; font-weight: 750; letter-spacing: 0.11em; }
 .primary-navigation { display: grid; gap: 3px; }
 .nav-item { position: relative; display: flex; width: 100%; min-height: 43px; align-items: center; gap: 11px; padding: 0 11px; border: 1px solid transparent; border-radius: 7px; color: light-dark(#657b88, #b8cad2); background: transparent; font-size: 12px; font-weight: 550; text-align: start; cursor: pointer; transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; }
@@ -283,7 +282,6 @@ kbd { display: inline-flex; min-width: 21px; min-height: 18px; align-items: cent
 .user-menu-copy { display: grid; gap: 3px; }
 .user-menu-copy strong { color: light-dark(#415c6b, #b8cad2); font-size: 10px; font-weight: 650; }
 .user-menu-copy small { color: light-dark(#8b9ba3, #87ddd5); font-size: 9px; }
-.user-menu > .switcher-chevron { margin-left: 4px; font-size: 14px; }
 .page-content { width: min(100%, 1600px); margin: 0 auto; padding: 28px 30px 42px; }
 .workspace-preview { display: flex; min-height: 370px; flex-direction: column; align-items: flex-start; justify-content: center; padding: 32px; border: 1px solid light-dark(#e4ebed, #30434e); border-radius: 11px; background: light-dark(#fff, #192d38); }
 .workspace-preview h1 { margin: 8px 0; color: light-dark(#193b4e, #e5eff4); font-size: 25px; letter-spacing: -0.04em; }
@@ -677,7 +675,7 @@ kbd { display: inline-flex; min-width: 21px; min-height: 18px; align-items: cent
   .search-shortcut { min-width: 38px; width: 38px; justify-content: center; padding: 0; }
   .search-shortcut span, .search-shortcut kbd { display: none; }
   .notification-button { width: 36px; }
-  .user-menu-copy, .user-menu > .switcher-chevron { display: none; }
+  .user-menu-copy { display: none; }
   .page-content { padding: 21px 15px 86px; }
   .page-stack { gap: 15px; }
   .page-heading { align-items: flex-start; }

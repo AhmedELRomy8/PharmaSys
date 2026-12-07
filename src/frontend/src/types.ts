@@ -1,13 +1,18 @@
+export type PageKey = "dashboard" | "pos" | "inventory" | "staff" | "shifts" | "reports" | "purchasing" | "treasury" | "settings";
+export type Permission = PageKey | "inventory_manage";
+
 export type Role = "ADMIN" | "STAFF";
 
 export interface User {
   id: number;
+  permissions: Permission[];
   username: string;
   full_name: string;
   role: Role;
 }
 
 export interface StaffMember extends User {
+  default_permissions: Permission[];
   is_active: boolean;
 }
 
@@ -19,6 +24,7 @@ export interface NewStaffMember {
 }
 
 export interface StaffUpdate {
+  permissions?: Permission[] | null;
   username?: string;
   full_name?: string;
   password?: string;

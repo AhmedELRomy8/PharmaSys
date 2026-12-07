@@ -125,3 +125,17 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
 #print-job .print-label .label-expiry { flex: none; color: black; font: 600 7pt/1.35 "Noto Sans Arabic Variable", Arial, sans-serif; }
 #print-job .print-label svg { flex: 0 0 10mm; height: 10mm; width: calc(100% - 2mm); }
 #print-job .print-label code { flex: none; color: black; line-height: 1.1; direction: ltr; }
+
+dialog.access-dialog { position: fixed; inset: 0; margin: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); color: var(--ink); background: var(--surface); overflow: auto; }
+.access-dialog::backdrop { background: rgb(12 30 40 / .48); }
+.access-dialog form { padding: 16px 20px; }
+.access-dialog fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.access-dialog legend { margin-bottom: 10px; font-weight: 650; }
+.access-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 6px; }
+.access-dialog label { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.access-dialog label:has(input:checked) { background: var(--primary-soft); border-color: var(--primary); }
+.access-dialog label:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+.access-dialog input { width: 16px; height: 16px; accent-color: var(--primary); flex: none; }
+.stock-access-option, .access-dialog fieldset > button { margin-block-start: 10px; }
+.access-dialog fieldset p { margin-block: 10px; color: var(--ink-soft); }
+.dashboard-grid:has(> :only-child) { grid-template-columns: minmax(0,1fr); }

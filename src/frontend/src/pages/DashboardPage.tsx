@@ -7,10 +7,11 @@ import { formatCompactCurrency, formatTime } from "../format";
 import type { DashboardSummary, Medicine } from "../types";
 
 interface DashboardPageProps {
+  canOpenInventory: boolean;
   onOpenInventory: () => void;
 }
 
-export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
+export function DashboardPage({ onOpenInventory, canOpenInventory }: DashboardPageProps) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
@@ -21,7 +22,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
   const refresh = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
     setError("");
-    const [dashboardResult, catalogResult] = await Promise.allSettled([dashboardSummary(), inventoryPage("", "attention", 0, 5)]);
+    const [dashboardResult, catalogResult] = await Promise.allSettled([dashboardSummary(), canOpenInventory ? inventoryPage("", "attention", 0, 5) : Promise.resolve({items: []})]);
     const failures: string[] = [];
     if (dashboardResult.status === "fulfilled") {
       setSummary(dashboardResult.value);
@@ -37,7 +38,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
     }
     setError(failures.join(" "));
     setLoading(false);
-  }, []);
+  }, [canOpenInventory]);
 
   useEffect(() => {
     void refresh();
@@ -69,8 +70,8 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
           <span className="dashboard-updated" aria-live="polite">{updatedAt ? `${t("Updated")} ${formatTime(updatedAt.toISOString())}` : loading ? t("Updating dashboard…") : t("Update unavailable")}</span>
           <button className="button button-secondary" type="button" onClick={() => void refresh()} disabled={loading}>
             <RefreshCw size={15} className={loading ? "dashboard-refreshing" : ""} /> {t("Refresh")} </button>
-          <button className="button button-secondary" type="button" onClick={onOpenInventory}>
-            <Pill size={16} /> {t("Open inventory")} </button>
+          {canOpenInventory && <button className="button button-secondary" type="button" onClick={onOpenInventory}>
+            <Pill size={16} /> {t("Open inventory")} </button>}
         </div>
       </div>
 
@@ -152,7 +153,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
           )}
         </section>
 
-        <section className="panel attention-panel">
+        {canOpenInventory && <section className="panel attention-panel">
           <div className="panel-heading">
             <div>
               <h2>{t("Needs attention")}</h2>
@@ -202,7 +203,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
           )}
           <div className="attention-footnote">
             <ArrowUpRight size={15} />{t("Alerts are calculated from the current catalog.")} </div>
-        </section>
+        </section>}
       </div>
     </div>
   );
