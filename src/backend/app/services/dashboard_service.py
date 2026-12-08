@@ -3,7 +3,7 @@ from datetime import timedelta
 from app.core.clock import pharmacy_today
 from app.models import User
 from app.repositories.contracts import DashboardRepository, SaleRepository
-from app.schemas import DashboardSummary
+from app.schemas import DashboardSummary, RankedMedicine
 
 
 class DashboardService:
@@ -20,7 +20,9 @@ class DashboardService:
         )
         revenue, count = await self.sales.totals_for_day(user.pharmacy_id, today, today)
         recent = await self.sales.recent_for_pharmacy(user.pharmacy_id)
+        ranked = await self.dashboard.top_medicines(user.pharmacy_id, today)
         return DashboardSummary(
+            top_medicines=[RankedMedicine(medicine_id=mid, name=name, packs_sold=packs) for mid, name, packs in ranked],
             sales_today=revenue,
             orders_today=count,
             items_in_stock=stock,
