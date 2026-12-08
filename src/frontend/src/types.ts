@@ -99,6 +99,7 @@ export interface Sale {
 }
 
 export interface DashboardSummary {
+  top_medicines: { medicine_id: number; name: string; packs_sold: number }[];
   sales_today: number;
   orders_today: number;
   items_in_stock: number;
