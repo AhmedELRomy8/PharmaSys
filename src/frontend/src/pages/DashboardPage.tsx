@@ -1,4 +1,4 @@
-import { locale } from "../preferences";
+import { bi, locale } from "../preferences";
 import { t } from "../i18n";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Clock3, PackageCheck, Pill, ReceiptText, RefreshCw, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -203,6 +203,24 @@ export function DashboardPage({ onOpenInventory, canOpenInventory }: DashboardPa
           )}
           <div className="attention-footnote">
             <ArrowUpRight size={15} />{t("Alerts are calculated from the current catalog.")} </div>
+        </section>}
+
+        {summary && <section className="panel" aria-labelledby="top-medicines-heading">
+          <div className="panel-heading">
+            <div>
+              <h2 id="top-medicines-heading">{bi("Top medicines today", "الأصناف الأكثر مبيعًا اليوم")}</h2>
+              <p>{bi("Today's sales in equivalent packs, after returns", "صافي مبيعات اليوم محسوبًا بالعبوات الكاملة بعد المرتجعات")}</p>
+            </div>
+          </div>
+          {summary.top_medicines.length ? <div className="table-wrap">
+            <table className="data-table">
+              <thead><tr><th scope="col">{bi("Medicine", "الصنف")}</th><th scope="col" className="align-right">{bi("Packs sold", "العبوات المباعة")}</th></tr></thead>
+              <tbody>{summary.top_medicines.map(item => <tr key={item.medicine_id}>
+                <td><bdi>{item.name}</bdi></td>
+                <td className="align-right"><bdi>{item.packs_sold.toLocaleString(locale(), {maximumFractionDigits: 6})}</bdi></td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p className="empty-state compact-empty">{bi("No net sales today.", "لا يوجد صافي مبيعات اليوم.")}</p>}
         </section>}
       </div>
     </div>
