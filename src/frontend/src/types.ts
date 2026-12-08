@@ -141,6 +141,14 @@ export interface CheckoutSettings {
   tax_rate_percent: number;
 }
 
+export interface StaffWorkingTime {
+  user_id: number;
+  username: string;
+  full_name: string;
+  closed_shifts: number;
+  total_seconds: number;
+}
+
 export interface ShiftRecord {
   id: number;
   user_id: number;

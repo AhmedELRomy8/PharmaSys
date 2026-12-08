@@ -1,9 +1,10 @@
 import { t } from "../i18n";
+import { bi, locale } from "../preferences";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { BadgeCheck, Clock3, Coins, LogIn, LogOut, RefreshCw, ReceiptText, Wallet } from "lucide-react";
-import { currentShift, endShift, listShifts, startShift } from "../api";
+import { currentShift, endShift, listShifts, staffWorkedHours, startShift } from "../api";
 import { formatCurrency, formatDateTime } from "../format";
-import type { ShiftRecord, User } from "../types";
+import type { ShiftRecord, StaffWorkingTime, User } from "../types";
 
 interface ShiftPageProps {
   user: User;
@@ -12,6 +13,7 @@ interface ShiftPageProps {
 export function ShiftPage({ user }: ShiftPageProps) {
   const [active, setActive] = useState<ShiftRecord | null>(null);
   const [records, setRecords] = useState<ShiftRecord[]>([]);
+  const [workedHours, setWorkedHours] = useState<StaffWorkingTime[]>([]);
   const [openingCash, setOpeningCash] = useState("0.00");
   const [countedCash, setCountedCash] = useState("");
   const [loading, setLoading] = useState(true);
@@ -23,12 +25,14 @@ export function ShiftPage({ user }: ShiftPageProps) {
   const refresh = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true);
     try {
-      const [current, history] = await Promise.all([
+      const [current, history, hours] = await Promise.all([
         currentShift(),
         user.role === "ADMIN" ? listShifts() : Promise.resolve([]),
+        user.role === "ADMIN" ? staffWorkedHours() : Promise.resolve([]),
       ]);
       setActive(current);
       setRecords(history);
+      setWorkedHours(hours);
       setError("");
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : t("Could not load shift information."));
@@ -173,6 +177,28 @@ export function ShiftPage({ user }: ShiftPageProps) {
             <ShiftMetric icon={<BadgeCheck size={17} />} label={t("Cash difference")} value={formatCurrency(summary.variance)} detail={t("Net variance on closed shifts")} />
           </section>
 
+          <section className="panel shift-history-panel" aria-labelledby="worked-hours-title">
+            <div className="shift-panel-heading">
+              <h2 id="worked-hours-title">{bi("Total hours by employee", "إجمالي ساعات العمل لكل موظف")}</h2>
+              <span>{bi("All closed shifts", "كل الورديات المغلقة")}</span>
+            </div>
+            {workedHours.length ? <div className="table-wrap">
+              <table className="data-table">
+                <thead><tr>
+                  <th scope="col">{t("Team member")}</th>
+                  <th scope="col">{bi("Closed shifts", "الورديات المغلقة")}</th>
+                  <th scope="col">{bi("Worked time", "مدة العمل")}</th>
+                </tr></thead>
+                <tbody>{workedHours.map(row => <tr key={row.user_id}>
+                  <td><strong><bdi>{row.full_name}</bdi></strong><small className="shift-invoice-count"><bdi>{row.username}</bdi></small></td>
+                  <td>{row.closed_shifts.toLocaleString(locale())}</td>
+                  <td>{formatWorkedTime(row.total_seconds)}</td>
+                </tr>)}</tbody>
+              </table>
+            </div> : <p className="empty-state compact-empty" role="status">{loading ? t("Loading shift history…")
+              : error ? t("Could not load shift information.") : bi("No closed shifts yet.", "لا توجد ورديات مغلقة بعد.")}</p>}
+          </section>
+
           <section className="panel shift-history-panel">
             <div className="shift-panel-heading">
               <div><h2>{t("Staff shift log")}</h2><p>{t("Review attendance, cash activity, and drawer differences for this pharmacy.")}</p></div>
@@ -214,6 +240,13 @@ export function ShiftPage({ user }: ShiftPageProps) {
 
 function ShiftMetric({ icon, label, value, detail }: { icon: ReactNode; label: string; value: string; detail: string }) {
   return <article className="inventory-summary-tile shift-metric"><span className="shift-metric-label">{icon}{label}</span><strong>{value}</strong><small>{detail}</small></article>;
+}
+
+function formatWorkedTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const hoursText = Math.floor(minutes / 60).toLocaleString(locale());
+  const minutesText = (minutes % 60).toLocaleString(locale(), { minimumIntegerDigits: 2 });
+  return bi(`${hoursText}h ${minutesText}m`, `${hoursText} س ${minutesText} د`);
 }
 
 function formatElapsed(startedAt: string, now: number): string {

@@ -12,6 +12,7 @@ import type {
   StaffMember,
   StaffUpdate,
   ShiftRecord,
+  StaffWorkingTime,
   SalesReport,
   User,
 } from "./types";
@@ -219,6 +220,10 @@ export function checkoutSettings(): Promise<CheckoutSettings> {
 
 export function currentShift(): Promise<ShiftRecord | null> {
   return request<ShiftRecord | null>("/shifts/current");
+}
+
+export function staffWorkedHours(): Promise<StaffWorkingTime[]> {
+  return request<StaffWorkingTime[]>("/shifts/worked-hours");
 }
 
 export function listShifts(): Promise<ShiftRecord[]> {
