@@ -153,6 +153,25 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
 .alternative-list li>bdi {font-variant-numeric:tabular-nums;font-weight:650}
 @media(max-width:520px){.alternative-list li{grid-template-columns:1fr auto}.alternative-list li>div{grid-column:1/-1}}
 .account-dialog {width:min(100%,540px);text-align:start}
+.receipt-language-select {display:grid;gap:4px;font-weight:600}
+.thermal-preview>.receipt-language-select {width:fit-content;margin-block:8px}
+.receipt-language-select select,.report-print-options select {background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:6px;min-height:36px;padding-inline:8px}
+.report-print-options {padding:14px 18px}
+.report-print-options h2 {margin:0 0 8px;font-size:18px}
+.report-print-options fieldset {margin:0;padding:0;border:0;min-width:0;display:flex;align-items:end;flex-wrap:wrap;gap:8px 16px}
+.report-print-options label {display:grid;gap:4px}
+.report-print-options .report-section-choices {align-items:center}
+.report-section-choices legend {margin-block-end:4px}
+.report-section-choices label {display:flex;align-items:center;gap:5px;min-height:34px}
+#print-job .report-paper {color:#111;background:white;font:10pt/1.4 "Noto Sans Arabic Variable",Arial,sans-serif}
+#print-job .report-paper h1 {font-size:17pt}
+#print-job .report-paper h2 {font-size:13pt;margin:6mm 0 2mm;break-after:avoid}
+#print-job .report-paper table {width:100%;min-width:0;border-collapse:collapse;font:inherit}
+#print-job .report-paper :is(th,td) {color:#111;text-align:start;border-bottom:1px solid #bbb;padding:1.5mm;white-space:normal;overflow-wrap:anywhere}
+@media print {
+  html:has(#print-job[data-kind="report"]), body.has-print-job:has(#print-job[data-kind="report"]) {height:auto!important;max-height:none!important;overflow:visible!important}
+  #print-job[data-kind="report"] {width:100%;padding:0}
+}
 .account-dialog form,.account-results {display:grid;gap:10px}
 .account-results {max-height:42vh;overflow:auto}
 .account-result,.customer-picker {text-align:start;cursor:pointer}

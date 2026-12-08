@@ -62,5 +62,5 @@ export const subscribePrefs = (update: () => void) => {
 export const locale = (language = prefs.language) => (language === "ar" ? "ar-EG" : "en-EG");
 export const bi = (en: string, ar: string) =>
   prefs.language === "ar" ? ar : en;
-export const receiptText = (en: string, ar: string) =>
-  prefs.receiptLanguage === "ar" ? ar : en;
+export const receiptText = (en: string, ar: string, language = prefs.receiptLanguage) =>
+  language === "ar" ? ar : en;

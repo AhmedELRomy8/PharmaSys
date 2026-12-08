@@ -3,44 +3,9 @@ import { request } from "../api";
 import { bi } from "../preferences";
 import { formatCurrency, formatDateTime } from "../format";
 import { printDocument } from "../printing";
+import { printMovement } from "../reportPrinting";
 
-type Row = {
-  at: string;
-  kind: string;
-  reference: string;
-  actor: string;
-  safe: number;
-  drawer: number;
-  card: number;
-};
-type Handover = {
-  id: number;
-  actor: string;
-  expected: number;
-  counted: number;
-  variance: number;
-  note: string | null;
-  reviewer: string | null;
-};
-type Report = {
-  opening: number;
-  closing: number;
-  rows: Row[];
-  handovers: Handover[];
-};
-const arabic: Record<string, string> = {
-  Sale: "بيع",
-  "Account payment": "تحصيل حساب عميل",
-  "Account refund": "رد نقدي لعميل آجل",
-  "Customer return": "مرتجع بيع",
-  "Supplier return": "مرتجع مورد",
-  Purchase: "شراء",
-  "Cash in": "قبض",
-  "Cash out": "صرف",
-  "Drawer float": "عهدة افتتاح",
-  "Drawer handover": "تسليم درج",
-  "Drawer variance": "فرق الجرد",
-};
+import { movementLabel, movementLabels, type TreasuryReport } from "../treasuryReport";
 const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Cairo",
@@ -51,7 +16,7 @@ const today = () =>
 export function TreasuryPage() {
   const [start, setStart] = useState(today);
   const [end, setEnd] = useState(today);
-  const [report, setReport] = useState<Report | null>(null);
+  const [report, setReport] = useState<TreasuryReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [kind, setKind] = useState("");
@@ -63,7 +28,7 @@ export function TreasuryPage() {
     setError("");
     setReport(null);
     try {
-      const r = await request<Report>(
+      const r = await request<TreasuryReport>(
         "/operations/movements?" + new URLSearchParams({ start, end }),
       );
       if (id === serial.current) setReport(r);
@@ -90,11 +55,8 @@ export function TreasuryPage() {
       setBusy(false);
     }
   }
-  const kinds = Object.keys(arabic);
+  const kinds = Object.keys(movementLabels);
   const rows = report?.rows.filter((r) => !kind || r.kind === kind) ?? [];
-  function label(key: string) {
-    return bi(key, arabic[key] || key);
-  }
   return (
     <section className="station-page">
       <h1>{bi("Treasury and handovers", "الخزينة وتسليم الدرج")}</h1>
@@ -164,7 +126,7 @@ export function TreasuryPage() {
               <option value="">{bi("All", "الكل")}</option>
               {kinds.map((k) => (
                 <option value={k} key={k}>
-                  {label(k)}
+                  {movementLabel(k)}
                 </option>
               ))}
             </select>
@@ -191,7 +153,7 @@ export function TreasuryPage() {
             <h2>{bi("Money movement report", "تقرير حركة الأموال")}</h2>
             <p>
               {start} — {end} ·{" "}
-              {kind ? label(kind) : bi("All movements", "كل الحركات")}
+              {kind ? movementLabel(kind) : bi("All movements", "كل الحركات")}
             </p>
             <p>
               {bi("Safe opening balance", "رصيد الخزينة أول المدة")}{" "}
@@ -217,13 +179,14 @@ export function TreasuryPage() {
                     ].map((s) => (
                       <th key={s}>{s}</th>
                     ))}
+                    <th className="no-paper">{bi("Print", "طباعة")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r, i) => (
                     <tr key={i}>
                       <td>{formatDateTime(r.at)}</td>
-                      <td>{label(r.kind)}</td>
+                      <td>{movementLabel(r.kind)}</td>
                       <td>{r.reference}</td>
                       <td>{r.actor}</td>
                       {[r.safe, r.drawer, r.card].map((v, n) => (
@@ -231,6 +194,10 @@ export function TreasuryPage() {
                           {Number(v) ? formatCurrency(Number(v)) : "—"}
                         </td>
                       ))}
+                      <td className="no-paper"><button type="button" className="button button-secondary"
+                        aria-label={bi("Print movement", "طباعة الحركة") + " " + r.reference}
+                        onClick={() => printMovement(r).catch(e => setError(String(e)))}>
+                        {bi("Print", "طباعة")}</button></td>
                     </tr>
                   ))}
                 </tbody>

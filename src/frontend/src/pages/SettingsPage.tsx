@@ -3,6 +3,7 @@ import { API_BASE, getToken, request } from "../api";
 import { lazy, Suspense } from "react";
 const ReceiptSettings = lazy(() => import("../components/ReceiptSettings").then(m => ({default:m.ReceiptSettings})));
 import { bi, prefs, setPrefs } from "../preferences";
+import { ReceiptLanguageSelect } from "../components/ReceiptLanguageSelect";
 
 export function SettingsPage({ admin }: { admin: boolean }) {
   const [printers, setPrinters] = useState<
@@ -92,7 +93,7 @@ export function SettingsPage({ admin }: { admin: boolean }) {
             </select>
           </label>
           <label>
-            {bi("Language", "اللغة")}
+            {bi("App language", "لغة البرنامج")}
             <select
               value={prefs.language}
               onChange={(e) =>
@@ -103,6 +104,7 @@ export function SettingsPage({ admin }: { admin: boolean }) {
               <option value="ar">العربية</option>
             </select>
           </label>
+          <ReceiptLanguageSelect stationDefault value={prefs.receiptLanguage} onChange={receiptLanguage => setPrefs({receiptLanguage})} />
         </div>
       </section>
       <section className="station-panel">
@@ -153,13 +155,6 @@ export function SettingsPage({ admin }: { admin: boolean }) {
             >
               <option value="manual">{bi("On request", "عند الطلب")}</option>
               <option value="automatic">{bi("Automatically after each sale", "تلقائيًا بعد كل بيع")}</option>
-            </select>
-          </label>
-          <label>
-            {bi("Receipt language", "لغة الفاتورة")}
-            <select value={prefs.receiptLanguage} onChange={e => setPrefs({receiptLanguage: e.target.value as typeof prefs.receiptLanguage})}>
-              <option value="ar" lang="ar">العربية</option>
-              <option value="en" lang="en">English</option>
             </select>
           </label>
           <label>
