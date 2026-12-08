@@ -196,7 +196,14 @@ class SaleRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class RankedMedicine(BaseModel):
+    medicine_id: int
+    name: str
+    packs_sold: float
+
+
 class DashboardSummary(BaseModel):
+    top_medicines: list[RankedMedicine]
     sales_today: float
     orders_today: int
     items_in_stock: int

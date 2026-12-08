@@ -37,6 +37,7 @@ class SaleRepository(Protocol):
 
 
 class DashboardRepository(Protocol):
+    async def top_medicines(self, pharmacy_id: str, day: date) -> list[tuple[int, str, float]]: ...
     async def inventory_counts(self, pharmacy_id: str, today: date, expiry_cutoff: date) -> tuple[int, int, int]: ...
 
 
