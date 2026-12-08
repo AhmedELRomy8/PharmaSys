@@ -119,7 +119,7 @@ class SalesReportService:
             day.total_revenue -= refund.total
             if refund.method == "CASH":
                 day.cash_revenue -= refund.total
-            else:
+            elif refund.method == "CARD":
                 day.card_revenue -= refund.total
             if refund.cost_recovered is not None:
                 day.gross_profit -= refund.net - refund.cost_recovered
@@ -187,6 +187,7 @@ def sales_report_csv(report: SalesReportRead) -> str:
             "costed_invoice_count",
             "uncosted_invoice_count",
             "profit_coverage_percent",
+            "on_account_net_egp",
         ]
     )
     writer.writerow(
@@ -203,6 +204,7 @@ def sales_report_csv(report: SalesReportRead) -> str:
             report.costed_invoice_count,
             report.uncosted_invoice_count,
             f"{report.profit_coverage_percent:.2f}",
+            _csv_money(report.total_revenue - report.cash_revenue - report.card_revenue),
         ]
     )
     for period in report.daily:
@@ -220,6 +222,7 @@ def sales_report_csv(report: SalesReportRead) -> str:
                 period.costed_invoice_count,
                 period.uncosted_invoice_count,
                 f"{period.profit_coverage_percent:.2f}",
+                _csv_money(period.total_revenue - period.cash_revenue - period.card_revenue),
             ]
         )
     for period in report.weekly:
@@ -237,6 +240,7 @@ def sales_report_csv(report: SalesReportRead) -> str:
                 period.costed_invoice_count,
                 period.uncosted_invoice_count,
                 f"{period.profit_coverage_percent:.2f}",
+                _csv_money(period.total_revenue - period.cash_revenue - period.card_revenue),
             ]
         )
     return output.getvalue()

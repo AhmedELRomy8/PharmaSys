@@ -68,6 +68,8 @@ def main() -> None:
         "--add-data",
         f"{catalog_path}:app/data",
         "--add-data",
+        f"{data / 'ingredient-reference.sqlite'}:app/data",
+        "--add-data",
         f"{data / 'packs.json.gz'}:app/data",
         "--add-data",
         f"{data / 'NOTICE.md'}:app/data",

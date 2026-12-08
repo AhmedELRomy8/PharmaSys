@@ -197,9 +197,9 @@ async def transfer(lot_id: int, data: Transfer, user: PurchasingUser, db: DB):
         raise DomainError(409, "Warehouse quantity is insufficient.")
     # The current POS catalog has one expiry per SKU. Keep unlike batches in reserve.
     medicine = await db.get(Medicine, lot.medicine_id, with_for_update=True)
-    if not medicine.is_active or (medicine.stock_quantity and medicine.expiry_date != lot.expires):
+    if not medicine.is_active or ((medicine.stock_quantity or medicine.loose_units) and medicine.expiry_date != lot.expires):
         raise DomainError(409, "Sell through the existing counter expiry before moving this lot.")
-    old = medicine.stock_quantity
+    old = Decimal(medicine.stock_quantity) + Decimal(medicine.loose_units) / (medicine.strips_per_pack * medicine.pieces_per_strip)
     if lot.cost is None:
         medicine.unit_cost = None
     elif old == 0 or medicine.unit_cost is not None:

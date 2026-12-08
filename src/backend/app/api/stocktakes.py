@@ -10,6 +10,7 @@ from sqlalchemy import func, select, update
 from app.api.dependencies import StockEditor
 from app.api.operations import Amount, DB, Name, save
 from app.core.errors import DomainError
+from app.services.package_units import pack_size, sale_unit
 from app.models import Medicine, User
 from app.operations_models import Purchase, PurchaseLot, StocktakeEntry, Warehouse
 
@@ -21,6 +22,8 @@ class Count(BaseModel):
     request_id: UUID
     medicine_id: int
     expected: Quantity
+    expected_loose: Quantity | None = None
+    counted_loose: Quantity | None = None
     counted: Quantity
     warehouse_id: int | None = None
     lot_id: int | None = None
@@ -44,7 +47,7 @@ async def post_count(data: Count, user: StockEditor, db: DB):
     ).values(id=Medicine.id))
     if locked.rowcount != 1:
         raise DomainError(404, "Product was not found.")
-    fingerprint = sha256(data.model_dump_json().encode()).hexdigest()
+    fingerprint = sha256(data.model_dump_json(exclude={k for k in ("expected_loose", "counted_loose") if getattr(data, k) is None}).encode()).hexdigest()
     previous = await db.scalar(select(StocktakeEntry).where(StocktakeEntry.request_id == str(data.request_id)))
     if previous:
         if previous.fingerprint == fingerprint and previous.user_id == user.id:
@@ -52,23 +55,36 @@ async def post_count(data: Count, user: StockEditor, db: DB):
         raise DomainError(409, "This count reference was already used.")
     medicine = await db.get(Medicine, data.medicine_id)
     lot_id = data.lot_id
+    loose_before = loose_after = 0
+    loose_label = ""
+    if data.warehouse_id is not None and (data.expected_loose or data.counted_loose):
+        raise DomainError(422, "Warehouse counts use whole packs.")
     if data.warehouse_id is None:
+        loose_before = medicine.loose_units
+        loose_after = loose_before if data.counted_loose is None else data.counted_loose
+        if data.counted_loose is not None and data.expected_loose != loose_before:
+            raise stale_count()
+        if loose_after >= pack_size(medicine):
+            raise DomainError(422, "Enter whole packs separately from loose units.")
+        if pack_size(medicine) > 1:
+            _, loose_label = sale_unit(medicine, "piece" if medicine.pieces_per_strip > 1 else "strip")
         if lot_id is not None or data.batch is not None:
             raise DomainError(422, "Choose a warehouse for this lot.")
         if medicine.stock_quantity != data.expected:
             raise stale_count()
-        expires = data.expires or (medicine.expiry_date if data.expected else None)
-        if data.counted and not expires:
+        expires = data.expires or (medicine.expiry_date if data.expected or medicine.loose_units else None)
+        if (data.counted or loose_after) and not expires:
             raise DomainError(422, "Enter the expiry printed on the pack.")
-        if data.counted and data.expected and medicine.expiry_date and expires != medicine.expiry_date:
+        if (data.counted or loose_after) and (data.expected or medicine.loose_units) and medicine.expiry_date and expires != medicine.expiry_date:
             raise DomainError(409, "Count a different expiry in a warehouse lot.")
-        if data.counted and not (medicine.unit_price or data.retail_price):
+        if (data.counted or loose_after) and not (medicine.unit_price or data.retail_price):
             raise DomainError(422, "Enter the retail price for this product.")
-        if data.counted:
+        if data.counted or loose_after:
             medicine.expiry_date = expires
-            if not data.expected:
+            if not data.expected and not medicine.loose_units:
                 medicine.unit_cost = data.unit_cost
         medicine.stock_quantity = data.counted
+        medicine.loose_units = loose_after
     else:
         warehouse = await db.get(Warehouse, data.warehouse_id)
         if not warehouse or warehouse.pharmacy_id != user.pharmacy_id:
@@ -100,7 +116,7 @@ async def post_count(data: Count, user: StockEditor, db: DB):
         medicine.unit_price = data.retail_price
     entry = StocktakeEntry(request_id=str(data.request_id), fingerprint=fingerprint, pharmacy_id=user.pharmacy_id,
                            user_id=user.id, medicine_id=medicine.id, warehouse_id=data.warehouse_id,
-                           lot_id=lot_id, expires=expires, before=data.expected, counted=data.counted, note=data.note.strip())
+                           lot_id=lot_id, expires=expires, loose_before=loose_before, loose_counted=loose_after, loose_label=loose_label, before=data.expected, counted=data.counted, note=data.note.strip())
     db.add(entry)
     await save(db, "This count reference was already used.")
     return {"id": entry.id, "difference": entry.counted - entry.before}
@@ -127,7 +143,7 @@ async def warehouses(user: StockEditor, db: DB):
 async def history(user: StockEditor, db: DB, before_id: Annotated[int | None, Query(gt=0)] = None):
     query = select(
         StocktakeEntry.id, Medicine.name, Warehouse.name.label("warehouse"), PurchaseLot.batch,
-        StocktakeEntry.expires, StocktakeEntry.before, StocktakeEntry.counted, StocktakeEntry.note,
+        StocktakeEntry.expires, StocktakeEntry.before, StocktakeEntry.counted, StocktakeEntry.loose_before, StocktakeEntry.loose_counted, StocktakeEntry.loose_label, StocktakeEntry.note,
         StocktakeEntry.created_at, User.full_name.label("operator"),
     ).select_from(StocktakeEntry).join(Medicine).join(User).outerjoin(Warehouse).outerjoin(
         PurchaseLot, PurchaseLot.id == StocktakeEntry.lot_id

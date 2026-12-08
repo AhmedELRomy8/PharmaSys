@@ -20,7 +20,7 @@ Frontend:
 
 ~~~powershell
 cd src/frontend
-npm install
+npm ci
 npm run dev
 ~~~
 
@@ -55,7 +55,7 @@ The layers have distinct jobs:
 | Repository | src/backend/app/repositories/user_repository.py | Read the account from SQLAlchemy |
 | Persistence | src/backend/app/models.py, src/backend/app/db.py | Describe the table and open database sessions |
 
-Routers do not query the database or implement business rules. The service depends on a repository contract, so business decisions can be exercised without a live database.
+In the sign-in flow, the router calls the authentication service and the service uses the user repository. Other modules, including purchasing and returns, coordinate their database transactions in their API handlers.
 
 ## Questions to use in a team walkthrough
 
@@ -68,7 +68,7 @@ All three members should trace this flow in the code, explain the answer in thei
 
 ## Staff accounts, end to end
 
-1. An admin opens **Staff** and requests **GET /api/staff**. The route requires `AdminUser` and the repository scopes the results to that admin's pharmacy.
+1. An admin opens **Staff** and requests **GET /api/staff**. The route checks team-screen access and scopes results to the signed-in pharmacy. Changing accounts requires an administrator with team-management access.
 2. **Add team member** collects a username, display name, and initial password of at least eight characters. **POST /api/staff** validates the input and stores only a bcrypt password hash.
 3. **PATCH /api/staff/{id}** updates the selected account. Passwords can be reset without reading the old password, and a member can be deactivated without deleting past sale records.
 4. The service rejects changes outside the admin's pharmacy, duplicate usernames, and deactivating or demoting the final active administrator.
@@ -184,7 +184,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-desktop.txt
 cd ..\frontend
-npm install
+npm ci
 npm run desktop:installer
 ~~~
 

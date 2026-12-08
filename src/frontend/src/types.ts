@@ -50,6 +50,9 @@ export interface Medicine {
   dosage: string;
   dosage_form: string;
   package_unit: string;
+  strips_per_pack: number;
+  pieces_per_strip: number;
+  loose_units: number;
   manufacturer: string;
   unit_price: number;
   unit_cost: number | null;
@@ -59,12 +62,18 @@ export interface Medicine {
   is_active: boolean;
 }
 
+export type SaleUnit = "pack" | "strip" | "piece";
 export interface SaleLine {
+  sale_unit?: SaleUnit;
+  expected_price?: number;
+  expected_unit_factor?: number;
+  expected_pack_factor?: number;
   medicine_id: number;
   quantity: number;
 }
 
 export interface SaleItem {
+  unit_label?: string;
   medicine_id: number;
   medicine_name: string;
   barcode: string;
@@ -153,6 +162,9 @@ export interface NewMedicine {
   dosage: string;
   dosage_form: string;
   package_unit: string;
+  strips_per_pack: number;
+  pieces_per_strip: number;
+  loose_units: number;
   manufacturer: string;
   unit_price: number;
   unit_cost?: number | null;

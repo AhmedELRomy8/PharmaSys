@@ -108,6 +108,9 @@ class StocktakeEntry(Base):
     lot_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_lots.id"))
     expires: Mapped[date | None]
     before: Mapped[int]
+    loose_before: Mapped[int] = mapped_column(default=0, server_default="0")
+    loose_counted: Mapped[int] = mapped_column(default=0, server_default="0")
+    loose_label: Mapped[str] = mapped_column(String(40), default="", server_default="")
     counted: Mapped[int]
     note: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -149,3 +152,26 @@ class ReceiptLayout(Base):
     __tablename__ = "receipt_layouts"
     pharmacy_id: Mapped[str] = mapped_column(primary_key=True)
     config: Mapped[dict] = mapped_column(JSON)
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+    __table_args__ = (UniqueConstraint("pharmacy_id", "name", "phone"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    phone: Mapped[str] = mapped_column(String(40), default="")
+
+
+class AccountCash(Base):
+    """Actual cash received or refunded on an on-account invoice."""
+    __tablename__ = "account_cash"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    shift_id: Mapped[int | None] = mapped_column(ForeignKey("shifts.id"), index=True)
+    return_id: Mapped[int | None] = mapped_column(ForeignKey("invoice_returns.id"), unique=True)
+    request_id: Mapped[str | None] = mapped_column(String(36), unique=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)

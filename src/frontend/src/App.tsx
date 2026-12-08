@@ -103,7 +103,7 @@ export default function App() {
       {page === "inventory" && <InventoryPage canManage={user.permissions.includes("inventory_manage")} />}
       {page === "dashboard" && <DashboardPage canOpenInventory={user.permissions.includes("inventory")} onOpenInventory={() => setPage("inventory")} />}
       {page === "shifts" && <ShiftPage user={user} />}
-      {page === "reports" && <ReportsPage />}
+      {page === "reports" && <ReportsPage permissions={user.permissions} />}
     </AppShell>
   );
 }
