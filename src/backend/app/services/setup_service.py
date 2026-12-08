@@ -12,7 +12,7 @@ class SetupService:
     async def required(self) -> bool:
         return settings.allow_initial_admin_setup and await self.users.count() == 0
 
-    async def create_initial_admin(self, email: str, full_name: str, password: str) -> User:
+    async def create_initial_admin(self, username: str, full_name: str, password: str) -> User:
         if not settings.allow_initial_admin_setup:
             raise DomainError(403, "Initial account setup is disabled.")
         if await self.users.count() != 0:
@@ -26,7 +26,7 @@ class SetupService:
             # One deterministic primary key also serializes competing bootstrap requests.
             id=1,
             pharmacy_id=settings.default_pharmacy_id,
-            email=email.strip().lower(),
+            username=username.strip().lower(),
             full_name=full_name.strip(),
             password_hash=hash_password(password),
             role="ADMIN",

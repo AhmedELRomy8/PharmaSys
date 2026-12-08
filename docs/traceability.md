@@ -11,7 +11,7 @@
 ## 1. Overview & Purpose
 This traceability matrix establishes a bidirectional mapping between the **Product Backlog User Stories** defined in [`docs/requirements.md`](requirements.md), the **Use Case Model** in [`docs/diagrams/source/use-case.puml`](diagrams/source/use-case.puml), and the **Domain Classes** in [`docs/diagrams/source/domain-classes.puml`](diagrams/source/domain-classes.puml).
 
-It guarantees that every functional requirement has architectural representation and verifiable test coverage.
+The scenarios below trace the original course design. The [story board](https://github.com/users/AhmedELRomy8/projects/1) links each implemented workflow to source or tests and records outstanding acceptance work.
 
 ---
 

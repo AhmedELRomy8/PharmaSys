@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
 from app.models import Sale, Shift, User
+from app.services.treasury import drawer_account_cash, drawer_refunds
 
 
 class SQLAlchemyShiftRepository:
@@ -75,7 +76,7 @@ class SQLAlchemyShiftRepository:
             select(
                 Shift,
                 User.full_name,
-                func.coalesce(func.sum(Sale.total), 0),
+                func.coalesce(func.sum(Sale.total), 0) - drawer_refunds() + drawer_account_cash(),
                 func.count(Sale.id),
             )
             .join(User, User.id == Shift.user_id)

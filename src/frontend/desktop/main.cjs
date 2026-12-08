@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, dialog, ipcMain, protocol } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen } = require("electron");
 const { spawn, execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const crypto = require("node:crypto");
@@ -55,7 +55,8 @@ async function startApplication() {
   async function requireManager(event, token) {
     contents(event);
     const r = await fetch(apiBaseUrl + "/auth/me", {headers:{Authorization:"Bearer " + token}});
-    if (!r.ok || (await r.json()).role !== "ADMIN") throw new Error("Admin access required.");
+    const account = r.ok ? await r.json() : null;
+    if (account?.role !== "ADMIN" || !account.permissions.includes("settings")) throw new Error("Admin access required.");
   }
   ipcMain.handle("pharmasys:backup-status", async (event, token) => {
     await requireManager(event,token);
@@ -70,13 +71,13 @@ async function startApplication() {
     await requireManager(event,token);
     if (app.isPackaged) await runFile(stationHelper(), ["restore"], {windowsHide:true});
   });
-  ipcMain.handle("pharmasys:print", async (event, {deviceName,width,height}) => {
+  ipcMain.handle("pharmasys:print", async (event, {deviceName,width,height,automatic}) => {
     const page=contents(event);
     if (![40,50,58,60,80,210].includes(width) || !Number.isFinite(height) || height < 20 || height > 5000)
       throw new Error("Invalid paper size.");
     if (deviceName && !(await page.getPrintersAsync()).some(p => p.name===deviceName))
       throw new Error("Selected printer is unavailable. Check Settings.");
-    await new Promise((resolve,reject) => page.print({silent:Boolean(deviceName),deviceName,
+    await new Promise((resolve,reject) => page.print({silent:Boolean(deviceName) || automatic === true,deviceName,
       margins:{marginType:"none"},printBackground:true,
       pageSize:{width:width*1000,height:Math.ceil(height*1000)}},(ok,reason)=>ok?resolve():reject(new Error(reason))));
   });
@@ -141,6 +142,7 @@ async function startBackend(port) {
       PHARMASYS_HOST: "127.0.0.1",
       PHARMASYS_PORT: String(port),
       PHARMASYS_SEED_DEMO_DATA: "false",
+      PHARMASYS_PRELOAD_INVENTORY: "true",
       PHARMASYS_ALLOW_INITIAL_ADMIN_SETUP: "true",
       PHARMASYS_ALLOW_LOCAL_BACKUP: "true",
     },
@@ -177,11 +179,13 @@ async function startBackend(port) {
 }
 
 async function createMainWindow() {
+  Menu.setApplicationMenu(null);
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize;
   const window = new BrowserWindow({
-    width: 1440,
-    height: 960,
-    minWidth: 1024,
-    minHeight: 720,
+    width: Math.min(1440, area.width),
+    height: Math.min(960, area.height),
+    minWidth: Math.min(960, area.width),
+    minHeight: Math.min(600, area.height),
     show: false,
     backgroundColor: "#f6f8f8",
     webPreferences: {

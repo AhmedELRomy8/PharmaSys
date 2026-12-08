@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import AdminUser
+from app.api.dependencies import DashboardUser
 from app.db import get_session
 from app.repositories.dashboard_repository import SQLAlchemyDashboardRepository
 from app.repositories.sale_repository import SQLAlchemySaleRepository
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
 @router.get("/summary", response_model=DashboardSummary)
 async def dashboard_summary(
-    user: AdminUser,
+    user: DashboardUser,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> DashboardSummary:
     return await DashboardService(

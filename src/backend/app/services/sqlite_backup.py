@@ -13,6 +13,10 @@ def write_snapshot(source: Path, destination: Path, pharmacy: str) -> None:
         if copy.execute("PRAGMA quick_check").fetchone() != ("ok",):
             raise ValueError("SQLite backup integrity check failed.")
         for table in ("users", "medicines", "sales", "shifts", "warehouses", "suppliers",
-                      "purchases", "treasury_entries", "supplier_packs"):
+                      "purchases", "treasury_entries", "supplier_packs", "customers", "account_cash"):
+            if table in {"customers", "account_cash"} and not copy.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone():
+                continue
             if copy.execute(f"SELECT 1 FROM {table} WHERE pharmacy_id != ? LIMIT 1", (pharmacy,)).fetchone():
                 raise PermissionError("This database contains multiple pharmacies.")

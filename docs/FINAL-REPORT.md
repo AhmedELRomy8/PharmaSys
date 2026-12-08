@@ -27,7 +27,7 @@ The SRS records the team’s project assumptions. Stakeholder interviews, clinic
 
 ## Verification and open work
 
-The integrated source passed 46 backend tests and a TypeScript/Vite production build. The packaged API test created accounts, rejected repeated setup, posted a cash sale and a card sale, reconciled a shortage, checked profit and recovered stock from a backup. The native backup test verified concurrent runs, retention, authenticated decryption and rejection of damaged files. From the repository root run:
+The integrated source passed 53 backend tests and a TypeScript/Vite production build. The packaged API checks also exercise mixed selling units, partial refunds, loose stock counts and backup restoration. The packaged API test created accounts, rejected repeated setup, posted a cash sale and a card sale, reconciled a shortage, checked profit and recovered stock from a backup. The native backup test verified concurrent runs, retention, authenticated decryption and rejection of damaged files. From the repository root run:
 
 ```powershell
 src/backend/.venv/Scripts/python -m pytest -q
@@ -42,7 +42,9 @@ The unsigned x64 installer met the SRS size limit of 150 MB on the development c
 
 The workstation extension adds local backup and recovery, an offline package index, supplier invoices, warehouse lots and transfers, treasury and handover reviews, printer selection, Arabic and dark mode (US-27). The packaged smoke test exercises a duplicate invoice, a rejected over-transfer, a shortage, card settlement and recovery in a separate installation directory. [Arabic operator walkthrough](PHARMACY-OPERATIONS-AR.md)
 
-The remaining optional stories are US-17, US-18, US-20, US-22, US-23, US-24 and US-26. Hosted synchronization, production migrations, availability and audit-retention targets still require implementation or operational evidence before hospital deployment.
+The counter supports partial and full customer refunds and supplier returns. It can sell individual tablets from configured packs, find available products with the same recorded ingredients, maintain customer credit balances and estimate depletion from recent withdrawals. The operator selects the product and selling unit. Inventory and purchase reports can be printed alongside financial reports.
+
+Open work includes camera scanning, interaction alerts, customer receipt delivery over WhatsApp/SMS and draft purchase orders. Remaining acceptance checks include physical label scanning and a clean Windows 10/11 installation. The [project board](https://github.com/users/AhmedELRomy8/projects/1) records the status of each story and its outstanding checks. Hosted multi-workstation synchronization remains a design target.
 
 The POS requests up to eight matches and looks up a scanned barcode across the pharmacy catalog. In one local test with 650 synthetic products, the packaged client added the 650th product in 241 ms, including automation overhead, under fourfold renderer CPU throttling. Private resident memory across application processes was approximately 259 MiB in that session. These are observations on the development machine. Minimum hardware specifications still need a physical low-end workstation trial.
 

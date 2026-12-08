@@ -20,7 +20,7 @@ Frontend:
 
 ~~~powershell
 cd src/frontend
-npm install
+npm ci
 npm run dev
 ~~~
 
@@ -28,21 +28,21 @@ Open http://127.0.0.1:5173. The API's interactive schema is at http://127.0.0.1:
 
 Local demo accounts:
 
-| Role | Email | Password |
+| Role | Username | Password |
 |---|---|---|
-| Admin | admin@pharmasys.app | Pharmacy123! |
-| Staff | cashier@pharmasys.app | Pharmacy123! |
+| Admin | admin | Pharmacy123! |
+| Staff | cashier | Pharmacy123! |
 
 These credentials and the default signing key are for local development only. Replace them before deploying the application.
 
 ## Sign-in request, end to end
 
-1. **LoginPage.tsx** collects the email and password and calls **login()** in **src/frontend/src/api.ts**.
+1. **LoginPage.tsx** collects the username and password and calls **login()** in **src/frontend/src/api.ts**.
 2. The API client sends JSON to **POST /api/auth/login**.
 3. **src/backend/app/api/auth.py** validates the request with **LoginRequest** and hands it to **AuthService**.
 4. **AuthService** asks **SQLAlchemyUserRepository** for the account. It checks the submitted password against the stored bcrypt hash and rejects incorrect or deactivated accounts.
 5. On success, the service issues a signed, expiring JWT. The API returns the token and the user's role.
-6. The browser stores the token locally. Later API calls add it as a Bearer token.
+6. The window keeps the token in session storage until it closes. Later API calls add it as a Bearer token.
 7. **get_current_user** verifies the token, reloads the account, and lets protected routes apply their role rule.
 
 The layers have distinct jobs:
@@ -55,7 +55,7 @@ The layers have distinct jobs:
 | Repository | src/backend/app/repositories/user_repository.py | Read the account from SQLAlchemy |
 | Persistence | src/backend/app/models.py, src/backend/app/db.py | Describe the table and open database sessions |
 
-Routers do not query the database or implement business rules. The service depends on a repository contract, so business decisions can be exercised without a live database.
+In the sign-in flow, the router calls the authentication service and the service uses the user repository. Other modules, including purchasing and returns, coordinate their database transactions in their API handlers.
 
 ## Questions to use in a team walkthrough
 
@@ -68,10 +68,10 @@ All three members should trace this flow in the code, explain the answer in thei
 
 ## Staff accounts, end to end
 
-1. An admin opens **Staff** and requests **GET /api/staff**. The route requires `AdminUser` and the repository scopes the results to that admin's pharmacy.
-2. **Add team member** collects a normalized email, name, role, and initial password. **POST /api/staff** validates the input and stores only a bcrypt password hash.
+1. An admin opens **Staff** and requests **GET /api/staff**. The route checks team-screen access and scopes results to the signed-in pharmacy. Changing accounts requires an administrator with team-management access.
+2. **Add team member** collects a username, display name, and initial password of at least eight characters. **POST /api/staff** validates the input and stores only a bcrypt password hash.
 3. **PATCH /api/staff/{id}** updates the selected account. Passwords can be reset without reading the old password, and a member can be deactivated without deleting past sale records.
-4. The service rejects changes outside the admin's pharmacy, duplicate email addresses, and deactivating or demoting the final active administrator.
+4. The service rejects changes outside the admin's pharmacy, duplicate usernames, and deactivating or demoting the final active administrator.
 5. `get_current_user` checks `is_active` on each request, so deactivated accounts lose access immediately even if a browser still has an unexpired token.
 
 ### Staff account walkthrough questions
@@ -184,7 +184,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-desktop.txt
 cd ..\frontend
-npm install
+npm ci
 npm run desktop:installer
 ~~~
 

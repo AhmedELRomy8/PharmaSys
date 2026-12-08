@@ -59,7 +59,7 @@ def sample_user(user_id: int = 1, *, role: str = "STAFF", pharmacy_id: str = "de
     return User(
         id=user_id,
         pharmacy_id=pharmacy_id,
-        email=f"member{user_id}@pharmasys.app",
+        username=f"member{user_id}",
         full_name=f"Member {user_id}",
         password_hash="unused",
         role=role,

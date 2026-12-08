@@ -5,11 +5,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import AdminUser
+from app.api.dependencies import PurchasingUser, TreasuryUser
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.db import get_session
@@ -42,6 +42,7 @@ class Line(BaseModel):
     expires: date
     quantity: Units
     cost: Amount
+    retail_price: Amount | None = None
 
 
 class Receipt(BaseModel):
@@ -77,7 +78,7 @@ async def save(db, conflict):
 
 
 @router.get("/stock")
-async def stock(user: AdminUser, db: DB):
+async def stock(user: PurchasingUser, db: DB, medicine_id: int | None = None):
     async def names(model):
         result = await db.execute(
             select(model.id, model.name)
@@ -86,9 +87,10 @@ async def stock(user: AdminUser, db: DB):
         )
         return result.mappings().all()
 
-    lots = await db.execute(
+    query = (
         select(
             PurchaseLot.id,
+            Warehouse.id.label("warehouse_id"),
             Medicine.name,
             Warehouse.name.label("warehouse"),
             Supplier.name.label("supplier"),
@@ -96,17 +98,21 @@ async def stock(user: AdminUser, db: DB):
             PurchaseLot.batch,
             PurchaseLot.expires,
             PurchaseLot.cost,
+            PurchaseLot.retail_price,
             PurchaseLot.quantity,
             PurchaseLot.remaining,
         )
         .select_from(PurchaseLot)
-        .join(Purchase)
+        .outerjoin(Purchase)
         .join(Medicine, Medicine.id == PurchaseLot.medicine_id)
-        .join(Warehouse, Warehouse.id == Purchase.warehouse_id)
-        .join(Supplier, Supplier.id == Purchase.supplier_id)
-        .where(Purchase.pharmacy_id == user.pharmacy_id)
+        .join(Warehouse, Warehouse.id == func.coalesce(Purchase.warehouse_id, PurchaseLot.opening_warehouse_id))
+        .outerjoin(Supplier, Supplier.id == Purchase.supplier_id)
+        .where(Warehouse.pharmacy_id == user.pharmacy_id)
         .order_by(PurchaseLot.id.desc())
     )
+    if medicine_id is not None:
+        query = query.where(PurchaseLot.medicine_id == medicine_id)
+    lots = await db.execute(query)
     return {
         "warehouses": await names(Warehouse),
         "suppliers": await names(Supplier),
@@ -115,7 +121,7 @@ async def stock(user: AdminUser, db: DB):
 
 
 @router.post("/directories/{kind}", status_code=201)
-async def directory(kind: Literal["warehouses", "suppliers"], data: Named, user: AdminUser, db: DB):
+async def directory(kind: Literal["warehouses", "suppliers"], data: Named, user: PurchasingUser, db: DB):
     model = Warehouse if kind == "warehouses" else Supplier
     obj = model(pharmacy_id=user.pharmacy_id, name=data.name)
     db.add(obj)
@@ -124,7 +130,7 @@ async def directory(kind: Literal["warehouses", "suppliers"], data: Named, user:
 
 
 @router.post("/purchases", status_code=201)
-async def receive(data: Receipt, user: AdminUser, db: DB):
+async def receive(data: Receipt, user: PurchasingUser, db: DB):
     for model, key in [(Warehouse, data.warehouse_id), (Supplier, data.supplier_id)]:
         obj = await db.get(model, key)
         if not obj or obj.pharmacy_id != user.pharmacy_id:
@@ -141,6 +147,12 @@ async def receive(data: Receipt, user: AdminUser, db: DB):
     )
     if found != ids or any(line.expires <= pharmacy_today() for line in data.lines):
         raise DomainError(422, "Choose active products and a future expiry for each lot.")
+    prices: dict[int, Decimal] = {}
+    for line in data.lines:
+        if line.retail_price is not None:
+            if line.medicine_id in prices and prices[line.medicine_id] != line.retail_price:
+                raise DomainError(422, "Use one retail price for each product on this invoice.")
+            prices[line.medicine_id] = line.retail_price
     value = sum(line.cost * line.quantity for line in data.lines)
     bill = Purchase(
         pharmacy_id=user.pharmacy_id,
@@ -154,6 +166,10 @@ async def receive(data: Receipt, user: AdminUser, db: DB):
     db.add(bill)
     try:
         await db.flush()
+        for medicine_id, price in prices.items():
+            await db.execute(update(Medicine).where(
+                Medicine.id == medicine_id, Medicine.pharmacy_id == user.pharmacy_id
+            ).values(unit_price=price))
         for line in data.lines:
             db.add(PurchaseLot(purchase_id=bill.id, remaining=line.quantity, **line.model_dump()))
         await db.commit()
@@ -164,11 +180,11 @@ async def receive(data: Receipt, user: AdminUser, db: DB):
 
 
 @router.post("/lots/{lot_id}/transfer", status_code=201)
-async def transfer(lot_id: int, data: Transfer, user: AdminUser, db: DB):
+async def transfer(lot_id: int, data: Transfer, user: PurchasingUser, db: DB):
     lot = await db.scalar(
         select(PurchaseLot)
-        .join(Purchase)
-        .where(PurchaseLot.id == lot_id, Purchase.pharmacy_id == user.pharmacy_id)
+        .join(Medicine, Medicine.id == PurchaseLot.medicine_id)
+        .where(PurchaseLot.id == lot_id, Medicine.pharmacy_id == user.pharmacy_id)
     )
     if not lot or lot.expires <= pharmacy_today():
         raise DomainError(409, "Choose an unexpired lot in this pharmacy.")
@@ -181,10 +197,12 @@ async def transfer(lot_id: int, data: Transfer, user: AdminUser, db: DB):
         raise DomainError(409, "Warehouse quantity is insufficient.")
     # The current POS catalog has one expiry per SKU. Keep unlike batches in reserve.
     medicine = await db.get(Medicine, lot.medicine_id, with_for_update=True)
-    if not medicine.is_active or (medicine.stock_quantity and medicine.expiry_date != lot.expires):
+    if not medicine.is_active or ((medicine.stock_quantity or medicine.loose_units) and medicine.expiry_date != lot.expires):
         raise DomainError(409, "Sell through the existing counter expiry before moving this lot.")
-    old = medicine.stock_quantity
-    if old == 0 or medicine.unit_cost is not None:
+    old = Decimal(medicine.stock_quantity) + Decimal(medicine.loose_units) / (medicine.strips_per_pack * medicine.pieces_per_strip)
+    if lot.cost is None:
+        medicine.unit_cost = None
+    elif old == 0 or medicine.unit_cost is not None:
         medicine.unit_cost = (
             ((medicine.unit_cost or 0) * old + lot.cost * data.quantity) / (old + data.quantity)
         ).quantize(Decimal("0.01"))
@@ -200,7 +218,7 @@ async def transfer(lot_id: int, data: Transfer, user: AdminUser, db: DB):
 
 
 @router.post("/cash", status_code=201)
-async def cash(data: CashMovement, user: AdminUser, db: DB):
+async def cash(data: CashMovement, user: TreasuryUser, db: DB):
     db.add(
         TreasuryEntry(
             pharmacy_id=user.pharmacy_id,
@@ -215,7 +233,7 @@ async def cash(data: CashMovement, user: AdminUser, db: DB):
 
 
 @router.post("/handovers/{shift_id}", status_code=201)
-async def review(shift_id: int, data: Review, user: AdminUser, db: DB):
+async def review(shift_id: int, data: Review, user: TreasuryUser, db: DB):
     shift = await db.get(Shift, shift_id)
     if not shift or shift.pharmacy_id != user.pharmacy_id or not shift.ended_at:
         raise DomainError(409, "Choose a closed shift in this pharmacy.")
@@ -225,7 +243,7 @@ async def review(shift_id: int, data: Review, user: AdminUser, db: DB):
 
 
 @router.get("/movements")
-async def report(start: date, end: date, user: AdminUser, db: DB):
+async def report(start: date, end: date, user: TreasuryUser, db: DB):
     if start > end or (end - start).days > 366:
         raise DomainError(422, "Choose a date range of up to one year.")
     return await movement_report(db, user.pharmacy_id, start, end)

@@ -19,15 +19,17 @@ import type {
 export const API_BASE = window.pharmasys?.apiBaseUrl ?? import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
 const TOKEN_KEY = "pharmasys.access-token";
 
+window.localStorage.removeItem(TOKEN_KEY);
+
 export function getToken(): string | null {
-  return window.localStorage.getItem(TOKEN_KEY);
+  return window.sessionStorage.getItem(TOKEN_KEY);
 }
 
 export function saveToken(token: string | null): void {
   if (token) {
-    window.localStorage.setItem(TOKEN_KEY, token);
+    window.sessionStorage.setItem(TOKEN_KEY, token);
   } else {
-    window.localStorage.removeItem(TOKEN_KEY);
+    window.sessionStorage.removeItem(TOKEN_KEY);
   }
 }
 
@@ -50,6 +52,10 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
+    if (token && (response.status === 401 || response.status === 403)) {
+      if (response.status === 401 && path === "/auth/me" && token === getToken()) saveToken(null);
+      if (path !== "/auth/me") window.dispatchEvent(new Event("pharmasys-access-changed"));
+    }
     throw new Error(t(readErrorDetail(payload)));
   }
   return payload as T;
@@ -75,10 +81,10 @@ function readErrorDetail(payload: unknown): string {
   return issues.length ? issues.join("; ") : "Something went wrong.";
 }
 
-export function login(email: string, password: string): Promise<LoginResult> {
+export function login(username: string, password: string): Promise<LoginResult> {
   return request<LoginResult>("/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ username, password }),
   });
 }
 
@@ -90,10 +96,10 @@ export function setupStatus(): Promise<SetupStatus> {
   return request<SetupStatus>("/setup/status");
 }
 
-export function createInitialAdmin(email: string, fullName: string, password: string): Promise<LoginResult> {
+export function createInitialAdmin(username: string, fullName: string, password: string): Promise<LoginResult> {
   return request<LoginResult>("/setup/admin", {
     method: "POST",
-    body: JSON.stringify({ email, full_name: fullName, password }),
+    body: JSON.stringify({ username, full_name: fullName, password }),
   });
 }
 
@@ -113,6 +119,13 @@ export function updateStaff(userId: number, changes: StaffUpdate): Promise<Staff
     method: "PATCH",
     body: JSON.stringify(changes),
   });
+}
+
+export function inventoryPage(search: string, view: string, offset: number, limit: number, signal?: AbortSignal, field="all") {
+  const query = new URLSearchParams({search, view, field, offset: String(offset), limit: String(limit)});
+  return request<{items: Medicine[]; count: number; summary: {total: number; units: number; loose:number; low: number; expiring: number}}>(
+    "/medicines/inventory?" + query, { signal },
+  );
 }
 
 export function listMedicines(search = "", limit = 500, signal?: AbortSignal): Promise<Medicine[]> {
@@ -141,11 +154,13 @@ export function discontinueMedicine(medicineId: number): Promise<void> {
 
 export function createSale(
   items: SaleLine[],
-  paymentMethod: "CASH" | "CARD",
+  paymentMethod: "CASH" | "CARD" | "CREDIT",
   amountReceived: number,
   discount: number,
   customerName: string,
   customerPhone: string,
+  customerId?: number,
+  checkoutKey?: string,
 ): Promise<Sale> {
   return request<Sale>("/sales", {
     method: "POST",
@@ -156,6 +171,8 @@ export function createSale(
       discount,
       customer_name: customerName || null,
       customer_phone: customerPhone || null,
+      customer_id: customerId,
+      checkout_key: checkoutKey,
     }),
   });
 }

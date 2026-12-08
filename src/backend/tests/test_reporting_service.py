@@ -13,6 +13,10 @@ from app.services.report_service import REPORT_TIMEZONE, SalesReportService, sal
 
 
 class EmptyReportingRepository:
+    async def iter_refunds(self, pharmacy_id, start_at, end_at):
+        for row in []:
+            yield row
+
     async def iter_sale_rows(self, pharmacy_id, start_at, end_at):
         if False:
             yield None
@@ -22,7 +26,7 @@ def user(role: str = "ADMIN") -> User:
     return User(
         id=1,
         pharmacy_id="demo-pharmacy",
-        email="admin@example.test",
+        username="admin",
         full_name="Demo Admin",
         password_hash="unused",
         role=role,
@@ -89,7 +93,7 @@ async def test_report_aggregates_local_days_cost_coverage_and_pharmacy_scope(tod
         cashier = User(
             id=2,
             pharmacy_id="other-pharmacy",
-            email="other@example.test",
+            username="other",
             full_name="Other User",
             password_hash="unused",
             role="STAFF",
