@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import ShiftAdmin, ShiftUser
 from app.db import get_session
 from app.repositories.shift_repository import SQLAlchemyShiftRepository
-from app.schemas import ShiftEnd, ShiftRead, ShiftStart
+from app.schemas import ShiftEnd, ShiftRead, ShiftStart, StaffWorkingTime
 from app.services.shift_service import ShiftService
 
 router = APIRouter(prefix="/shifts", tags=["Staff shifts"])
@@ -26,6 +26,14 @@ async def list_shifts(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> list[ShiftRead]:
     return await ShiftService(SQLAlchemyShiftRepository(session)).list_for_admin(admin)
+
+
+@router.get("/worked-hours", response_model=list[StaffWorkingTime])
+async def staff_worked_hours(
+    admin: ShiftAdmin,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> list[StaffWorkingTime]:
+    return await SQLAlchemyShiftRepository(session).worked_hours(admin.pharmacy_id)
 
 
 @router.post("/start", response_model=ShiftRead, status_code=201)

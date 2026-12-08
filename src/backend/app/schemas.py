@@ -209,6 +209,14 @@ class CheckoutSettingsRead(BaseModel):
     tax_rate_percent: float
 
 
+class StaffWorkingTime(BaseModel):
+    user_id: int
+    full_name: str
+    username: str
+    closed_shifts: int
+    total_seconds: int
+
+
 class ShiftStart(BaseModel):
     opening_cash: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
 

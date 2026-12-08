@@ -208,3 +208,30 @@ async def test_repository_counts_only_cash_sales_for_that_users_shift() -> None:
     assert len(rows) == 1
     assert Decimal(str(rows[0][2])) == Decimal("50.00")
     assert rows[0][3] == 1
+
+
+@pytest.mark.asyncio
+async def test_worked_hours_cover_all_closed_shifts_per_employee() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+        first, second = sample_user(1), sample_user(2)
+        first.full_name = second.full_name = "Shared name"
+        other = sample_user(3, pharmacy_id="another-pharmacy")
+        session.add_all([first, second, other])
+        start = datetime(2026, 9, 1, 23, 45, tzinfo=timezone.utc)
+        for i in range(105):
+            night = start + timedelta(days=i)
+            session.add(Shift(user_id=first.id, pharmacy_id=first.pharmacy_id,
+                              started_at=night, ended_at=night + timedelta(minutes=45)))
+        for person in (second, other):
+            session.add(Shift(user_id=person.id, pharmacy_id=person.pharmacy_id,
+                              started_at=start, ended_at=start + timedelta(hours=4)))
+        session.add(Shift(user_id=first.id, pharmacy_id=first.pharmacy_id, started_at=start + timedelta(days=106)))
+        await session.commit()
+        repo = SQLAlchemyShiftRepository(session)
+        rows = await repo.worked_hours(first.pharmacy_id)
+        assert [(r.user_id, r.closed_shifts, r.total_seconds) for r in rows] == [(1, 105, 105 * 45 * 60), (2, 1, 14400)]
+        assert await repo.worked_hours("empty-pharmacy") == []
+    await engine.dispose()
