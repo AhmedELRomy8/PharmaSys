@@ -50,6 +50,9 @@ class Medicine(Base):
     manufacturer: Mapped[str] = mapped_column(String(120), default="")
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    strips_per_pack: Mapped[int] = mapped_column(default=1, server_default="1")
+    pieces_per_strip: Mapped[int] = mapped_column(default=1, server_default="1")
+    loose_units: Mapped[int] = mapped_column(default=0, server_default="0")
     stock_quantity: Mapped[int] = mapped_column(Integer, default=0)
     min_stock: Mapped[int] = mapped_column(Integer, default=10)
     expiry_date: Mapped[date | None] = mapped_column(Date)
@@ -113,6 +116,10 @@ class Shift(Base):
 class SaleItem(Base):
     __tablename__ = "sale_items"
 
+    sale_unit: Mapped[str] = mapped_column(String(12), default="pack", server_default="pack")
+    unit_label: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    unit_factor: Mapped[int] = mapped_column(default=1, server_default="1")
+    pack_factor: Mapped[int] = mapped_column(default=1, server_default="1")
     sold_expiry: Mapped[date | None] = mapped_column(Date)
 
     id: Mapped[int] = mapped_column(primary_key=True)

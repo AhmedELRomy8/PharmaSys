@@ -3,14 +3,15 @@ import { X } from "lucide-react";
 import { request } from "../api";
 import { formatCurrency } from "../format";
 import { bi } from "../preferences";
+import { balanceText, reservedPieces, stockPieces, unitLabel, type CartUnit } from "../packageUnits";
 import type { Medicine } from "../types";
 
 const PAGE_SIZE = 20;
 
 interface Props {
   source: Medicine;
-  cart: { id: number; quantity: number }[];
-  onAdd: (item: Medicine) => void;
+  cart?: CartUnit[];
+  onAdd?: (item: Medicine) => void;
   onClose: () => void;
 }
 
@@ -26,7 +27,7 @@ function formulation(item: Medicine) {
   return [strength, form].join(" · ");
 }
 
-export function POSAlternatives({ source, cart, onAdd, onClose }: Props) {
+export function POSAlternatives({ source, cart = [], onAdd, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [page, setPage] = useState<AlternativesPage | null>(null);
   const [offset, setOffset] = useState(0);
@@ -60,7 +61,7 @@ export function POSAlternatives({ source, cart, onAdd, onClose }: Props) {
       </header>
       <div className="alternative-source">
         <strong><bdi>{source.name}</bdi></strong>
-        {source.stock_quantity <= 0 && <span>{bi("Out of stock at the counter", "نفد من الكاونتر")}</span>}
+        {stockPieces(source) <= 0 && <span>{bi("Out of stock at the counter", "نفد من الكاونتر")}</span>}
         {page?.composition_known && <span>{bi("Active ingredients", "المواد الفعالة")} · <bdi>{source.generic_name}</bdi></span>}
         <span>{formulation(source)}</span>
       </div>
@@ -82,18 +83,18 @@ export function POSAlternatives({ source, cart, onAdd, onClose }: Props) {
           )}</p>
           <ul className="alternative-list">
             {page.items.map(item => {
-              const inCart = cart.find(line => line.id === item.id)?.quantity ?? 0;
-              const remaining = Math.max(0, item.stock_quantity - inCart);
+              const inCart = reservedPieces(cart, item.id);
+              const remaining = Math.max(0, stockPieces(item) - inCart);
               return (
                 <li key={item.id}>
                   <div>
                     <strong><bdi>{item.name}</bdi></strong>
                     <small><bdi>{formulation(item)}</bdi>{item.manufacturer && <> · <bdi>{item.manufacturer}</bdi></>}</small>
-                    <small>{bi("Available to add", "المتاح للإضافة")} · {remaining}</small>
+                    <small>{onAdd ? bi("Available to add", "المتاح للإضافة") : bi("Counter stock", "رصيد الكاونتر")} · {balanceText(item, remaining)}</small>
                   </div>
-                  <bdi>{formatCurrency(item.unit_price)}</bdi>
-                  <button type="button" className="button button-secondary" disabled={remaining === 0}
-                    onClick={() => onAdd(item)}>{bi("Add to sale", "إضافة للبيع")}</button>
+                  <bdi>{formatCurrency(item.unit_price)} / {unitLabel(item.package_unit)}</bdi>
+                  {onAdd && <button type="button" className="button button-secondary" disabled={remaining === 0}
+                    onClick={() => onAdd(item)}>{bi("Add to sale", "إضافة للبيع")}</button>}
                 </li>
               );
             })}

@@ -1,6 +1,9 @@
 import { lazy, Suspense } from "react";
 const ReturnsPage = lazy(() => import("./ReturnsPage").then(m => ({default:m.ReturnsPage})));
 import { ReceiptLanguageSelect, type ReceiptLanguage } from "../components/ReceiptLanguageSelect";
+import { balanceText, packSize, reservedPieces, sellingUnits, stockPieces, unitLabel } from "../packageUnits";
+import { SellingUnitPicker } from "../components/SellingUnitPicker";
+import type { SaleUnit } from "../types";
 import { SaleReceipt } from "../components/ThermalReceipt";
 import { POSAlternatives } from "../components/POSAlternatives";
 import type { Customer } from "../components/CustomerAccounts";
@@ -34,6 +37,9 @@ interface PointOfSalePageProps {
 }
 
 interface CartLine extends Medicine {
+  saleUnit: SaleUnit;
+  factor: number;
+  label: string;
   quantity: number;
 }
 
@@ -44,6 +50,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const [visibleMedicines, setCatalog] = useState<Medicine[]>([]);
   const [catalogRevision, setCatalogRevision] = useState(0);
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [unitSource, setUnitSource] = useState<Medicine | null>(null);
   const [alternativeSource, setAlternativeSource] = useState<Medicine | null>(null);
   const [taxRate, setTaxRate] = useState(0);
   const [search, setSearch] = useState("");
@@ -64,19 +71,19 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const scannerInput = useRef<HTMLInputElement>(null);
   const checkoutAttempt = useRef({signature:"", key:""});
   const cartList = useRef<HTMLDivElement>(null);
-  const scannedId = useRef<number | null>(null);
+  const scannedLine = useRef<string | null>(null);
 
   useEffect(() => {
     const list = cartList.current;
-    if (!list || scannedId.current === null) return;
-    const line = list.querySelector<HTMLElement>(`[data-medicine-id="${scannedId.current}"]`);
+    if (!list || scannedLine.current === null) return;
+    const line = list.querySelector<HTMLElement>(`[data-cart-key="${scannedLine.current}"]`);
     if (!line) return;
     const bounds = list.getBoundingClientRect();
     const visibleTop = bounds.top + (list.querySelector<HTMLElement>(".cart-column-headings")?.offsetHeight ?? 0);
     const item = line.getBoundingClientRect();
     if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
     else if (item.top < visibleTop) list.scrollTop -= visibleTop - item.top;
-    scannedId.current = null;
+    scannedLine.current = null;
   }, [cart, search]);
 
   useEffect(() => {
@@ -107,35 +114,29 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const discountAmount = money(Math.min(Math.max(Number(discount) || 0, 0), subtotal));
   const taxAmount = money((subtotal - discountAmount) * taxRate / 100);
   const amountDue = money(Math.max(0, subtotal - discountAmount + taxAmount));
-  function addToCart(medicine: Medicine, clearSearch = true) {
+  function addToCart(medicine: Medicine, clearSearch = true, chosen?: SaleUnit) {
     setAlert("");
     setMessage("");
-    if (medicine.stock_quantity <= 0 || isExpired(medicine.expiry_date) ||
-        cart.some(line => line.id === medicine.id && line.quantity >= medicine.stock_quantity)) {
-      setAlternativeSource(medicine);
-      return;
-    }
-
+    const available = stockPieces(medicine) - reservedPieces(cart, medicine.id);
+    if (available <= 0 || isExpired(medicine.expiry_date)) { setAlternativeSource(medicine); return; }
     if (!medicine.expiry_date || medicine.unit_price <= 0) {
       setAlert(bi("Enter the selling price and batch expiry in Inventory.", "سجّل سعر البيع وصلاحية التشغيلة في المخزون."));
       return;
     }
-
-    scannedId.current = medicine.id;
-    setCart((current) => {
-      const existing = current.find((line) => line.id === medicine.id);
-      if (existing && existing.quantity >= medicine.stock_quantity) {
-        setAlert(t("Only ") + medicine.stock_quantity + t(" unit(s) of ") + medicine.name + t(" remain."));
-        return current;
-      }
-      if (existing) {
-        return current.map((line) => line.id === medicine.id ? { ...line, quantity: line.quantity + 1 } : line);
-      }
-      return [...current, { ...medicine, quantity: 1 }];
+    const options = sellingUnits(medicine);
+    if (options.length > 1 && !chosen) { setUnitSource(medicine); return; }
+    const unit = options.find(u => u.kind === (chosen ?? "pack"));
+    if (!unit || unit.price <= 0 || available < unit.factor) return;
+    scannedLine.current = medicine.id + "-" + unit.kind;
+    setCart(current => {
+      if (stockPieces(medicine) - reservedPieces(current, medicine.id) < unit.factor) return current;
+      const matches = (l: CartLine) => l.id === medicine.id && l.saleUnit === unit.kind;
+      if (current.some(matches)) return current.map(l => matches(l) ? {...l, quantity:l.quantity + 1} : l);
+      return [...current, {...medicine, saleUnit:unit.kind, factor:unit.factor, label:unit.label, unit_price:unit.price, quantity:1}];
     });
     setMessage(medicine.name + t(" added to the current sale."));
     if (clearSearch) setSearch("");
-    scannerInput.current?.focus();
+    requestAnimationFrame(()=>scannerInput.current?.focus());
   }
 
   async function scanOrSearch(event: FormEvent<HTMLFormElement>) {
@@ -152,20 +153,17 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     } catch(e){setAlert(String(e));}
   }
 
-  function changeQuantity(id: number, nextQuantity: number) {
-    const medicine = cart.find((item) => item.id === id);
-    if (!medicine) return;
-    if (nextQuantity > medicine.stock_quantity) {
-      setAlert(t("Only ") + medicine.stock_quantity + t(" unit(s) are available."));
-      setAlternativeSource(medicine);
+  function changeQuantity(line: CartLine, next: number) {
+    const free = stockPieces(line) - reservedPieces(cart, line.id);
+    if ((next - line.quantity) * line.factor > free) {
+      setAlert(bi("Insufficient stock for this unit.", "الرصيد مش كافي لوحدة البيع دي."));
+      if (!free) setAlternativeSource(line);
       return;
     }
     setAlert("");
-    setCart((current) =>
-      nextQuantity <= 0
-        ? current.filter((line) => line.id !== id)
-        : current.map((line) => line.id === id ? { ...line, quantity: nextQuantity } : line),
-    );
+    const matches = (l: CartLine) => l.id === line.id && l.saleUnit === line.saleUnit;
+    setCart(current => next <= 0 ? current.filter(l => !matches(l))
+      : current.map(l => matches(l) ? {...l, quantity:next} : l));
   }
 
   function openCheckout() {
@@ -180,7 +178,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     setSubmitting(true);
     setAlert("");
     try {
-      const lines = cart.map((line) => ({medicine_id:line.id, quantity:line.quantity}));
+      const lines = cart.map((line) => ({medicine_id:line.id, quantity:line.quantity, sale_unit:line.saleUnit, expected_price:line.unit_price, expected_unit_factor:line.factor, expected_pack_factor:packSize(line)}));
       const signature = JSON.stringify([customer?.id,lines,paymentMethod,amountReceived,discountAmount,customerName,customerPhone]);
       if(customer && checkoutAttempt.current.signature!==signature)checkoutAttempt.current={signature,key:crypto.randomUUID()};
       const sale = await createSale(
@@ -213,7 +211,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
-      if (event.key === "F2" && !alternativeSource && !accountsOpen && !returnsOpen && cart.length && !checkoutOpen && !receipt) {
+      if (event.key === "F2" && !alternativeSource && !unitSource && !accountsOpen && !returnsOpen && cart.length && !checkoutOpen && !receipt) {
         event.preventDefault();
         openCheckout();
       }
@@ -221,7 +219,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
     }
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [amountDue, cart.length, checkoutOpen, receipt, returnsOpen, accountsOpen, alternativeSource]);
+  }, [amountDue, cart.length, checkoutOpen, receipt, returnsOpen, accountsOpen, alternativeSource, unitSource]);
 
   if (returnsOpen && user.permissions.includes("sale_returns")) return <Suspense fallback={<p role="status">{bi("Loading…","جارٍ التحميل…")}</p>}><ReturnsPage kind="sales" onBack={() => { setReturnsOpen(false); setCatalogRevision(n => n + 1); }} /></Suspense>;
 
@@ -275,11 +273,11 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
               <p>{t("No matching medicine")}</p> : <>
                 {visibleMedicines.map(medicine => (
                   <div className="sale-result" key={medicine.id}>
-                    <div><strong>{medicine.name}</strong><small><bdi>{medicine.barcode}</bdi> · {medicine.stock_quantity <= 0
+                    <div><strong>{medicine.name}</strong><small><bdi>{medicine.barcode}</bdi> · {stockPieces(medicine) <= 0
                       ? bi("Out of stock", "نفد من الكاونتر") : isExpired(medicine.expiry_date)
-                        ? bi("Expired", "منتهي الصلاحية") : `${medicine.stock_quantity} ${t("in stock")}`}</small></div>
+                        ? bi("Expired", "منتهي الصلاحية") : balanceText(medicine)}</small></div>
                     <b>{medicine.unit_price ? formatCurrency(medicine.unit_price) : "—"}</b>
-                    {medicine.stock_quantity <= 0 || isExpired(medicine.expiry_date) ?
+                    {stockPieces(medicine) <= 0 || isExpired(medicine.expiry_date) ?
                       <button className="button button-small button-secondary" type="button" onClick={()=>setAlternativeSource(medicine)}>
                         {bi("View alternatives","عرض البدائل")}</button> :
                       <button className="button button-small button-secondary" type="button" disabled={!medicine.expiry_date || !medicine.unit_price}
@@ -309,10 +307,10 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
                 <span>{bi("Line total", "إجمالي الصنف")}</span>
               </div>
               {cart.map((line) => (
-                <article key={line.id} data-medicine-id={line.id} className="cart-line">
+                <article key={line.id + "-" + line.saleUnit} data-medicine-id={line.id} data-cart-key={line.id + "-" + line.saleUnit} className="cart-line">
                   <div className="cart-line-details">
                     <strong><bdi>{line.name}</bdi></strong>
-                    {line.dosage && <small><bdi>{line.dosage}</bdi></small>}
+                    <small><bdi>{[unitLabel(line.label), line.dosage].filter(Boolean).join(" · ")}</bdi></small>
                   </div>
                   <div className="cart-line-unit">
                     <span className="cart-field-label">{bi("Unit price", "سعر الوحدة")}</span>
@@ -321,16 +319,16 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
                   <div className="cart-line-quantity">
                     <span className="cart-field-label">{bi("Quantity", "الكمية")}</span>
                     <div className="quantity-control" role="group" aria-label={t("Quantity for ") + line.name}>
-                      <button type="button" aria-label={t("Decrease ") + line.name + t(" quantity")} onClick={() => changeQuantity(line.id, line.quantity - 1)}><Minus size={16} /></button>
+                      <button type="button" aria-label={t("Decrease ") + line.name + t(" quantity")} onClick={() => changeQuantity(line, line.quantity - 1)}><Minus size={16} /></button>
                       <span>{line.quantity}</span>
-                      <button type="button" aria-label={t("Increase ") + line.name + t(" quantity")} onClick={() => changeQuantity(line.id, line.quantity + 1)}><Plus size={16} /></button>
+                      <button type="button" aria-label={t("Increase ") + line.name + t(" quantity")} onClick={() => changeQuantity(line, line.quantity + 1)}><Plus size={16} /></button>
                     </div>
                   </div>
                   <div className="cart-line-total">
                     <span className="cart-field-label">{bi("Line total", "إجمالي الصنف")}</span>
                     <strong><bdi>{formatCurrency(line.unit_price * line.quantity)}</bdi></strong>
                   </div>
-                  <button className="icon-button cart-remove" type="button" aria-label={t("Remove ") + line.name} onClick={() => changeQuantity(line.id, 0)}><Trash2 size={17} /></button>
+                  <button className="icon-button cart-remove" type="button" aria-label={t("Remove ") + line.name} onClick={() => changeQuantity(line, 0)}><Trash2 size={17} /></button>
                 </article>
               ))}
             </div>
@@ -371,6 +369,9 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
       {accountsOpen && <Suspense fallback={<p role="status">{bi("Loading…","جارٍ التحميل…")}</p>}><CustomerAccounts selected={customer} onClose={()=>setAccountsOpen(false)} onChoose={c=>{
         setCustomer(c);setAccountsOpen(false);setCustomerName(c?.name??"");setCustomerPhone(c?.phone??"");if(!c)setPaymentMethod("CASH");
       }}/></Suspense>}
+      {unitSource && <SellingUnitPicker medicine={unitSource} remaining={stockPieces(unitSource)-reservedPieces(cart,unitSource.id)}
+        onClose={()=>{setUnitSource(null);requestAnimationFrame(()=>scannerInput.current?.focus());}}
+        onChoose={unit=>{setUnitSource(null);addToCart(unitSource,true,unit);}}/>}
       {alternativeSource && <POSAlternatives key={alternativeSource.id} source={alternativeSource} cart={cart}
         onClose={()=>{setAlternativeSource(null);requestAnimationFrame(()=>scannerInput.current?.focus());}}
         onAdd={item=>{setAlternativeSource(null);addToCart(item);requestAnimationFrame(()=>scannerInput.current?.focus());}}/>}

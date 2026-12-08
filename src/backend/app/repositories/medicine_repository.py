@@ -38,7 +38,7 @@ class SQLAlchemyMedicineRepository:
             if exact is not None:
                 return [exact]
         query = self._query(pharmacy_id, search)
-        result = await self.session.execute(query.order_by((Medicine.stock_quantity > 0).desc(), Medicine.name, Medicine.id).limit(limit))
+        result = await self.session.execute(query.order_by(((Medicine.stock_quantity > 0) | (Medicine.loose_units > 0)).desc(), Medicine.name, Medicine.id).limit(limit))
         return list(result.scalars().all())
 
     async def pos_alternatives(self, pharmacy_id: str, medicine_id: int, offset: int, limit: int) -> list[Medicine] | None:
@@ -51,7 +51,7 @@ class SQLAlchemyMedicineRepository:
         query = scope.where(
             Medicine.id != source.id,
             Medicine.composition == source.composition,
-            Medicine.stock_quantity > 0,
+            (Medicine.stock_quantity > 0) | (Medicine.loose_units > 0),
             Medicine.expiry_date > pharmacy_today(),
             Medicine.unit_price > 0,
         )
@@ -67,11 +67,12 @@ class SQLAlchemyMedicineRepository:
     async def inventory_page(self, pharmacy_id, search, view, offset, limit, field="all"):
         today = pharmacy_today()
         valid = Medicine.expiry_date > today
-        low = valid & (Medicine.stock_quantity <= Medicine.min_stock)
+        low = valid & ((Medicine.stock_quantity < Medicine.min_stock) | ((Medicine.stock_quantity == Medicine.min_stock) & (Medicine.loose_units == 0)))
         soon = valid & (Medicine.expiry_date <= today + timedelta(days=90))
         summary = (await self.session.execute(select(
             func.count().label("total"),
             func.coalesce(func.sum(Medicine.stock_quantity).filter(valid), 0).label("units"),
+            func.coalesce(func.sum(Medicine.loose_units).filter(valid), 0).label("loose"),
             func.count().filter(low).label("low"),
             func.count().filter(soon).label("expiring"),
         ).where(Medicine.pharmacy_id == pharmacy_id, Medicine.is_active.is_(True)))).mappings().one()

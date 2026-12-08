@@ -1,7 +1,9 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.models import Medicine
 
 from app.api.dependencies import StockEditor
 from app.db import get_session
@@ -29,6 +31,7 @@ async def update_medicine(
     user: StockEditor,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> MedicineRead:
+    await session.execute(update(Medicine).where(Medicine.id == medicine_id, Medicine.pharmacy_id == user.pharmacy_id).values(id=Medicine.id))
     medicine = await MedicineService(SQLAlchemyMedicineRepository(session)).update(user, medicine_id, request)
     return MedicineRead.model_validate(medicine)
 

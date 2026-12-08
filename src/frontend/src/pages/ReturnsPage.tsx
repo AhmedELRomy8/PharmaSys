@@ -1,16 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { request } from "../api";
 import { formatCurrency, formatDateTime } from "../format";
+import { unitLabel } from "../packageUnits";
 import { bi } from "../preferences";
 import type { Sale } from "../types";
 import { SaleReceipt, PrintableReturn } from "../components/ThermalReceipt";
 
 type Kind = "sales" | "purchases";
 type Summary = { id: number; reference: string; party: string | null; created_at: string; total: number };
-type Line = { id: number; name: string; unit_price: number; quantity: number; returned: number; remaining: number;
+type Line = { unit_label?:string; id: number; name: string; unit_price: number; quantity: number; returned: number; remaining: number;
   counter: number; warehouse: number; batch: string | null; expires: string | null };
 export type Voucher = { cash_refund?: number|null; id: number; number: string; total: number; net: number; reason: string; method: string; operator: string;
-  created_at: string; lines: { name: string; quantity: number; counter_quantity: number; amount: number }[] };
+  created_at: string; lines: { unit_label?:string; name: string; quantity: number; counter_quantity: number; amount: number }[] };
 type Invoice = { reference: string; total: number; method: string; lines: Line[]; history: Voucher[] };
 type Pick = { quantity: number; counter_quantity: number; expires: string };
 const empty: Pick = { quantity: 0, counter_quantity: 0, expires: "" };
@@ -110,7 +111,7 @@ export function ReturnsPage({ kind, onBack }: { kind: Kind; onBack: () => void }
         {[bi("Product", "الصنف"),bi("Original / returned", "الأصلي / المرتجع"),bi("Return quantity", "كمية المرتجع"), sales ? bi("Restock at counter", "منها صالح للعودة للكاونتر") : bi("Take from counter", "منها يُسحب من الكاونتر")].map(label => <th key={label}>{label}</th>)}
       </tr></thead><tbody>{invoice.lines.map(l => {
         const choice = picks[l.id] ?? empty;
-        return <tr key={l.id}><td><strong>{l.name}</strong><small>{[l.batch,l.expires,formatCurrency(Number(l.unit_price))].filter(Boolean).join(" · ")}</small>
+        return <tr key={l.id}><td><strong>{l.name}</strong><small>{[unitLabel(l.unit_label || ""),l.batch,l.expires,formatCurrency(Number(l.unit_price))].filter(Boolean).join(" · ")}</small>
           {!sales && <small>{bi("Warehouse", "المخزن")} {l.warehouse} · {bi("Eligible counter stock", "المتاح من الكاونتر")} {l.counter}</small>}</td>
           <td>{l.quantity} / {l.returned}</td>
           <td><input aria-label={bi("Return quantity", "كمية المرتجع") + " " + l.name} type="number" min="0" max={l.remaining} disabled={!l.remaining || busy} value={choice.quantity || ""} placeholder="0" onChange={e => {

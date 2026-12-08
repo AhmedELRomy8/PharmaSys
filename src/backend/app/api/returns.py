@@ -17,6 +17,7 @@ from app.models import Medicine, Sale, SaleItem, Shift, User
 from app.operations_models import AccountCash, CounterTransfer, InvoiceReturn, InvoiceReturnLine, Purchase, PurchaseLot, Supplier
 from app.services.account_cash import post_account_cash
 from app.services.sale_service import money
+from app.services.package_units import available_pieces, pack_size, sale_unit
 
 router = APIRouter(prefix="/returns", tags=["Invoice returns"])
 Kind = Literal["sales", "purchases"]
@@ -92,6 +93,7 @@ async def invoice_lines(db, kind, invoice, lock=False):
         if kind == "purchases" and med.expiry_date == item.expires:
             eligible_counter = min(med.stock_quantity, max(0, moved.get(item.id, 0) - from_counter))
         lines.append((item, med, dict(id=item.id, name=item.medicine_name if kind == "sales" else med.name,
+            unit_label=item.unit_label if kind == "sales" else med.package_unit,
             unit_price=item.unit_price if kind == "sales" else item.cost, quantity=item.quantity,
             returned=returned, remaining=remaining, counter=eligible_counter,
             warehouse=item.remaining if kind == "purchases" else 0,
@@ -113,7 +115,7 @@ async def load_invoice(db, kind, invoice_id, pharmacy, lock=False):
 
 
 async def voucher(db, record):
-    rows = await db.execute(select(InvoiceReturnLine, func.coalesce(SaleItem.medicine_name, Medicine.name))
+    rows = await db.execute(select(InvoiceReturnLine, func.coalesce(SaleItem.medicine_name, Medicine.name), func.coalesce(SaleItem.unit_label, Medicine.package_unit))
         .outerjoin(SaleItem, SaleItem.id == InvoiceReturnLine.sale_item_id)
         .outerjoin(PurchaseLot, PurchaseLot.id == InvoiceReturnLine.lot_id)
         .outerjoin(Medicine, Medicine.id == PurchaseLot.medicine_id)
@@ -123,7 +125,7 @@ async def voucher(db, record):
         cash = -(await db.scalar(select(AccountCash.amount).where(AccountCash.return_id == record.id)) or Decimal(0))
     return dict(id=record.id, number=f"RET-{record.id:06d}", total=record.total, net=record.net, method=record.method, cash_refund=cash,
                 created_at=record.created_at, reason=record.reason, operator=await db.scalar(select(User.full_name).where(User.id == record.user_id)),
-                lines=[dict(name=name, quantity=line.quantity, counter_quantity=line.counter_quantity, amount=line.amount) for line, name in rows])
+                lines=[dict(name=name, unit_label=label, quantity=line.quantity, counter_quantity=line.counter_quantity, amount=line.amount) for line, name, label in rows])
 
 
 @router.get("/{kind}/{invoice_id}")
@@ -178,17 +180,25 @@ async def process(kind: Kind, invoice_id: int, action: Literal["preview", "post"
             credit = allocation(invoice.subtotal - invoice.discount, invoice.subtotal, start, end)
             if r.counter_quantity:
                 expiry = expiry or r.expires
-                if not med.is_active or not expiry or expiry <= pharmacy_today() or (med.stock_quantity and med.expiry_date != expiry):
+                if not med.is_active or not expiry or expiry <= pharmacy_today() or (available_pieces(med) and med.expiry_date != expiry):
                     raise DomainError(409, "Check the pack expiry and counter batch, or quarantine the return.")
+                size = pack_size(med)
+                returned_pieces, remainder = divmod(r.counter_quantity * item.unit_factor * size, item.pack_factor)
+                if item.sale_unit != "pack":
+                    factor, current_label = sale_unit(med, item.sale_unit)
+                    if (size, factor, current_label) != (item.pack_factor, item.unit_factor, item.unit_label):
+                        raise DomainError(409, "Pack configuration changed. Review the return before restocking.")
+                if remainder:
+                    raise DomainError(409, "Returned quantity cannot be represented in the current pack.")
                 if item.unit_cost is None:
                     cost_known = False
                 else:
                     recovered += item.unit_cost * r.counter_quantity
                 if posting:
-                    old = med.stock_quantity
-                    med.unit_cost = (money(((med.unit_cost or 0)*old + item.unit_cost*r.counter_quantity) / (old+r.counter_quantity))
+                    old = available_pieces(med)
+                    med.unit_cost = (money(((med.unit_cost or 0)*old + item.unit_cost*r.counter_quantity*size) / (old+returned_pieces))
                                      if item.unit_cost is not None and (not old or med.unit_cost is not None) else None)
-                    med.stock_quantity += r.counter_quantity
+                    med.stock_quantity, med.loose_units = divmod(old + returned_pieces, size)
                     med.expiry_date = expiry
         else:
             reserve = r.quantity - r.counter_quantity
