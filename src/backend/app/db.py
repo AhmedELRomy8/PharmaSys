@@ -34,6 +34,22 @@ async def create_schema() -> None:
         await connection.run_sync(_allow_unreceived_products)
         await connection.run_sync(_add_lot_retail_price)
         await connection.run_sync(_allow_opening_lots)
+        await connection.run_sync(_add_pack_units)
+
+
+def _add_pack_units(connection: Connection) -> None:
+    for table, fields in {
+        "stocktakes": {"loose_before": "INTEGER DEFAULT 0", "loose_counted": "INTEGER DEFAULT 0",
+                      "loose_label": "VARCHAR(40) DEFAULT ''"},
+        "medicines": {"strips_per_pack": "INTEGER DEFAULT 1", "pieces_per_strip": "INTEGER DEFAULT 1",
+                      "loose_units": "INTEGER DEFAULT 0"},
+        "sale_items": {"sale_unit": "VARCHAR(12) DEFAULT 'pack'", "unit_label": "VARCHAR(60) DEFAULT ''",
+                       "unit_factor": "INTEGER DEFAULT 1", "pack_factor": "INTEGER DEFAULT 1"},
+    }.items():
+        known = {c["name"] for c in inspect(connection).get_columns(table)}
+        for name, definition in fields.items():
+            if name not in known:
+                connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {definition} NOT NULL")
 
 
 def _index_compositions(connection: Connection) -> None:

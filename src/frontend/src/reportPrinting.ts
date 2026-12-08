@@ -1,3 +1,4 @@
+import { pieceLabel, unitLabel } from "./packageUnits";
 import { request } from "./api";
 import { formatCurrency, formatDate, formatDateTime } from "./format";
 import { bi, prefs } from "./preferences";
@@ -34,8 +35,8 @@ export function sectionTitle(key: ReportSection) {
 }
 
 type Cell = string | number;
-type StockLine = { name: string; barcode: string; warehouse?: string; batch?: string; quantity: number; expires: string | null };
-type DocumentLine = { created_at: string; reference: string; name: string; quantity: number; amount: number;
+type StockLine = { loose_units?: number; dosage_form:string; pieces_per_strip:number; name: string; barcode: string; warehouse?: string; batch?: string; quantity: number; expires: string | null };
+type DocumentLine = { unit_label?:string; created_at: string; reference: string; name: string; quantity: number; amount: number;
   party?: string; price?: number | null; return_id?: number };
 function textElement(tag: "h1" | "h2" | "p", value: string) {
   const node = document.createElement(tag);
@@ -135,7 +136,7 @@ export async function printReport(report: SalesReport, sections: ReportSection[]
           bi("Barcode", "الباركود"), bi("Location", "الموقع"), bi("Batch", "التشغيلة"),
           bi("Expiry", "الصلاحية"), bi("Quantity", "الكمية")],
           stock.map(r => [r.name, r.barcode, r.warehouse ?? bi("Counter", "الكاونتر"), r.batch ?? "—",
-            r.expires ? formatDate(r.expires) : "—", r.quantity]));
+            r.expires ? formatDate(r.expires) : "—", r.loose_units ? r.quantity + " " + unitLabel("Pack") + " + " + r.loose_units + " " + unitLabel(pieceLabel(r)) : r.quantity]));
         break;
       }
       case "sold":
@@ -151,7 +152,7 @@ export async function printReport(report: SalesReport, sections: ReportSection[]
           bi("Line amount", "مبلغ البند")],
           rows.map(r => [formatDateTime(r.created_at), r.reference,
             ...(returned ? ["RET-" + String(r.return_id).padStart(6, "0")] : []), ...(purchase ? [r.party ?? "—"] : []),
-            r.name, r.quantity, ...(returned ? [] : [r.price == null ? "—" : amount(r.price)]), amount(r.amount)]));
+            r.name, [r.quantity, unitLabel(r.unit_label || "")].filter(Boolean).join(" "), ...(returned ? [] : [r.price == null ? "—" : amount(r.price)]), amount(r.amount)]));
         break;
       }
       case "movements":

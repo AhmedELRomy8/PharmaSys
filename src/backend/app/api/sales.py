@@ -48,7 +48,15 @@ async def checkout(
             Customer.pharmacy_id == user.pharmacy_id).values(name=Customer.name).returning(Customer.id))
         if locked is None:
             raise DomainError(404, "Customer was not found.")
-        fingerprint = sha256(request.model_dump_json().encode()).hexdigest()
+        # Preserve pre-upgrade account retries, whose lines contained only ID and quantity.
+        omitted = {}
+        for index, item in enumerate(request.items):
+            fields = {key for key in ("expected_price", "expected_unit_factor", "expected_pack_factor")
+                      if getattr(item, key) is None}
+            if item.sale_unit == "pack":
+                fields.add("sale_unit")
+            omitted[index] = fields
+        fingerprint = sha256(request.model_dump_json(exclude={"items": omitted}).encode()).hexdigest()
         previous = await session.scalar(select(Sale).where(Sale.checkout_key == str(request.checkout_key)))
         if previous:
             if previous.pharmacy_id != user.pharmacy_id or previous.cashier_id != user.id or previous.checkout_hash != fingerprint:

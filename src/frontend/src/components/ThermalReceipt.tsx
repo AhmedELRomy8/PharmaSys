@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ReceiptLanguageSelect, type ReceiptLanguage } from "./ReceiptLanguageSelect";
+import { unitLabel } from "../packageUnits";
 import { Printer } from "lucide-react";
 import { request } from "../api";
 import { formatCurrency, formatReceiptDateTime } from "../format";
@@ -53,9 +54,9 @@ export function ReceiptPaper(props:PaperProps) {
   const line = (key:LabelKey, value:string) => <div className="thermal-pair" key={key} data-field={key}>
     <span>{label(key)}</span><bdi dir={key === "date" ? "ltr" : "auto"}>{value}</bdi>
   </div>;
-  const items = sale ? sale.items.map(item=>({name:item.medicine_name,qty:item.quantity,price:Number(item.unit_price),
+  const items = sale ? sale.items.map(item=>({name:item.medicine_name,qty:item.quantity,unit:item.unit_label,price:Number(item.unit_price),
     amount:Number(item.line_total), detail:visible("barcode") ? item.barcode : ""})) :
-    voucher!.lines.map(item=>({name:item.name,qty:item.quantity,price:null,amount:Number(item.amount),
+    voucher!.lines.map(item=>({name:item.name,qty:item.quantity,unit:item.unit_label,price:null,amount:Number(item.amount),
       detail:(props.sales ? label("restocked") : label("counter")) + " " + item.counter_quantity + " · " +
         (props.sales ? label("quarantined") : label("warehouse")) + " " + (item.quantity-item.counter_quantity)}));
   const sections = {
@@ -71,7 +72,7 @@ export function ReceiptPaper(props:PaperProps) {
     items:<table><thead><tr>{columns.map(key => <th key={key} scope="col">
       {cfg.labels[key] ? <span className="thermal-custom-heading">{label(key)}</span> : label(key)}
     </th>)}</tr></thead>
-      <tbody>{items.map((item,index)=><tr key={index}><td><bdi>{productName(item.name, language)}</bdi>{item.detail && <small><bdi>{item.detail}</bdi></small>}</td>
+      <tbody>{items.map((item,index)=><tr key={index}><td><bdi>{productName(item.name, language)}</bdi>{item.unit && <small>{unitLabel(item.unit, language)}</small>}{item.detail && <small><bdi>{item.detail}</bdi></small>}</td>
         <td>{item.qty}</td>{sale && <td><bdi>{item.price!.toFixed(2)}</bdi></td>}<td><bdi>{item.amount.toFixed(2)}</bdi></td></tr>)}</tbody></table>,
     totals:<div>{line("subtotal",currency(sale?.subtotal ?? voucher!.net))}
       {sale && visible("discount") && line("discount",currency(sale.discount))}

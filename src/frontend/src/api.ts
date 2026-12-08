@@ -123,7 +123,7 @@ export function updateStaff(userId: number, changes: StaffUpdate): Promise<Staff
 
 export function inventoryPage(search: string, view: string, offset: number, limit: number, signal?: AbortSignal, field="all") {
   const query = new URLSearchParams({search, view, field, offset: String(offset), limit: String(limit)});
-  return request<{items: Medicine[]; count: number; summary: {total: number; units: number; low: number; expiring: number}}>(
+  return request<{items: Medicine[]; count: number; summary: {total: number; units: number; loose:number; low: number; expiring: number}}>(
     "/medicines/inventory?" + query, { signal },
   );
 }

@@ -34,8 +34,8 @@ async def report_lines(
     if section == "stock":
         # Current physical stock only. Unstocked reference-catalog entries do not appear.
         stock = select(Medicine.name, Medicine.barcode, Medicine.stock_quantity.label("quantity"),
-                       Medicine.expiry_date.label("expires")).where(
-            Medicine.pharmacy_id == pharmacy, Medicine.stock_quantity > 0).order_by(Medicine.name, Medicine.id)
+                       Medicine.expiry_date.label("expires"), Medicine.loose_units, Medicine.dosage_form, Medicine.pieces_per_strip).where(
+            Medicine.pharmacy_id == pharmacy, (Medicine.stock_quantity > 0) | (Medicine.loose_units > 0)).order_by(Medicine.name, Medicine.id)
         counter = (await session.execute(stock)).mappings().all()
         lots = (select(Medicine.name, Medicine.barcode, PurchaseLot.remaining.label("quantity"),
                        PurchaseLot.expires, Warehouse.name.label("warehouse"), PurchaseLot.batch)
@@ -49,7 +49,7 @@ async def report_lines(
     if section == "sold":
         source = Sale
         query = (select(Sale.created_at, Sale.invoice_number.label("reference"), SaleItem.medicine_name.label("name"),
-                        SaleItem.quantity, SaleItem.unit_price.label("price"), SaleItem.line_total.label("amount"))
+                        SaleItem.quantity, SaleItem.unit_label, SaleItem.unit_price.label("price"), SaleItem.line_total.label("amount"))
                  .select_from(Sale).join(SaleItem).order_by(Sale.created_at, Sale.id, SaleItem.id))
     elif section == "received":
         source = Purchase
@@ -62,7 +62,7 @@ async def report_lines(
         sales = section == "customer_returns"
         ref, name = (Sale.invoice_number, SaleItem.medicine_name) if sales else (Purchase.reference, Medicine.name)
         query = (select(InvoiceReturn.id.label("return_id"), InvoiceReturn.created_at, ref.label("reference"),
-                        name.label("name"), InvoiceReturnLine.quantity, InvoiceReturnLine.amount)
+                        name.label("name"), (SaleItem.unit_label if sales else Medicine.package_unit).label("unit_label"), InvoiceReturnLine.quantity, InvoiceReturnLine.amount)
                  .select_from(InvoiceReturn).join(InvoiceReturnLine))
         if sales:
             query = query.join(Sale, Sale.id == InvoiceReturn.sale_id).join(SaleItem, SaleItem.id == InvoiceReturnLine.sale_item_id)

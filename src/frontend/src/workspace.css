@@ -152,6 +152,10 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
 .alternative-list strong {overflow-wrap:anywhere}
 .alternative-list li>bdi {font-variant-numeric:tabular-nums;font-weight:650}
 @media(max-width:520px){.alternative-list li{grid-template-columns:1fr auto}.alternative-list li>div{grid-column:1/-1}}
+.unit-choice {width:100%;display:flex;gap:12px;justify-content:space-between;margin-block:6px}
+.unit-choice strong {margin-inline-end:auto}
+.inventory-alternatives-link {display:block;color:var(--primary);font-weight:650;text-decoration:underline;text-underline-offset:3px;padding-block:4px}
+.inventory-ingredient {min-width:8em;overflow-wrap:anywhere}
 .account-dialog {width:min(100%,540px);text-align:start}
 .receipt-language-select {display:grid;gap:4px;font-weight:600}
 .thermal-preview>.receipt-language-select {width:fit-content;margin-block:8px}

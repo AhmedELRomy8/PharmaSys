@@ -4,13 +4,16 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import CatalogUser, InventoryUser, SalesUser
+from app.api.dependencies import CatalogUser, InventoryUser, require_access
+from app.models import User
+
 from app.operations_models import Purchase, PurchaseLot, Warehouse
 from app.db import get_session
 from app.repositories.medicine_repository import SQLAlchemyMedicineRepository
 from app.schemas import MedicineRead, POSAlternativesPage
 from app.services.catalog_service import CatalogService
 
+AlternativeReader = Annotated[User, Depends(require_access("inventory", "pos"))]
 router = APIRouter(prefix="/medicines", tags=["Medicine catalog"])
 
 
@@ -42,7 +45,7 @@ async def search_medicines(
 @router.get("/{medicine_id}/pos-alternatives", response_model=POSAlternativesPage)
 async def pos_alternatives(
     medicine_id: int,
-    user: SalesUser,
+    user: AlternativeReader,
     session: Annotated[AsyncSession, Depends(get_session)],
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,

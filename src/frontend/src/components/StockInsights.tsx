@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { pieceLabel, unitLabel } from "../packageUnits";
 import { request } from "../api";
 import { formatDate } from "../format";
 import { bi } from "../preferences";
@@ -6,7 +7,7 @@ import type { Medicine } from "../types";
 
 export type StockView = "forecast" | "reference" | "matching";
 type Product = {id:number;name:string;arabic?:string;ingredient?:string;company?:string;route?:string;manufacturer?:string;
-  dosage?:string;dosage_form?:string;stock_quantity?:number;expiry_date?:string|null;available?:boolean};
+  loose_units?:number;pieces_per_strip?:number;dosage?:string;dosage_form?:string;stock_quantity?:number;expiry_date?:string|null;available?:boolean};
 type Prediction = {id:number;name:string;stock:number;daily_rate:number|null;history_days:number;days_left:number|null;depletion:string|null;status:string};
 function estimate(p:Prediction) {
   if(p.status==="empty")return bi("Out of stock","الرصيد صفر");
@@ -65,7 +66,7 @@ export function StockInsights({initial,medicine,onBack}:{initial:StockView;medic
       <p>{bi("Compare strength, formulation and route before dispensing. Matching ingredients alone do not establish interchangeability.","راجع التركيز والشكل وطريق الاستخدام قبل الصرف. تطابق المواد وحده لا يكفي لاعتماد بديل.")}</p>
       <div className="station-scroll"><table><thead><tr><th>{bi("Product","الصنف")}</th><th>{bi("Company","الشركة")}</th><th>{bi("Composition / form","التركيب / الشكل")}</th><th>{view==="matching"?bi("Counter stock","رصيد الكاونتر"):bi("Inventory","المخزون")}</th></tr></thead>
         <tbody>{results.map(r=><tr key={r.id}><td><bdi>{r.name}</bdi>{r.arabic&&<small>{r.arabic}</small>}</td><td>{r.company||r.manufacturer||"—"}</td>
-        <td>{r.ingredient||r.dosage||"—"} <small>{r.route||r.dosage_form}</small></td><td>{view==="matching"?<>{r.stock_quantity} · {r.available?bi("Available","متاح"):bi("Unavailable","غير متاح")}</>:<button className="button button-small button-secondary" onClick={()=>{setIngredient(r.ingredient!);switchTo("matching")}}>{bi("Find in stock","بحث في المخزون")}</button>}</td></tr>)}</tbody></table></div>
+        <td>{r.ingredient||r.dosage||"—"} <small>{r.route||r.dosage_form}</small></td><td>{view==="matching"?<>{r.stock_quantity} {unitLabel("Pack")}{!!r.loose_units && " + " + r.loose_units + " " + unitLabel(pieceLabel({pieces_per_strip:r.pieces_per_strip ?? 1,dosage_form:r.dosage_form ?? ""}))} · {r.available?bi("Available","متاح"):bi("Unavailable","غير متاح")}</>:<button className="button button-small button-secondary" onClick={()=>{setIngredient(r.ingredient!);switchTo("matching")}}>{bi("Find in stock","بحث في المخزون")}</button>}</td></tr>)}</tbody></table></div>
       {!busy&&!error&&!results.length&&<p>{bi("No matching products found.","لم يُعثر على أصناف مطابقة.")}</p>}
       {(offset>0||results.length===30)&&<div className="station-inline"><button className="button button-secondary" disabled={busy||offset===0} onClick={()=>setOffset(n=>n-30)}>{bi("Previous","السابق")}</button>
         <button className="button button-secondary" disabled={busy||results.length!==30} onClick={()=>setOffset(n=>n+30)}>{bi("Next","التالي")}</button></div>}

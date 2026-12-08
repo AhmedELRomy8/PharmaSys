@@ -108,6 +108,9 @@ class StocktakeEntry(Base):
     lot_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_lots.id"))
     expires: Mapped[date | None]
     before: Mapped[int]
+    loose_before: Mapped[int] = mapped_column(default=0, server_default="0")
+    loose_counted: Mapped[int] = mapped_column(default=0, server_default="0")
+    loose_label: Mapped[str] = mapped_column(String(40), default="", server_default="")
     counted: Mapped[int]
     note: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
