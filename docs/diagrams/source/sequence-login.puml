@@ -32,16 +32,16 @@ control "TokenProvider\n(JWT Service)" as TokenService #FCF3CF
 
 == User Login Flow ==
 
-User -> Client : enterCredentials(email: "staff@pharmasys.local", password: "***")
+User -> Client : enterCredentials(username: "staff", password: "***")
 activate Client
 
-Client -> AuthRouter : POST /api/v1/auth/login\n{email, password}
+Client -> AuthRouter : POST /api/v1/auth/login\n{username, password}
 activate AuthRouter
 
-AuthRouter -> AuthService : authenticate(email, plainPassword)
+AuthRouter -> AuthService : authenticate(username, plainPassword)
 activate AuthService
 
-AuthService -> UserRepo : findByEmail(email)
+AuthService -> UserRepo : findByLogin(username)
 activate UserRepo
 UserRepo --> AuthService : userEntity (or null)
 deactivate UserRepo
@@ -52,9 +52,9 @@ alt#LightPink #LightPink User Not Found OR Password Invalid [Failure Path 1]
     Hasher --> AuthService : isValid: false
     deactivate Hasher
 
-    AuthService --> AuthRouter : raise InvalidCredentialsException("Invalid email or password")
+    AuthService --> AuthRouter : raise InvalidCredentialsException("Invalid username or password")
     AuthRouter --> Client : 401 Unauthorized\n{"error": "INVALID_CREDENTIALS"}
-    Client --> User : Display "Invalid email or password" error banner
+    Client --> User : Display "Invalid username or password" error banner
 else #LightCyan Credentials Matched [Password Valid]
     AuthService -> Hasher : verify(plainPassword, userEntity.passwordHash)
     activate Hasher

@@ -24,7 +24,7 @@ async def create_initial_admin(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> LoginResponse:
     user = await SetupService(SQLAlchemyUserRepository(session)).create_initial_admin(
-        request.email,
+        request.username,
         request.full_name,
         request.password,
     )

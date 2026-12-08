@@ -2,15 +2,16 @@ import { locale } from "../preferences";
 import { t } from "../i18n";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Clock3, PackageCheck, Pill, ReceiptText, RefreshCw, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { dashboardSummary, listMedicines } from "../api";
+import { dashboardSummary, inventoryPage } from "../api";
 import { formatCompactCurrency, formatTime } from "../format";
 import type { DashboardSummary, Medicine } from "../types";
 
 interface DashboardPageProps {
+  canOpenInventory: boolean;
   onOpenInventory: () => void;
 }
 
-export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
+export function DashboardPage({ onOpenInventory, canOpenInventory }: DashboardPageProps) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
@@ -21,7 +22,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
   const refresh = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
     setError("");
-    const [dashboardResult, catalogResult] = await Promise.allSettled([dashboardSummary(), listMedicines()]);
+    const [dashboardResult, catalogResult] = await Promise.allSettled([dashboardSummary(), canOpenInventory ? inventoryPage("", "attention", 0, 5) : Promise.resolve({items: []})]);
     const failures: string[] = [];
     if (dashboardResult.status === "fulfilled") {
       setSummary(dashboardResult.value);
@@ -30,14 +31,14 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
       failures.push(dashboardResult.reason instanceof Error ? dashboardResult.reason.message : t("Sales metrics could not be loaded."));
     }
     if (catalogResult.status === "fulfilled") {
-      setMedicines(catalogResult.value);
+      setMedicines(catalogResult.value.items);
       setCatalogLoaded(true);
     } else {
       failures.push(catalogResult.reason instanceof Error ? catalogResult.reason.message : t("Inventory alerts could not be loaded."));
     }
     setError(failures.join(" "));
     setLoading(false);
-  }, []);
+  }, [canOpenInventory]);
 
   useEffect(() => {
     void refresh();
@@ -69,8 +70,8 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
           <span className="dashboard-updated" aria-live="polite">{updatedAt ? `${t("Updated")} ${formatTime(updatedAt.toISOString())}` : loading ? t("Updating dashboard…") : t("Update unavailable")}</span>
           <button className="button button-secondary" type="button" onClick={() => void refresh()} disabled={loading}>
             <RefreshCw size={15} className={loading ? "dashboard-refreshing" : ""} /> {t("Refresh")} </button>
-          <button className="button button-secondary" type="button" onClick={onOpenInventory}>
-            <Pill size={16} /> {t("Open inventory")} </button>
+          {canOpenInventory && <button className="button button-secondary" type="button" onClick={onOpenInventory}>
+            <Pill size={16} /> {t("Open inventory")} </button>}
         </div>
       </div>
 
@@ -136,7 +137,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
                       <td><strong>{sale.invoice_number}</strong><small>{sale.items.length} {t("item")}{sale.items.length === 1 ? "" : t("s")}</small></td>
                       <td>{sale.customer_name || t("Walk-in customer")}</td>
                       <td><span className="table-muted"><Clock3 size={13} /> {formatTime(sale.created_at)}</span></td>
-                      <td><span className="payment-pill">{sale.payment_method === "CASH" ? t("Cash") : t("Card")}</span></td>
+                      <td><span className="payment-pill">{sale.payment_method === "CREDIT" ? t("On account") : sale.payment_method === "CASH" ? t("Cash") : t("Card")}</span></td>
                       <td className="align-right total-cell">{formatCompactCurrency(sale.total)}</td>
                     </tr>
                   ))}
@@ -152,7 +153,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
           )}
         </section>
 
-        <section className="panel attention-panel">
+        {canOpenInventory && <section className="panel attention-panel">
           <div className="panel-heading">
             <div>
               <h2>{t("Needs attention")}</h2>
@@ -202,7 +203,7 @@ export function DashboardPage({ onOpenInventory }: DashboardPageProps) {
           )}
           <div className="attention-footnote">
             <ArrowUpRight size={15} />{t("Alerts are calculated from the current catalog.")} </div>
-        </section>
+        </section>}
       </div>
     </div>
   );
@@ -252,21 +253,21 @@ function cairoGreeting(): string {
   return hour < 12 ? t("Good morning") : hour < 17 ? t("Good afternoon") : t("Good evening");
 }
 
-function daysUntil(expiryDate: string, today = cairoToday()): number {
+function daysUntil(expiryDate: string | null, today = cairoToday()): number {
   const expiry = Date.parse(`${expiryDate}T00:00:00Z`);
   const current = Date.parse(`${today}T00:00:00Z`);
   return Math.round((expiry - current) / 86_400_000);
 }
 
-function isExpiringSoon(dateText: string, today: string): boolean {
+function isExpiringSoon(dateText: string | null, today: string): boolean {
   const daysAway = daysUntil(dateText, today);
   return daysAway > 0 && daysAway <= 90;
 }
 
 function isLowStock(medicine: Medicine, today: string): boolean {
-  return !isExpired(medicine.expiry_date, today) && medicine.stock_quantity <= medicine.min_stock;
+  return !!medicine.expiry_date && !isExpired(medicine.expiry_date, today) && medicine.stock_quantity <= medicine.min_stock;
 }
 
-function isExpired(dateText: string, today: string): boolean {
-  return dateText <= today;
+function isExpired(dateText: string | null, today: string): boolean {
+  return !!dateText && dateText <= today;
 }

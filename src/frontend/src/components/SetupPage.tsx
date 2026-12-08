@@ -10,23 +10,18 @@ interface SetupPageProps {
 
 export default function SetupPage({ onSignedIn }: SetupPageProps) {
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    if (password !== confirmation) {
-      setError(t("The passwords do not match."));
-      return;
-    }
 
     setBusy(true);
     try {
-      const result = await createInitialAdmin(email.trim(), fullName.trim(), password);
+      const result = await createInitialAdmin(username.trim(), fullName.trim(), password);
       saveToken(result.access_token);
       onSignedIn(result.user);
     } catch (setupError) {
@@ -67,14 +62,12 @@ export default function SetupPage({ onSignedIn }: SetupPageProps) {
             <label htmlFor="setup-name">{t("Full name")}</label>
             <input id="setup-name" autoComplete="name" required minLength={2} value={fullName} onChange={(event) => setFullName(event.target.value)} />
 
-            <label htmlFor="setup-email">{t("Work email")}</label>
-            <input id="setup-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
+            <label htmlFor="setup-username">{t("Username")}</label>
+            <input id="setup-username" type="text" autoComplete="username" required value={username} onChange={(event) => setUsername(event.target.value)} />
 
-            <label htmlFor="setup-password">{t("Password (at least 12 characters)")}</label>
-            <input id="setup-password" type="password" autoComplete="new-password" required minLength={12} value={password} onChange={(event) => setPassword(event.target.value)} />
+            <label htmlFor="setup-password">{t("Password (at least 8 characters)")}</label>
+            <input id="setup-password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} />
 
-            <label htmlFor="setup-confirmation">{t("Confirm password")}</label>
-            <input id="setup-confirmation" type="password" autoComplete="new-password" required minLength={12} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} aria-describedby={error ? "setup-error" : undefined} />
 
             {error && <p id="setup-error" className="form-error" role="alert">{error}</p>}
             <button className="button button-primary login-submit" type="submit" disabled={busy}>

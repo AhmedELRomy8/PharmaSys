@@ -10,8 +10,8 @@ interface LoginPageProps {
 
 export default function LoginPage({ onSignedIn }: LoginPageProps) {
   const isDesktop = window.pharmasys?.isDesktop === true;
-  const [email, setEmail] = useState(isDesktop ? "" : "cashier@pharmasys.app");
-  const [password, setPassword] = useState(isDesktop ? "" : "Pharmacy123!");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -21,7 +21,7 @@ export default function LoginPage({ onSignedIn }: LoginPageProps) {
     setError("");
     setBusy(true);
     try {
-      const result = await login(email.trim(), password);
+      const result = await login(username.trim(), password);
       saveToken(result.access_token);
       onSignedIn(result.user);
     } catch (loginError) {
@@ -62,14 +62,14 @@ export default function LoginPage({ onSignedIn }: LoginPageProps) {
           </div>
 
           <form className="login-form" onSubmit={handleSubmit}>
-            <label htmlFor="login-email">{t("Work email")}</label>
+            <label htmlFor="login-username">{t("Username")}</label>
             <input
-              id="login-email"
-              type="email"
+              id="login-username"
+              type="text"
               autoComplete="username"
               required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
             />
 
             <label htmlFor="login-password">{t("Password")}</label>
@@ -111,16 +111,16 @@ export default function LoginPage({ onSignedIn }: LoginPageProps) {
               type="button"
               className="demo-switch"
               onClick={() => {
-                setEmail(email.startsWith("admin") ? "cashier@pharmasys.app" : "admin@pharmasys.app");
+                setUsername(username.startsWith("admin") ? "cashier" : "admin");
                 setPassword("Pharmacy123!");
                 setError("");
               }}
             >
-              {email.startsWith("admin") ? t("Use staff demo") : t("Use admin demo")}
+              {username.startsWith("admin") ? t("Use staff demo") : t("Use admin demo")}
             </button>
           </div>}
 
-          <p className="login-footnote">{isDesktop ? t("Sign in with the admin account created for this installation.") : t("Demo credentials are for local development only.")}</p>
+          <p className="login-footnote">{isDesktop ? t("Sign in with your pharmacy username and password.") : t("Demo credentials are for local development only.")}</p>
         </div>
       </section>
       <footer className="login-footer">

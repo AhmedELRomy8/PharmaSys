@@ -1,156 +1,43 @@
 # PharmaSys
 
-**A pharmacy management MVP for the Damanhour University Hospital pharmacy.**
+PharmaSys is an offline Windows pharmacy application built for the Damanhour University Hospital pharmacy course project. A cashier can scan a pack, sell a strip or a single tablet, print an Arabic or English receipt and reconcile the drawer at the end of the shift. Purchases, returns and stock counts update the same local database used by the sales counter.
 
-PharmaSys includes secure sign-in, barcode checkout, shifts, warehouse receiving, treasury reconciliation and printable reports. The Windows desktop installer adds local database backups and separate system printer selections for receipts and barcode labels. Both clients include Arabic and English interfaces, light and dark themes and an offline Egyptian package catalog. [دليل تشغيل الصيدلية بالعربي](docs/PHARMACY-OPERATIONS-AR.md)
+[دليل التشغيل بالعربي](docs/PHARMACY-OPERATIONS-AR.md) · [Windows activation and backups](docs/ACTIVATION-AND-BACKUPS-AR.md) · [Story board](https://github.com/users/AhmedELRomy8/projects/1)
 
-> Software Engineering Final Project · Faculty of Computers and Information, Damanhour University · 2027
+## What you can do
 
----
-
-## Lab 01: Branch Protection, Pull Requests & Merge Conflict
-
-This repository implements and satisfies all deliverables and grading criteria for **Lab 01 (Version Control & Team Collaboration)** under the supervision of **Prof. Dr. Amr Abohany**.
-
-* 📄 **Official Lab 01 Report:** [`docs/lab01/Lab01_Report.md`](docs/lab01/Lab01_Report.md)
-* 📁 **Screenshots Directory:** [`docs/lab01/lab01_screenshots/`](docs/lab01/lab01_screenshots/)
-
-### Lab 01 Deliverables & Evidence Summary
-
-| Lab Criterion | Points | Status | Evidence Reference |
-|:---|:---:|:---:|:---|
-| **Repository Structure, .gitignore & README** | 2 / 2 | Fulfilled | Standardized repository layout, comprehensive `.gitignore`, and detailed `README.md` |
-| **Merged, Reviewed PR from Every Member** | 3 / 3 | Fulfilled | [PRs #15 to #22](#merged-pull-requests-by-team-members) merged with peer review approvals |
-| **Branch Protection Enforced on `main`** | 2 / 2 | Fulfilled | [Branch protection rule settings](#branch-protection-rule) |
-| **Merge Conflict Created & Resolved Correctly** | 2 / 2 | Fulfilled | [Conflict drill & resolution walkthrough](#merge-conflict-creation--resolution) |
-| **Commit Message Quality (Conventional)** | 1 / 1 | Fulfilled | Consistent conventional commits (`feat:`, `docs:`, `chore:`, descriptive titles) |
-| **Total Score** | **10 / 10** | **Ready** | Full compliance with Lab 01 rubric |
-
----
-
-### Branch Protection Rule
-A branch protection rule was configured for the `main` branch:
-- **Branch name pattern:** `main`
-- **Require a pull request before merging:** Enabled
-- **Require approvals:** Enabled (1 review required)
-- **Dismiss stale pull request approvals when new commits are pushed:** Enabled
-- **Enforced on administrators:** Enabled (`enforce_admins: true`)
-
-![Branch Protection Rule](docs/lab01/lab01_screenshots/branch-protection.png)
-
----
-
-### Merged Pull Requests by Team Members
-Every team member contributed through pull requests rather than relying on one person to submit all changes:
-* **Ahmed Tamer Elromy** ([@AhmedELRomy8](https://github.com/AhmedELRomy8)): PRs [#15](https://github.com/AhmedELRomy8/PharmaSys/pull/15), [#16](https://github.com/AhmedELRomy8/PharmaSys/pull/16), [#20](https://github.com/AhmedELRomy8/PharmaSys/pull/20)
-* **Ali Mahmoud Ali** ([@AliMahmoud25845](https://github.com/AliMahmoud25845)): PRs [#17](https://github.com/AhmedELRomy8/PharmaSys/pull/17), [#19](https://github.com/AhmedELRomy8/PharmaSys/pull/19), [#21](https://github.com/AhmedELRomy8/PharmaSys/pull/21), [#22](https://github.com/AhmedELRomy8/PharmaSys/pull/22)
-* **Abdelrahman Mahmoud Ali** ([@AbdelrahmanMahmoud312005](https://github.com/AbdelrahmanMahmoud312005)): PR [#18](https://github.com/AhmedELRomy8/PharmaSys/pull/18)
-
-![All Pull Requests](docs/lab01/lab01_screenshots/all-pull-requests.png)
-
----
-
-### Merge Conflict Creation & Resolution
-During Lab 01, the team created and merged pull requests for changes to `TEAM.md` and `README.md`. A merge conflict occurred in `README.md` because the `ahmed` and `Ali` branches modified `README.md` concurrently. We resolved the conflict by merging `main`, selecting the intended final content (`2027`), and removing conflict markers. After committing the resolution and receiving peer review approval from AhmedELRomy8, the pull request was successfully merged into `main`.
-
-1. **GitHub Detected the Conflict in PR #21:**
-   
-   ![Merge Conflict Detected](docs/lab01/lab01_screenshots/merge-conflict-detected.png)
-
-2. **Conflict Resolved, Approved by Reviewer, and Merged:**
-   
-   ![Pull Request Successfully Merged](docs/lab01/lab01_screenshots/pull-request-merged.png)
-
----
-
-## Vision
-
-Hospital pharmacies lose time to manual sales logs, expired stock, and limited revenue visibility. The MVP digitizes the counter: cashiers can scan a barcode, review a calculated bill, take cash or card, and print a receipt. Checkout rechecks expiry and stock on the server and saves the invoice and stock changes in one transaction. Admins can review daily metrics, search inventory, see low-stock and expiry states, and add medicines.
-
-## Features
-
-- Email and password sign-in with admin/staff role checks
-- Barcode and text search, cart editing, cash/card checkout, change calculation, and a printable receipt
-- Server-side stock and expiry checks with atomic stock decrement and invoice creation
-- Admin inventory list with search, low-stock/expiry filters, medicine editing, and soft-discontinuation that preserves invoice history
-- Admin dashboard with daily sales, order count, sellable units, low-stock and expiry metrics, and recent invoices
-- Daily and weekly sales reports with CSV export and gross profit coverage details
-- Internal barcode assignment for new medicines and printable 3 × 8 A4 adhesive labels; staff can print from the read-only inventory view
-- Windows x64 NSIS installer with an embedded local API, first-run administrator setup, and a per-user SQLite database
-- Responsive layouts, keyboard scanner input, F2 checkout, visible focus states, and accessible status messages
-- SQLite demo database and seeded sample accounts/catalog for local development
-
-## UI/UX Design
-
-* 🎨 **Figma Prototype:** [PharmaSys UI/UX Design on Figma](https://www.figma.com/design/uPhS36R2iNh8oTuTsQ05HG/Untitled?node-id=0-1&t=Q2DnbSz4QHAd6omc-1)
-
-## Team
-
-| Member | GitHub | Lab roles | Responsibility |
-|:---|:---|:---|:---|
-| **Ahmed Tamer ELromy** | [@AhmedELRomy8](https://github.com/AhmedELRomy8) | Team Lead · Git Master | Authentication, authorization, and app shell |
-| **Ali Mahmoud Ali** | [@AliMahmoud25845](https://github.com/AliMahmoud25845) | QA Lead · Doc Lead | POS checkout, transaction safety, and sale walkthrough |
-| **Abdelrahman Mahmoud Ali** | [@AbdelrahmanMahmoud312005](https://github.com/AbdelrahmanMahmoud312005) | Architect | Inventory management, admin dashboard, and data summaries |
-
-The working agreement — rules, story ownership, sprints — lives in [`docs/team/TEAM-PLAN.md`](docs/team/TEAM-PLAN.md), with one personal playbook per member in `docs/team/`.
-
-## Tech stack
-
-| Layer | Choice |
+| Workspace | Workflow |
 | --- | --- |
-| Backend | Python · FastAPI · SQLAlchemy — layered: router → service → repository |
-| Database | SQLite (current demo) · PostgreSQL (planned production target) |
-| Frontend | React · Vite · TypeScript · Tailwind CSS |
-| Devices | WebHID / WebUSB with keyboard-mode fallback |
-| Packaging | Electron + PyInstaller → NSIS installer |
-| Quality | pytest · ruff · GitHub Actions |
+| Point of sale | Search by name or scan a barcode. Choose the configured pack, strip or individual unit. Take cash or card, or post a balance to a customer account. Reprint an invoice or return all or part of a sale. |
+| Inventory | Search the Egyptian catalog by name, ingredient, company or barcode. View active ingredients beside expiry, configure pack sizes, count opening stock and print barcode labels with the product name and expiry. |
+| Alternatives and demand | Inspect available counter stock with the same recorded composition. Compare strength and form before dispensing. Estimate when stock may run out using recent net withdrawals. |
+| Purchasing | Receive a supplier invoice into a warehouse, record cost, retail price, batch and expiry, transfer whole packs to the counter and return eligible lines to the supplier. |
+| Cash and reports | Compare counted cash with the expected drawer, record a handover and review treasury movements. Print individual report sections or a combined report covering sales, profit, stock, purchases and returns. |
+| Staff and settings | Manage named accounts and screen permissions. Choose Arabic or English, theme, receipt language, receipt layout, automatic printing and separate receipt and label printers. |
 
-Every significant decision is recorded as an ADR in `docs/adr/`.
+## Install on Windows
 
-## Repository layout
+1. Download the **PharmaSys-Windows-x64** artifact from a successful [Windows desktop workflow run](https://github.com/AhmedELRomy8/PharmaSys/actions/workflows/windows.yml) and extract `PharmaSys-Setup.exe`.
+2. Run setup, copy the device code and give it to the publisher. Select the signed license file supplied for that device.
+3. Choose a local backup folder or an encrypted backup in a folder managed by your cloud-sync provider. Set the backup interval and retention.
+4. On a new installation, create the first administrator. The Egyptian inventory catalog starts at zero stock. Record a physical count or receive and transfer a supplier delivery before selling.
 
-```
-PharmaSys/
-├── docs/
-│   ├── lab01/                 # Lab 01 report and screenshots
-│   │   ├── Lab01_Report.md
-│   │   └── lab01_screenshots/
-│   ├── team/                  # TEAM-PLAN.md + a personal playbook per member
-│   ├── diagrams/              # PlantUML sources & high-resolution PNG exports
-│   │   ├── source/            # Version-controlled .puml diagram sources
-│   │   └── exports/           # Compiled production PNG diagrams
-│   ├── adr/                   # Architecture Decision Records (ADR-001, ADR-002)
-│   ├── requirements.md        # 27 user stories with Gherkin acceptance criteria
-│   ├── use-cases.md           # Fully-dressed use case specifications
-│   └── traceability.md        # Bidirectional requirements-to-design matrix
-├── src/
-│   ├── backend/
-│   │   ├── app/                # FastAPI, services, repositories and models
-│   │   └── tests/              # Unit, database and packaged API checks
-│   └── frontend/
-│       ├── src/                # React and TypeScript application
-│       └── desktop/            # Electron launcher and Windows integrations
-├── pytest.ini
-├── TEAM.md                     # Team profiles and roles
-└── .github/workflows/          # Repository automation, when configured
-```
+The installer bundles the interface, API and SQLite runtime. The [Arabic activation guide](docs/ACTIVATION-AND-BACKUPS-AR.md) covers device grants, backup scheduling and recovery. Catalog sources and attribution are in the [data notice](src/backend/app/data/NOTICE.md).
 
-## Run the MVP locally
+## Run from source
 
-For the Windows installer, each pharmacy receives a device-bound activation file from the publisher. The setup wizard configures scheduled local backups or encrypted copies in an existing cloud-sync folder. [دليل التفعيل والنسخ والاسترجاع](docs/ACTIVATION-AND-BACKUPS-AR.md)
+Use Python 3.13 and Node.js 24, the versions exercised by Windows CI. From the repository root, open two PowerShell terminals.
 
-Start the API from one terminal:
+**Terminal 1 — API**
 
 ```powershell
 cd src/backend
-Copy-Item .env.example .env
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-dev.txt
-python -m uvicorn app.main:app --reload
+.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python -m uvicorn app.main:app --reload
 ```
 
-Start the web app from a second terminal:
+**Terminal 2 — interface**
 
 ```powershell
 cd src/frontend
@@ -158,42 +45,38 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. Local demo logins are listed in [the application walkthrough](docs/APP-WALKTHROUGH.md). The API schema is available at `http://127.0.0.1:8000/docs`.
+Open the [development interface](http://127.0.0.1:5173) and sign in with a [local demo account](docs/APP-WALKTHROUGH.md). The [interactive API reference](http://127.0.0.1:8000/docs) lists the available routes.
 
-## Workflow
+## Architecture and verification
 
-Every change reaches `main` through a reviewed pull request (GitHub Flow):
+The React and TypeScript interface sends requests to FastAPI. The API checks permissions and persists data with SQLAlchemy and SQLite. At checkout, the server rechecks the price, expiry and available quantity, then saves the invoice and stock deduction in one transaction. Electron starts the packaged API on the workstation.
 
-1. branch — `feature/US-07-scan-barcode`
-2. small conventional commits — `feat(pos): add scan to cart`
-3. pull request — reviewed by a teammate (rotation defined in TEAM-PLAN)
-4. merge — then the board card moves to Done
+| Location | Contents |
+| --- | --- |
+| [src/backend](src/backend) | API, domain services, database models, catalog data and tests |
+| [src/frontend](src/frontend) | React interface, Electron launcher and Windows build configuration |
+| [tools/licensing](tools/licensing) | Publisher tools and installer verification |
+| [docs](docs) | Course requirements, architecture, diagrams, reports and operator guides |
 
-## Status
+From the repository root, after installing the development dependencies, run the following in PowerShell.
 
-The [course project report](docs/FINAL-REPORT.md) includes the integrated demo and verification results. See the [database ERD](docs/diagrams/database.md) and [Arabic team practice guide](docs/team/ORAL-PRACTICE.md) for the oral examination.
+```powershell
+.\src\backend\.venv\Scripts\python -m pytest -q
+npm --prefix src/frontend run build
+```
 
-Labs 01–04 — repository workflow, requirements, UML, and architecture — are complete. The current review branches cover sign-in, POS checkout, staff shifts and drawer reconciliation, inventory and cost capture, staff accounts, period reports, the admin dashboard, barcode labels, and the Windows installer build. Remaining planned stories include returns, camera/device integration, interaction warnings, generic alternatives, purchase-order drafts, digital receipts, and dark mode. The installer has not been exercised on a clean Windows VM, and cloud sync, production database migrations, and code signing remain pending.
+To build the Windows installer and exercise checkout, stock, returns and backup recovery using a disposable database, run the following on Windows.
 
-### Lab Deliverables Index
-* **Lab 01 (Version Control & Team Collaboration):**
-  - 📄 Report & Evidence: [docs/lab01/Lab01_Report.md](docs/lab01/Lab01_Report.md)
-* **Lab 02 (Requirements Engineering):**
-  - 📋 Requirements Specification: [docs/requirements.md](docs/requirements.md) (27 User Stories, INVEST breakdown, Gherkin criteria)
-* **Lab 03 (UML Modelling I):**
-  - 📐 Use Case Diagram: [docs/diagrams/exports/use-case.png](docs/diagrams/exports/use-case.png) ([source](docs/diagrams/source/use-case.puml))
-  - 🏛️ Domain Class Diagram: [docs/diagrams/exports/domain-classes.png](docs/diagrams/exports/domain-classes.png) ([source](docs/diagrams/source/domain-classes.puml))
-  - 📝 Fully-Dressed Use Case: [docs/use-cases.md](docs/use-cases.md)
-  - 🔗 Requirements Traceability Matrix: [docs/traceability.md](docs/traceability.md)
-* **Lab 04 (Modelling II & Software Architecture):**
-  - ⏱️ Sequence Diagram 1 (POS Sale): [docs/diagrams/exports/sequence-sale.png](docs/diagrams/exports/sequence-sale.png) ([source](docs/diagrams/source/sequence-sale.puml))
-  - ⏱️ Sequence Diagram 2 (Auth & RBAC): [docs/diagrams/exports/sequence-login.png](docs/diagrams/exports/sequence-login.png) ([source](docs/diagrams/source/sequence-login.puml))
-  - 🔄 State Machine Diagram (Sale Lifecycle): [docs/diagrams/exports/state-sale.png](docs/diagrams/exports/state-sale.png) ([source](docs/diagrams/source/state-sale.puml))
-  - 🏗️ Component Architecture Diagram: [docs/diagrams/exports/component-architecture.png](docs/diagrams/exports/component-architecture.png) ([source](docs/diagrams/source/component-architecture.puml))
-  - 📜 ADR-001 (Layered Architecture): [docs/adr/ADR-001-layered-architecture.md](docs/adr/ADR-001-layered-architecture.md)
-  - 📜 ADR-002 (Technology Stack): [docs/adr/ADR-002-technology-stack.md](docs/adr/ADR-002-technology-stack.md)
-* **UI/UX Design:**
-  - 🎨 Figma Prototype: [PharmaSys UI/UX Design on Figma](https://www.figma.com/design/uPhS36R2iNh8oTuTsQ05HG/Untitled?node-id=0-1&t=Q2DnbSz4QHAd6omc-1)
-* **Team Governance:**
-  - 🗺️ Roadmap & Team Ownership: [docs/team/TEAM-PLAN.md](docs/team/TEAM-PLAN.md)
+```powershell
+npm --prefix src/frontend run desktop:installer
+.\src\backend\.venv\Scripts\python src/backend/tests/smoke_packaged_api.py
+```
 
+## Team and course material
+
+Ahmed Tamer Elromy, Abdelrahman Mahmoud Ali and Ali Mahmoud Ali developed this Software Engineering project at the Faculty of Computers and Information, Damanhour University. The [team plan](docs/team/TEAM-PLAN.md) records story ownership. The [issue tracker](https://github.com/AhmedELRomy8/PharmaSys/issues?q=is%3Aissue+label%3Auser-story) tracks acceptance criteria and outstanding work.
+
+- [Course report](docs/FINAL-REPORT.md) and [application walkthrough](docs/APP-WALKTHROUGH.md)
+- [Requirements](docs/requirements.md), [use cases](docs/use-cases.md) and [traceability matrix](docs/traceability.md)
+- [Database model](docs/diagrams/database.md), [UML diagrams](docs/diagrams/exports) and [architecture decisions](docs/adr)
+- [Lab 01 collaboration evidence](docs/lab01/Lab01_Report.md), [Figma prototype](https://www.figma.com/design/uPhS36R2iNh8oTuTsQ05HG/Untitled?node-id=0-1) and [Arabic oral practice guide](docs/team/ORAL-PRACTICE.md)

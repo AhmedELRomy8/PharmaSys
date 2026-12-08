@@ -1,13 +1,35 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, AfterValidator, BaseModel, ConfigDict, Field, field_validator
+
+
+from app.core.access import Permission
+
+
+def normalize_username(value: str) -> str:
+    name = value.strip().lower()
+    if not 1 <= len(name) <= 80 or not all(c.isalnum() or c in "._-" for c in name):
+        raise ValueError("Use letters, numbers, dots, underscores or hyphens for the username.")
+    return name
+
+
+def validate_password(value: str) -> str:
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("The password must fit in 72 UTF-8 bytes.")
+    return value
+
+
+Username = Annotated[str, AfterValidator(normalize_username)]
+NewPassword = Annotated[str, Field(min_length=8, max_length=72), AfterValidator(validate_password)]
 
 
 class UserRead(BaseModel):
+    permissions: list[Permission]
     id: int
-    email: str
+    username: str
     full_name: str
     role: Literal["ADMIN", "STAFF"]
 
@@ -15,22 +37,15 @@ class UserRead(BaseModel):
 
 
 class StaffRead(UserRead):
+    default_permissions: list[Permission]
     is_active: bool
 
 
 class StaffCreate(BaseModel):
-    email: str = Field(min_length=6, max_length=255)
+    username: Username
     full_name: str = Field(min_length=2, max_length=160)
-    password: str = Field(min_length=12, max_length=128)
+    password: NewPassword
     role: Literal["ADMIN", "STAFF"] = "STAFF"
-
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, value: str) -> str:
-        normalized = value.strip().lower()
-        if "@" not in normalized or "." not in normalized.rsplit("@", 1)[-1] or any(char.isspace() for char in normalized):
-            raise ValueError("Enter a valid email address.")
-        return normalized
 
     @field_validator("full_name")
     @classmethod
@@ -42,18 +57,12 @@ class StaffCreate(BaseModel):
 
 
 class StaffUpdate(BaseModel):
-    email: str | None = Field(default=None, min_length=6, max_length=255)
+    permissions: list[Permission] | None = None
+    username: Username | None = None
     full_name: str | None = Field(default=None, min_length=2, max_length=160)
-    password: str | None = Field(default=None, min_length=12, max_length=128)
+    password: NewPassword | None = None
     role: Literal["ADMIN", "STAFF"] | None = None
     is_active: bool | None = None
-
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        return StaffCreate.normalize_email(value)
 
     @field_validator("full_name")
     @classmethod
@@ -64,7 +73,7 @@ class StaffUpdate(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
+    username: str = Field(min_length=1, max_length=255, validation_alias=AliasChoices("username", "email"))
     password: str = Field(min_length=1, max_length=128)
 
 
@@ -79,12 +88,15 @@ class SetupStatus(BaseModel):
 
 
 class AdminSetupRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
+    username: Username
     full_name: str = Field(min_length=2, max_length=160)
-    password: str = Field(min_length=12, max_length=128)
+    password: NewPassword
 
 
 class MedicineCreate(BaseModel):
+    strips_per_pack: int = Field(default=1, ge=1, le=1000)
+    pieces_per_strip: int = Field(default=1, ge=1, le=1000)
+    loose_units: int = Field(default=0, ge=0, lt=1000000)
     barcode: str | None = Field(default=None, min_length=3, max_length=80)
     name: str = Field(min_length=2, max_length=180)
     generic_name: str = Field(default="", max_length=180)
@@ -100,6 +112,9 @@ class MedicineCreate(BaseModel):
 
 
 class MedicineUpdate(BaseModel):
+    strips_per_pack: int | None = Field(default=None, ge=1, le=1000)
+    pieces_per_strip: int | None = Field(default=None, ge=1, le=1000)
+    loose_units: int | None = Field(default=None, ge=0, lt=1000000)
     barcode: str | None = Field(default=None, min_length=3, max_length=80)
     name: str | None = Field(default=None, min_length=2, max_length=180)
     generic_name: str | None = Field(default=None, max_length=180)
@@ -116,6 +131,7 @@ class MedicineUpdate(BaseModel):
 
 class MedicineRead(MedicineCreate):
     id: int
+    expiry_date: date | None
     barcode: str
     is_active: bool = True
     unit_price: float
@@ -124,14 +140,26 @@ class MedicineRead(MedicineCreate):
     model_config = ConfigDict(from_attributes=True)
 
 
+class POSAlternativesPage(BaseModel):
+    items: list[MedicineRead]
+    has_more: bool
+    composition_known: bool
+
+
 class SaleLineCreate(BaseModel):
+    sale_unit: Literal["pack", "strip", "piece"] = "pack"
+    expected_price: Decimal | None = Field(default=None, ge=0)
+    expected_pack_factor: int | None = Field(default=None, gt=0)
+    expected_unit_factor: int | None = Field(default=None, gt=0)
     medicine_id: int
     quantity: int = Field(gt=0, le=999)
 
 
 class SaleCreate(BaseModel):
+    checkout_key: UUID | None = None
     items: list[SaleLineCreate] = Field(min_length=1)
-    payment_method: Literal["CASH", "CARD"]
+    payment_method: Literal["CASH", "CARD", "CREDIT"]
+    customer_id: int | None = Field(default=None, gt=0)
     amount_received: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     discount: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
     customer_name: str | None = Field(default=None, max_length=160)
@@ -139,6 +167,7 @@ class SaleCreate(BaseModel):
 
 
 class SaleItemRead(BaseModel):
+    unit_label: str = ""
     medicine_id: int
     medicine_name: str
     barcode: str

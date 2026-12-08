@@ -51,7 +51,7 @@ async def test_daily_sales_totals_use_the_cairo_local_day() -> None:
             User(
                 id=1,
                 pharmacy_id="demo-pharmacy",
-                email="cashier@example.test",
+                username="cashier",
                 full_name="Demo Cashier",
                 password_hash="unused",
                 role="STAFF",

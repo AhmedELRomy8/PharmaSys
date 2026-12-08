@@ -22,11 +22,13 @@ class _Totals:
     invoice_count: int = 0
     cash_revenue: Decimal = ZERO
     card_revenue: Decimal = ZERO
+    known_refunds: int = 0
     gross_profit: Decimal = ZERO
     costed_invoice_count: int = 0
     uncosted_invoice_count: int = 0
 
     def add(self, other: "_Totals") -> None:
+        self.known_refunds += other.known_refunds
         self.total_revenue += other.total_revenue
         self.invoice_count += other.invoice_count
         self.cash_revenue += other.cash_revenue
@@ -64,8 +66,8 @@ class SalesReportService:
         self.reports = reports
 
     async def generate(self, admin: User, start_date: date, end_date: date) -> SalesReportRead:
-        if admin.role != "ADMIN":
-            raise DomainError(403, "Admin permission is required for sales reports.")
+        if "reports" not in admin.permissions:
+            raise DomainError(403, "You do not have permission for sales reports.")
         if start_date > end_date:
             raise DomainError(422, "Start date must be on or before end date.")
         if (end_date - start_date).days + 1 > MAX_REPORT_DAYS:
@@ -112,6 +114,17 @@ class SalesReportService:
             current_sale.add(row)
         finish_sale(current_sale)
 
+        async for refund in self.reports.iter_refunds(admin.pharmacy_id, start_at, end_at):
+            day = daily_totals[_as_utc(refund.created_at).astimezone(REPORT_TIMEZONE).date()]
+            day.total_revenue -= refund.total
+            if refund.method == "CASH":
+                day.cash_revenue -= refund.total
+            elif refund.method == "CARD":
+                day.card_revenue -= refund.total
+            if refund.cost_recovered is not None:
+                day.gross_profit -= refund.net - refund.cost_recovered
+                day.known_refunds += 1
+
         totals = _Totals()
         for day_totals in daily_totals.values():
             totals.add(day_totals)
@@ -148,7 +161,7 @@ class SalesReportService:
             average_invoice=float(_money(totals.total_revenue / totals.invoice_count)) if totals.invoice_count else 0.0,
             cash_revenue=float(totals.cash_revenue),
             card_revenue=float(totals.card_revenue),
-            gross_profit=float(totals.gross_profit) if totals.costed_invoice_count else None,
+            gross_profit=float(totals.gross_profit) if totals.costed_invoice_count or totals.known_refunds else None,
             costed_invoice_count=totals.costed_invoice_count,
             uncosted_invoice_count=totals.uncosted_invoice_count,
             profit_coverage_percent=_coverage_percent(totals),
@@ -174,6 +187,7 @@ def sales_report_csv(report: SalesReportRead) -> str:
             "costed_invoice_count",
             "uncosted_invoice_count",
             "profit_coverage_percent",
+            "on_account_net_egp",
         ]
     )
     writer.writerow(
@@ -190,6 +204,7 @@ def sales_report_csv(report: SalesReportRead) -> str:
             report.costed_invoice_count,
             report.uncosted_invoice_count,
             f"{report.profit_coverage_percent:.2f}",
+            _csv_money(report.total_revenue - report.cash_revenue - report.card_revenue),
         ]
     )
     for period in report.daily:
@@ -207,6 +222,7 @@ def sales_report_csv(report: SalesReportRead) -> str:
                 period.costed_invoice_count,
                 period.uncosted_invoice_count,
                 f"{period.profit_coverage_percent:.2f}",
+                _csv_money(period.total_revenue - period.cash_revenue - period.card_revenue),
             ]
         )
     for period in report.weekly:
@@ -224,6 +240,7 @@ def sales_report_csv(report: SalesReportRead) -> str:
                 period.costed_invoice_count,
                 period.uncosted_invoice_count,
                 f"{period.profit_coverage_percent:.2f}",
+                _csv_money(period.total_revenue - period.cash_revenue - period.card_revenue),
             ]
         )
     return output.getvalue()
@@ -236,7 +253,7 @@ def _daily_read(report_date: date, totals: _Totals) -> DailySalesReport:
         invoice_count=totals.invoice_count,
         cash_revenue=float(totals.cash_revenue),
         card_revenue=float(totals.card_revenue),
-        gross_profit=float(totals.gross_profit) if totals.costed_invoice_count else None,
+        gross_profit=float(totals.gross_profit) if totals.costed_invoice_count or totals.known_refunds else None,
         costed_invoice_count=totals.costed_invoice_count,
         uncosted_invoice_count=totals.uncosted_invoice_count,
         profit_coverage_percent=_coverage_percent(totals),
@@ -257,7 +274,7 @@ def _weekly_read(
         invoice_count=totals.invoice_count,
         cash_revenue=float(totals.cash_revenue),
         card_revenue=float(totals.card_revenue),
-        gross_profit=float(totals.gross_profit) if totals.costed_invoice_count else None,
+        gross_profit=float(totals.gross_profit) if totals.costed_invoice_count or totals.known_refunds else None,
         costed_invoice_count=totals.costed_invoice_count,
         uncosted_invoice_count=totals.uncosted_invoice_count,
         profit_coverage_percent=_coverage_percent(totals),

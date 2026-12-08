@@ -14,19 +14,17 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { User } from "../types";
-
-export type PageKey = "dashboard" | "pos" | "inventory" | "staff" | "shifts" | "reports" | "purchasing" | "treasury" | "settings";
+import type { PageKey, User } from "../types";
 
 interface AppShellProps {
   user: User;
-  page: PageKey;
+  page: PageKey | undefined;
   onPageChange: (page: PageKey) => void;
   onLogout: () => void;
   children: ReactNode;
 }
 
-const adminNavigation = [
+export const navigationItems = [
   { id: "dashboard" as const, label: "Overview", icon: LayoutDashboard },
   { id: "pos" as const, label: "Point of sale", icon: ShoppingBasket },
   { id: "inventory" as const, label: "Inventory", icon: Pill },
@@ -38,16 +36,14 @@ const adminNavigation = [
   { id: "settings" as const, label: "Settings", icon: Settings },
 ];
 
-const staffNavigation = [
-  { id: "pos" as const, label: "Point of sale", icon: ShoppingBasket },
-  { id: "inventory" as const, label: "Inventory", icon: Pill },
-  { id: "shifts" as const, label: "My shift", icon: Clock3 },
-  { id: "settings" as const, label: "Settings", icon: Settings },
-];
+export function pageLabel(id: PageKey, role: User["role"]) {
+  if (id === "shifts" && role === "STAFF") return "My shift";
+  return navigationItems.find(item => item.id === id)!.label;
+}
 
 export default function AppShell({ user, page, onPageChange, onLogout, children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const navigation = user.role === "ADMIN" ? adminNavigation : staffNavigation;
+  const navigation = navigationItems.filter(item => user.permissions.includes(item.id));
   const initials = user.full_name
     .split(" ")
     .map((part) => part[0])
@@ -86,7 +82,6 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
             <strong>{t("Damanhour Hospital")}</strong>
             <small>{t("Main pharmacy")}</small>
           </span>
-          <span className="switcher-chevron" aria-hidden="true">⌄</span>
         </div>
 
         <div className="nav-section-label">{t("WORKSPACE")}</div>
@@ -101,27 +96,18 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
                 onClick={() => navigate(item.id)}
               >
                 <Icon size={18} strokeWidth={1.8} />
-                <span>{t(item.label)}</span>
+                <span>{t(pageLabel(item.id, user.role))}</span>
               </button>
             );
           })}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="shift-card">
-            <div className="shift-card-top">
-              <span className="shift-live-dot" />
-              <span>{t("Demo counter")}</span>
-              <span className="shift-clock">{t("Ready")}</span>
-            </div>
-            <p>{t("Counter 02")} <span>•</span> {t("Checkout enabled")}</p>
-            <button type="button" className="shift-link" onClick={() => navigate("pos")}>{t("Open point of sale")}</button>
-          </div>
           <button className="nav-item logout-button" onClick={onLogout}>
             <LogOut size={18} strokeWidth={1.8} />
             <span>{t("Sign out")}</span>
           </button>
-          <div className="sidebar-version">PharmaSys <span>•</span> {t("MVP preview")}</div>
+
         </div>
       </aside>
 
@@ -135,7 +121,7 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
           <div className="breadcrumbs">
             <span>{t("Pharmacy")}</span>
             <span className="breadcrumb-slash">/</span>
-            <strong>{t(navigation.find((item) => item.id === page)?.label ?? "Workspace")}</strong>
+            <strong>{t(page ? pageLabel(page, user.role) : "Workspace")}</strong>
           </div>
           <div className="topbar-tools">
             <div className="topbar-date">{dateText}</div>
@@ -145,12 +131,11 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
                 <strong>{user.full_name}</strong>
                 <small>{user.role === "ADMIN" ? t("Pharmacy admin") : t("Pharmacy staff")}</small>
               </span>
-              <span className="switcher-chevron" aria-hidden="true">⌄</span>
             </div>
           </div>
         </header>
 
-        <main className="page-content">{children}</main>
+        <main key={page} className={`page-content workspace-${page}`}>{children}</main>
         <nav className="mobile-bottom-nav" aria-label={t("Mobile navigation")}>
           {navigation.slice(0, 4).map((item) => {
             const Icon = item.icon;
@@ -162,7 +147,7 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
                 onClick={() => navigate(item.id)}
               >
                 <Icon size={19} />
-                <span>{t(item.label)}</span>
+                <span>{t(pageLabel(item.id, user.role))}</span>
               </button>
             );
           })}

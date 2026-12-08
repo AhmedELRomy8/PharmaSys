@@ -55,7 +55,7 @@ def sample_user(role: str = "STAFF") -> User:
     return User(
         id=7,
         pharmacy_id="demo-pharmacy",
-        email="cashier@pharmasys.app",
+        username="cashier",
         full_name="Omar Khaled",
         password_hash="unused-in-this-test",
         role=role,
