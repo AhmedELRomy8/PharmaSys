@@ -1,12 +1,13 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, extract, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
 from app.models import Sale, Shift, User
+from app.schemas import StaffWorkingTime
 from app.services.treasury import drawer_account_cash, drawer_refunds
 
 
@@ -63,6 +64,21 @@ class SQLAlchemyShiftRepository:
             .limit(limit)
         )
         return [self._unpack(row) for row in result.all()]
+
+    async def worked_hours(self, pharmacy_id: str) -> list[StaffWorkingTime]:
+        if self.session.get_bind().dialect.name == "sqlite":
+            seconds = (func.julianday(Shift.ended_at) - func.julianday(Shift.started_at)) * 86400
+        else:
+            seconds = extract("epoch", Shift.ended_at - Shift.started_at)
+        query = (
+            select(User.id.label("user_id"), User.full_name, User.username, func.count(Shift.id).label("closed_shifts"),
+                   func.round(func.sum(seconds)).label("total_seconds"))
+            .select_from(Shift).join(User, User.id == Shift.user_id)
+            .where(Shift.pharmacy_id == pharmacy_id, User.pharmacy_id == pharmacy_id, Shift.ended_at.is_not(None))
+            .group_by(User.id, User.full_name, User.username).order_by(User.full_name, User.username, User.id)
+        )
+        rows = (await self.session.execute(query)).mappings()
+        return [StaffWorkingTime.model_validate(row) for row in rows]
 
     def _report_query(self):
         cash_sales = and_(
