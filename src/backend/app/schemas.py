@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import AliasChoices, AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
@@ -93,6 +94,9 @@ class AdminSetupRequest(BaseModel):
 
 
 class MedicineCreate(BaseModel):
+    strips_per_pack: int = Field(default=1, ge=1, le=1000)
+    pieces_per_strip: int = Field(default=1, ge=1, le=1000)
+    loose_units: int = Field(default=0, ge=0, lt=1000000)
     barcode: str | None = Field(default=None, min_length=3, max_length=80)
     name: str = Field(min_length=2, max_length=180)
     generic_name: str = Field(default="", max_length=180)
@@ -108,6 +112,9 @@ class MedicineCreate(BaseModel):
 
 
 class MedicineUpdate(BaseModel):
+    strips_per_pack: int | None = Field(default=None, ge=1, le=1000)
+    pieces_per_strip: int | None = Field(default=None, ge=1, le=1000)
+    loose_units: int | None = Field(default=None, ge=0, lt=1000000)
     barcode: str | None = Field(default=None, min_length=3, max_length=80)
     name: str | None = Field(default=None, min_length=2, max_length=180)
     generic_name: str | None = Field(default=None, max_length=180)
@@ -133,14 +140,26 @@ class MedicineRead(MedicineCreate):
     model_config = ConfigDict(from_attributes=True)
 
 
+class POSAlternativesPage(BaseModel):
+    items: list[MedicineRead]
+    has_more: bool
+    composition_known: bool
+
+
 class SaleLineCreate(BaseModel):
+    sale_unit: Literal["pack", "strip", "piece"] = "pack"
+    expected_price: Decimal | None = Field(default=None, ge=0)
+    expected_pack_factor: int | None = Field(default=None, gt=0)
+    expected_unit_factor: int | None = Field(default=None, gt=0)
     medicine_id: int
     quantity: int = Field(gt=0, le=999)
 
 
 class SaleCreate(BaseModel):
+    checkout_key: UUID | None = None
     items: list[SaleLineCreate] = Field(min_length=1)
-    payment_method: Literal["CASH", "CARD"]
+    payment_method: Literal["CASH", "CARD", "CREDIT"]
+    customer_id: int | None = Field(default=None, gt=0)
     amount_received: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     discount: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
     customer_name: str | None = Field(default=None, max_length=160)
@@ -148,6 +167,7 @@ class SaleCreate(BaseModel):
 
 
 class SaleItemRead(BaseModel):
+    unit_label: str = ""
     medicine_id: int
     medicine_name: str
     barcode: str

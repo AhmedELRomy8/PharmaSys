@@ -1,10 +1,14 @@
-import { prefs } from "./preferences";
+import { bi, prefs } from "./preferences";
 
 export async function printDocument(
   kind: "label" | "receipt" | "report",
   element: Element | null,
+  automatic = false,
 ) {
-  if (!element || document.getElementById("print-job")) return;
+  if (!element) throw new Error(bi("Nothing to print.", "لا يوجد مستند للطباعة."));
+  if (document.getElementById("print-job")) {
+    throw new Error(bi("Another print job is in progress.", "هناك مستند آخر قيد الطباعة."));
+  }
   const job = document.createElement("article");
   job.id = "print-job";
   job.dataset.kind = kind;
@@ -31,7 +35,7 @@ export async function printDocument(
     width +
     "mm " +
     paperHeight +
-    "mm; margin:0 } }";
+    (kind === "report" ? "mm; margin:10mm } }" : "mm; margin:0 } }");
   document.body.classList.add("has-print-job");
   try {
     if (window.pharmasys?.print) {
@@ -41,7 +45,7 @@ export async function printDocument(
           : kind === "receipt"
             ? prefs.receiptPrinter
             : "";
-      await window.pharmasys.print({ deviceName, width, height: paperHeight });
+      await window.pharmasys.print({ deviceName, width, height: paperHeight, automatic });
     } else {
       window.print();
     }

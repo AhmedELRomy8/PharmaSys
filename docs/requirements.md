@@ -4,11 +4,13 @@
 **Academic Year:** 3rd Year, Fall 2026 / 2027  
 **Faculty:** Faculty of Computers and Information, Damanhour University  
 **Supervisor:** Prof. Dr. Amr Abohany  
-**Project:** PharmaSys — SaaS Pharmacy Management Platform  
+**Project:** PharmaSys — Pharmacy Management System<br>
 **Target Organization:** Damanhour University Hospital Pharmacy  
 **Repository:** [https://github.com/AhmedELRomy8/PharmaSys](https://github.com/AhmedELRomy8/PharmaSys)  
 
 ---
+
+The original course specification describes both desktop delivery and proposed hosted features. For the implemented Windows workflows, acceptance revisions and remaining work, see the [application README](../README.md) and [story board](https://github.com/users/AhmedELRomy8/projects/1). Stories US-28 through US-33 track additional workflows introduced after the original 27-story backlog.
 
 ## Team Members & Responsibilities
 
@@ -27,7 +29,7 @@ Hospital pharmacies experience significant losses in time and revenue due to man
 
 **PharmaSys** is an engineered SaaS platform built specifically for the **Damanhour University Hospital Pharmacy**. It prioritizes a barcode-driven **Point of Sale (POS) sales invoice as the default landing screen** upon authentication. A cashier scans a medicine barcode; the item, dosage form, and price drop into the cart instantly; the total is calculated; payment is processed; stock decrements atomically; and an itemized invoice (A4 / 80 mm thermal receipt) is printed.
 
-The platform is designed to be deployed in two modes from a single unified codebase:
+The design covers two deployment modes. The delivered installer implements the standalone mode and the web interface also runs against the local development API.
 1. **Multi-tenant Cloud Web Application (SaaS)** for centralized hospital management.
 2. **Standalone Windows Desktop Application (`PharmaSys-Setup.exe`)** with zero runtime prerequisites, running offline-ready at pharmacy checkout counters.
 
@@ -318,7 +320,7 @@ Feature: Install PharmaSys on Windows
   Scenario: Configure a new desktop installation
     Given the local database has no user accounts
     When the application is opened for the first time
-    Then the user can create the initial administrator account with a 12-character minimum password
+    Then the user can create the initial administrator account with a minimum password length of eight characters
     And the database and signing key are stored in the current Windows user's application data folder
 
   Scenario: Uninstall while retaining pharmacy data

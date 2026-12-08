@@ -233,6 +233,21 @@ def return_checks(base, admin, cashier, day):
     ledger=request(base, "/operations/movements?start="+day+"&end="+day,token=admin)
     assert sum(Decimal(str(r["drawer"])) for r in ledger["rows"] if r["kind"]=="Customer return")==-part-balance
     assert sum(Decimal(str(r["card"])) for r in ledger["rows"] if r["kind"]=="Supplier return")==12
+    def report_lines(section):
+        return request(base, f"/reports/lines/{section}?start={day}&end={day}", token=admin)
+    sold = [r for r in report_lines("sold") if r["reference"] == sale["invoice_number"]]
+    assert sum(r["quantity"] for r in sold) == 5 and len(sold) == 2
+    purchased = [r for r in report_lines("received") if r["reference"] == "QA-RETURN"]
+    assert len(purchased) == 1 and Decimal(str(purchased[0]["amount"])) == 12
+    refunds = [r for r in report_lines("supplier_returns") if r["reference"] == "QA-RETURN"]
+    assert sum(r["quantity"] for r in refunds) == 6 and len({r["return_id"] for r in refunds}) == 2
+    customer_refunds = [r for r in report_lines("customer_returns") if r["reference"] == sale["invoice_number"]]
+    assert sum(Decimal(str(r["amount"])) for r in customer_refunds) == part + balance
+    stock_rows = report_lines("stock")
+    assert all(r["quantity"] > 0 for r in stock_rows)
+    assert any(r.get("warehouse") == "Reserve" for r in stock_rows)
+    assert sum(r["quantity"] for r in stock_rows if r["barcode"] == first["barcode"]) == 9
+    expect_error(403, base, f"/reports/lines/received?start={day}&end={day}", None, cashier)
     template=request(base,"/receipt-layout",token=cashier)
     template.update(name="Test Store",footer="Printed footer",labels={"total":"Final total"},font_size=12)
     request(base,"/receipt-layout",template,admin,method="PUT")
@@ -310,6 +325,54 @@ def stocktake_checks(base, admin, cashier):
     return len(history)
 
 
+def selling_unit_checks(base, admin):
+    expires = (date.today() + timedelta(days=450)).isoformat()
+    catalog = dict(name="QA split pack", dosage="20 mg", dosage_form="Tablet", package_unit="Box",
+                   generic_name="QA split ingredient", stock_quantity=2, min_stock=0,
+                   expiry_date=expires, unit_price=90, unit_cost=30)
+    item = request(base, "/medicines", catalog, admin)
+    original = request(base, "/medicines", dict(catalog, name="QA empty pack", stock_quantity=0), admin)
+    url = f"/medicines/{item['id']}"
+    request(base, url, dict(strips_per_pack=3, pieces_per_strip=10), admin, "PATCH")
+    expect_error(422, base, "/medicines", dict(catalog, dosage_form="Drop", pieces_per_strip=5), admin)
+    def balance():
+        current = request(base, "/medicines?search=" + item["barcode"], token=admin)[0]
+        return current["stock_quantity"], current["loose_units"]
+    def line(kind, qty):
+        return dict(medicine_id=item["id"], sale_unit=kind, quantity=qty)
+    def basket(*lines):
+        return dict(items=list(lines), payment_method="CARD", amount_received=0)
+    shift = request(base, "/shifts/start", {"opening_cash": 0}, admin)
+    expect_error(409, base, "/sales", basket(dict(line("strip", 1), expected_price=35)), admin)
+    sale = request(base, "/sales", basket(line("pack", 1), line("strip", 1), line("piece", 2)), admin)
+    assert sale["total"] == 126 and balance() == (0, 18)
+    assert {r["unit_label"]: (r["unit_price"], r["quantity"]) for r in sale["items"]} == {
+        "Box": (90, 1), "Strip": (30, 1), "Tablet": (3, 2)}
+    alternatives = request(base, f"/medicines/{original['id']}/pos-alternatives", token=admin)
+    assert [(m["id"], m["loose_units"]) for m in alternatives["items"]] == [(item["id"],18)]
+    expect_error(409, base, "/sales", basket(line("strip", 1), line("piece", 9)), admin)
+    expect_error(409, base, url, dict(strips_per_pack=2), admin, "PATCH")
+    assert balance() == (0, 18)
+    returns = f"/returns/sales/{sale['id']}"
+    units = {r["unit_label"]: r for r in request(base, returns, token=admin)["lines"]}
+    def restock(quantities):
+        data = dict(request_id=str(uuid4()), lines=[dict(line_id=units[k]["id"], quantity=q, counter_quantity=q)
+                                                    for k,q in quantities.items()])
+        quote = request(base, returns + "/preview", data, admin)
+        data["expected_total"] = quote["total"]
+        voucher = request(base, returns + "/post", data, admin)
+        assert request(base, returns + "/post", data, admin) == voucher
+        return voucher["total"]
+    assert restock(dict(Strip=1, Tablet=1)) == 33 and balance() == (0, 29)
+    assert restock(dict(Box=1, Tablet=1)) == 93 and balance() == (2, 0)
+    count = dict(request_id=str(uuid4()), medicine_id=item["id"], expected=2, counted=1,
+                 expected_loose=0, counted_loose=7)
+    request(base, "/stocktakes", count, admin)
+    assert balance() == (1, 7)
+    expect_error(409, base, "/stocktakes", dict(count, request_id=str(uuid4()), expected=1), admin)
+    request(base, f"/shifts/{shift['id']}/end", dict(closing_cash=0), admin)
+
+
 def main(executable):
     with tempfile.TemporaryDirectory(prefix="PharmaSys smoke ") as directory:
         secret = secrets.token_urlsafe(40)
@@ -369,6 +432,7 @@ def main(executable):
                 team_access_checks(base, token, cashier)
                 assert before == audit.execute(totals).fetchone()
             return_checks(base, token, cashier, day)
+            selling_unit_checks(base, token)
         # Restore the verified backup as the live database of this disposable installation.
         recovery = Path(directory) / "Recovered pharmacy"
         recovery.mkdir()

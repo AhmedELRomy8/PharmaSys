@@ -137,7 +137,7 @@ export function DashboardPage({ onOpenInventory, canOpenInventory }: DashboardPa
                       <td><strong>{sale.invoice_number}</strong><small>{sale.items.length} {t("item")}{sale.items.length === 1 ? "" : t("s")}</small></td>
                       <td>{sale.customer_name || t("Walk-in customer")}</td>
                       <td><span className="table-muted"><Clock3 size={13} /> {formatTime(sale.created_at)}</span></td>
-                      <td><span className="payment-pill">{sale.payment_method === "CASH" ? t("Cash") : t("Card")}</span></td>
+                      <td><span className="payment-pill">{sale.payment_method === "CREDIT" ? t("On account") : sale.payment_method === "CASH" ? t("Cash") : t("Card")}</span></td>
                       <td className="align-right total-cell">{formatCompactCurrency(sale.total)}</td>
                     </tr>
                   ))}

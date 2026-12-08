@@ -28,10 +28,53 @@ async def create_schema() -> None:
         await connection.run_sync(_migrate_usernames)
         await connection.run_sync(_add_permission_overrides)
         await connection.run_sync(Base.metadata.create_all)
+        await connection.run_sync(_add_customer_accounts)
+        await connection.run_sync(_index_compositions)
         await connection.run_sync(_add_cost_snapshot_columns)
         await connection.run_sync(_allow_unreceived_products)
         await connection.run_sync(_add_lot_retail_price)
         await connection.run_sync(_allow_opening_lots)
+        await connection.run_sync(_add_pack_units)
+
+
+def _add_pack_units(connection: Connection) -> None:
+    for table, fields in {
+        "stocktakes": {"loose_before": "INTEGER DEFAULT 0", "loose_counted": "INTEGER DEFAULT 0",
+                      "loose_label": "VARCHAR(40) DEFAULT ''"},
+        "medicines": {"strips_per_pack": "INTEGER DEFAULT 1", "pieces_per_strip": "INTEGER DEFAULT 1",
+                      "loose_units": "INTEGER DEFAULT 0"},
+        "sale_items": {"sale_unit": "VARCHAR(12) DEFAULT 'pack'", "unit_label": "VARCHAR(60) DEFAULT ''",
+                       "unit_factor": "INTEGER DEFAULT 1", "pack_factor": "INTEGER DEFAULT 1"},
+    }.items():
+        known = {c["name"] for c in inspect(connection).get_columns(table)}
+        for name, definition in fields.items():
+            if name not in known:
+                connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {definition} NOT NULL")
+
+
+def _index_compositions(connection: Connection) -> None:
+    from app.services.composition import composition_key
+    if "composition" in {c["name"] for c in inspect(connection).get_columns("medicines")}:
+        return
+    connection.exec_driver_sql("ALTER TABLE medicines ADD COLUMN composition VARCHAR(250) NOT NULL DEFAULT ''")
+    rows = connection.execute(text("SELECT id, generic_name FROM medicines WHERE generic_name <> ''")).all()
+    if rows:
+        connection.execute(text("UPDATE medicines SET composition=:key WHERE id=:id"),
+                           [{"key": composition_key(name), "id": mid} for mid, name in rows])
+    connection.exec_driver_sql("CREATE INDEX ix_medicines_composition ON medicines (composition)")
+
+
+def _add_customer_accounts(connection: Connection) -> None:
+    columns = {c["name"] for c in inspect(connection).get_columns("sales")}
+    if "checkout_key" not in columns:
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN checkout_key VARCHAR(36)")
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN checkout_hash VARCHAR(64)")
+        connection.exec_driver_sql("CREATE UNIQUE INDEX ux_sales_checkout_key ON sales (checkout_key)")
+    if "customer_id" not in columns:
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN customer_id INTEGER REFERENCES customers(id)")
+        connection.exec_driver_sql("CREATE INDEX ix_sales_customer_id ON sales (customer_id)")
+    if "balance_due" not in columns:
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN balance_due NUMERIC(12, 2) NOT NULL DEFAULT 0")
 
 
 def _add_lot_retail_price(connection: Connection) -> None:

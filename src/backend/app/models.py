@@ -43,12 +43,16 @@ class Medicine(Base):
     barcode: Mapped[str] = mapped_column(String(80), index=True)
     name: Mapped[str] = mapped_column(String(180), index=True)
     generic_name: Mapped[str] = mapped_column(String(180), default="")
+    composition: Mapped[str] = mapped_column(String(250), default="", server_default="", index=True)
     dosage: Mapped[str] = mapped_column(String(80), default="")
     dosage_form: Mapped[str] = mapped_column(String(40), default="Tablet")
     package_unit: Mapped[str] = mapped_column(String(60), default="Box")
     manufacturer: Mapped[str] = mapped_column(String(120), default="")
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    strips_per_pack: Mapped[int] = mapped_column(default=1, server_default="1")
+    pieces_per_strip: Mapped[int] = mapped_column(default=1, server_default="1")
+    loose_units: Mapped[int] = mapped_column(default=0, server_default="0")
     stock_quantity: Mapped[int] = mapped_column(Integer, default=0)
     min_stock: Mapped[int] = mapped_column(Integer, default=10)
     expiry_date: Mapped[date | None] = mapped_column(Date)
@@ -63,6 +67,10 @@ class Sale(Base):
     invoice_number: Mapped[str] = mapped_column(String(40), unique=True, index=True)
     cashier_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     customer_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    checkout_key: Mapped[str | None] = mapped_column(String(36), unique=True)
+    checkout_hash: Mapped[str | None] = mapped_column(String(64))
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), index=True)
+    balance_due: Mapped[Decimal] = mapped_column(Numeric(12, 2), server_default="0")
     customer_phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     payment_method: Mapped[str] = mapped_column(String(20))
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2))
@@ -108,6 +116,10 @@ class Shift(Base):
 class SaleItem(Base):
     __tablename__ = "sale_items"
 
+    sale_unit: Mapped[str] = mapped_column(String(12), default="pack", server_default="pack")
+    unit_label: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    unit_factor: Mapped[int] = mapped_column(default=1, server_default="1")
+    pack_factor: Mapped[int] = mapped_column(default=1, server_default="1")
     sold_expiry: Mapped[date | None] = mapped_column(Date)
 
     id: Mapped[int] = mapped_column(primary_key=True)

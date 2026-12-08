@@ -1,5 +1,8 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { t } from "../i18n";
+import { balanceText, packSize, stockPieces, unitLabel, pieceLabel } from "../packageUnits";
+import { POSAlternatives } from "../components/POSAlternatives";
+import { StockInsights, type StockView } from "../components/StockInsights";
 import { StocktakePage } from "./StocktakePage";
 import { Archive, ClipboardCheck, Barcode, CalendarClock, CircleAlert, Download, PackagePlus, Pencil, Printer, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -25,6 +28,7 @@ const emptyMedicine: NewMedicine = {
   dosage: "",
   dosage_form: "Tablet",
   package_unit: "Box",
+  strips_per_pack: 1, pieces_per_strip: 1, loose_units: 0,
   manufacturer: "",
   unit_price: 0,
   unit_cost: null,
@@ -34,16 +38,19 @@ const emptyMedicine: NewMedicine = {
 };
 
 export function InventoryPage({ canManage }: InventoryPageProps) {
+  const [alternativeSource,setAlternativeSource] = useState<Medicine | null>(null);
+  const [insight,setInsight]=useState<{view:StockView;medicine?:Medicine}|null>(null);
+  const [searchField,setSearchField]=useState("all");
   const [counting, setCounting] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const [windowData, setWindowData] = useState({ key: "", start: 0, items: [] as Medicine[], count: 0 });
   const [search, setSearch] = useState("");
   const [revision, setRevision] = useState(0);
-  const [summary, setSummary] = useState({total: 0, units: 0, low: 0, expiring: 0});
+  const [summary, setSummary] = useState({total: 0, units: 0, loose:0, low: 0, expiring: 0});
   const [filter, setFilter] = useState<InventoryFilter>("All medicines");
   const view = filter === "Low stock" ? "low" : filter === "Expiring soon" ? "expiring" : "all";
   const term = search.trim();
-  const queryKey = JSON.stringify([term, view]);
+  const queryKey = JSON.stringify([term, view, searchField]);
   const matched = queryKey === windowData.key ? windowData.count : 0;
   const rows = useVirtualizer({
     count: matched, getScrollElement: () => viewport.current,
@@ -60,7 +67,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   const [labelLots, setLabelLots] = useState<{id: number; batch: string; expires: string; warehouse: string}[]>([]);
   const [labelLot, setLabelLot] = useState("");
   const [lotsReady, setLotsReady] = useState(false);
-  const counterExpiry = labelMedicine?.stock_quantity ? labelMedicine.expiry_date : null;
+  const counterExpiry = labelMedicine && stockPieces(labelMedicine) ? labelMedicine.expiry_date : null;
   const labelExpiry = labelLots.find(l => String(l.id) === labelLot)?.expires ?? counterExpiry;
   const [labelCopies, setLabelCopies] = useState(1);
   const [barcodeError, setBarcodeError] = useState("");
@@ -111,7 +118,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     setLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const page = await inventoryPage(term, view, offset, 100, controller.signal);
+        const page = await inventoryPage(term, view, offset, 100, controller.signal, searchField);
         if (controller.signal.aborted) return;
         setWindowData({key: queryKey, start: offset, items: page.items, count: page.count});
         setSummary(page.summary);
@@ -123,7 +130,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       }
     }, term && offset === 0 ? 120 : 0);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [term, view, offset, revision, queryKey]);
+  }, [term, view, offset, revision, queryKey, searchField]);
 
   useEffect(() => {
     if (!labelMedicine) return;
@@ -131,7 +138,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     request<typeof labelLots>("/medicines/" + labelMedicine.id + "/label-lots", {signal: controller.signal}).then(items => {
       if (controller.signal.aborted) return;
       setLabelLots(items);
-      if (!labelMedicine.stock_quantity && items.length === 1) setLabelLot(String(items[0].id));
+      if (!stockPieces(labelMedicine) && items.length === 1) setLabelLot(String(items[0].id));
       setLotsReady(true);
     }).catch(e => { if (!controller.signal.aborted) setBarcodeError(String(e)); });
     return () => controller.abort();
@@ -203,6 +210,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       dosage: medicine.dosage,
       dosage_form: medicine.dosage_form,
       package_unit: medicine.package_unit,
+      strips_per_pack: medicine.strips_per_pack, pieces_per_strip: medicine.pieces_per_strip, loose_units:medicine.loose_units,
       manufacturer: medicine.manufacturer,
       unit_price: medicine.unit_price,
       unit_cost: medicine.unit_cost,
@@ -229,9 +237,11 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     setError("");
     setMessage("");
     try {
-      const savedMedicine = editingMedicine
-        ? await updateMedicine(editingMedicine.id, { ...draft, expiry_date: draft.expiry_date || undefined, unit_price: draft.unit_price || undefined, barcode: draft.barcode?.trim() || null })
-        : await addMedicine(draft);
+      const changed = Object.fromEntries(Object.entries(draft).filter(([k,v]) =>
+        !editingMedicine || v !== (editingMedicine[k as keyof Medicine] ?? (k === "expiry_date" ? "" : null))));
+      let savedMedicine = editingMedicine;
+      if (!savedMedicine) savedMedicine = await addMedicine(draft);
+      else if (Object.keys(changed).length) savedMedicine = await updateMedicine(savedMedicine.id, changed);
       setDraft(emptyMedicine);
       setEditingMedicine(null);
       setShowMedicineForm(false);
@@ -264,12 +274,14 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
     }
   }
 
+  if(insight)return <StockInsights initial={insight.view} medicine={insight.medicine} onBack={()=>setInsight(null)}/>;
   if (counting && canManage) return <StocktakePage onBack={() => { setCounting(false); refresh(); }} />;
 
   const {total, units: stockUnits, low: lowStock, expiring} = summary;
 
   return (
     <div className="page-stack inventory-page">
+      {alternativeSource && <POSAlternatives source={alternativeSource} onClose={()=>setAlternativeSource(null)}/>}
       <div className="page-heading inventory-heading">
         <div>
           <p className="eyebrow">{t("CATALOG & STOCK")}</p>
@@ -277,6 +289,8 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
           <p className="page-subtitle">{canManage ? t("A clear view of medicine availability, pricing, and expiry.") : t("Find medicines and print barcode labels for the pharmacy floor.")}</p>
         </div>
         <div className="heading-actions">
+          <button className="button button-secondary" onClick={()=>setInsight({view:"reference"})}>{bi("Product reference","دليل الأصناف")}</button>
+          <button className="button button-secondary" onClick={()=>setInsight({view:"forecast"})}>{bi("Stock forecast","توقع النفاد")}</button>
           <button className="button button-secondary" type="button" onClick={() => void refresh()}>
             <Download size={16} /> {t("Refresh list")} </button>
           {canManage && <button className="button button-secondary" type="button" onClick={() => setCounting(true)}>
@@ -288,7 +302,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
 
       <section className="inventory-summary" aria-label={t("Inventory summary")}>
         <SummaryTile label={t("Medicine types")} value={total.toLocaleString(locale())} sublabel={t("Active catalog")} />
-        <SummaryTile label={t("Units in stock")} value={new Intl.NumberFormat(locale()).format(stockUnits)} sublabel={t("Total catalog stock")} />
+        <SummaryTile label={t("Units in stock")} value={new Intl.NumberFormat(locale()).format(stockUnits)} sublabel={summary.loose ? bi("Plus loose units","بالإضافة إلى وحدات مفردة") + " · " + summary.loose : t("Total catalog stock")} />
         <SummaryTile label={t("Low stock")} value={String(lowStock)} sublabel={t("At or below threshold")} tone={lowStock ? "warning" : undefined} />
         <SummaryTile label={t("Expiring soon")} value={String(expiring)} sublabel={t("Within 90 days")} tone={expiring ? "warning" : undefined} />
       </section>
@@ -312,10 +326,13 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
               </button>
             ))}
           </div>
+          <select className="inventory-search-field" aria-label={bi("Search field","نوع البحث")} value={searchField} onChange={e=>{setSearchField(e.target.value);viewport.current?.scrollTo({top:0})}}>
+            <option value="all">{bi("All fields","كل الحقول")}</option><option value="ingredient">{bi("Active ingredient","المادة الفعالة")}</option><option value="company">{bi("Company","الشركة")}</option>
+          </select>
           <label className="table-search">
             <Search size={16} />
             <span className="visually-hidden">{t("Search medicines")}</span>
-            <input ref={searchInput} value={search} maxLength={120} onChange={(event) => { setSearch(event.target.value); viewport.current?.scrollTo({ top: 0 }); }} placeholder={t("Name, barcode, or generic")} />
+            <input ref={searchInput} value={search} maxLength={120} onChange={(event) => { setSearch(event.target.value); viewport.current?.scrollTo({ top: 0 }); }} placeholder={searchField==="ingredient"?bi("Active ingredient","المادة الفعالة"):searchField==="company"?bi("Company","الشركة"):t("Name, barcode, or generic")} />
             <kbd>/</kbd>
           </label>
         </div>
@@ -329,16 +346,17 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                   <th>{t("Barcode")}</th>
                   <th>{t("Stock")}</th>
                   <th>{t("Price")}</th>
+                  <th>{bi("Active ingredients", "المادة الفعالة")}</th>
                   <th>{t("Expiry date")}</th>
                   <th>{t("Status")}</th>
                   <th className="align-right">{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
-                {virtualRows.length > 0 && <tr aria-hidden="true" className="inventory-spacer"><td colSpan={7} style={{height: virtualRows[0].start}} /></tr>}
+                {virtualRows.length > 0 && <tr aria-hidden="true" className="inventory-spacer"><td colSpan={8} style={{height: virtualRows[0].start}} /></tr>}
                 {virtualRows.map(row => {
                   const medicine = windowData.items[row.index - windowData.start];
-                  if (!medicine) return <tr key={row.index} aria-rowindex={row.index + 2} className="inventory-placeholder"><td colSpan={7} style={{height: row.size}}>{t("Loading medicine catalog…")}</td></tr>;
+                  if (!medicine) return <tr key={row.index} aria-rowindex={row.index + 2} className="inventory-placeholder"><td colSpan={8} style={{height: row.size}}>{t("Loading medicine catalog…")}</td></tr>;
                   const expired = isExpired(medicine.expiry_date);
                   const low = isLowStock(medicine);
                   const soon = !expired && isExpiringSoon(medicine.expiry_date);
@@ -348,14 +366,14 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                         <div className="medicine-table-name">
                           <span className="medicine-avatar"><MedicineGlyph form={medicine.dosage_form} /></span>
                           <span>
-                            <strong>{medicine.name}</strong>
-                            <small>{medicine.dosage} · {t(medicine.package_unit)}</small>
+                            <button type="button" className="inventory-product-link" onClick={()=>setInsight({view:medicine.generic_name?"matching":"forecast",medicine})}>{medicine.name}</button>
+                            <small>{[medicine.manufacturer, medicine.dosage, t(medicine.dosage_form)].filter(Boolean).join(" · ")}</small>
                           </span>
                         </div>
                       </td>
                       <td><span className="barcode-text">{medicine.barcode}</span></td>
                       <td>
-                        <strong className={low ? "stock-low" : "stock-normal"}>{medicine.stock_quantity}</strong>
+                        <strong className={low ? "stock-low" : "stock-normal"}>{balanceText(medicine)}</strong>
                         <small className="stock-threshold">{t("Threshold")} {medicine.min_stock}</small>
                       </td>
                       <td className="price-cell">
@@ -364,12 +382,16 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                           {medicine.unit_cost === null ? t("Cost not recorded") : `${t("Cost")} ${formatCurrency(medicine.unit_cost)}`}
                         </small>
                       </td>
+                      <td className="inventory-ingredient">{medicine.generic_name ?
+                        <button type="button" className="inventory-product-link" title={medicine.generic_name} onClick={()=>setInsight({view:"matching",medicine})}><bdi>{medicine.generic_name}</bdi></button> : "—"}</td>
                       <td><span className="table-muted"><CalendarClock size={14} /> {medicine.expiry_date ? formatDate(medicine.expiry_date) : "—"}</span></td>
                       <td>
                         <span className={"status-badge " + (!medicine.expiry_date ? "" : expired ? "status-danger" : low || soon ? "status-warning" : "status-good")}>
                           <span className="badge-dot" />
-                          {!medicine.expiry_date ? bi("Awaiting receipt", "بانتظار الاستلام") : expired ? t("Expired") : low ? t("Low stock") : soon ? t("Expiring") : t("In stock")}
+                          {!stockPieces(medicine) ? bi("Out of stock","نفد من الكاونتر") : !medicine.expiry_date ? bi("Awaiting receipt", "بانتظار الاستلام") : expired ? t("Expired") : low ? t("Low stock") : soon ? t("Expiring") : t("In stock")}
                         </span>
+                        {(!stockPieces(medicine) || expired) && <button type="button" className="inventory-alternatives-link"
+                          onClick={()=>setAlternativeSource(medicine)}>{bi("View alternatives","عرض البدائل")}</button>}
                       </td>
                       <td className="align-right inventory-actions">
                         <button type="button" className="button button-small button-secondary" onClick={() => openLabelDialog(medicine)} aria-label={`Print barcode label for ${medicine.name}`}>
@@ -382,7 +404,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                     </tr>
                   );
                 })}
-                {virtualRows.length > 0 && <tr aria-hidden="true" className="inventory-spacer"><td colSpan={7} style={{height: Math.max(0, rows.getTotalSize() - virtualRows[virtualRows.length - 1].end)}} /></tr>}
+                {virtualRows.length > 0 && <tr aria-hidden="true" className="inventory-spacer"><td colSpan={8} style={{height: Math.max(0, rows.getTotalSize() - virtualRows[virtualRows.length - 1].end)}} /></tr>}
               </tbody>
             </table> : loading ? <div className="table-loading" role="status">{t("Loading medicine catalog…")}</div> : (
           <div className="empty-state">
@@ -417,26 +439,34 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
             </div>
             <form className="medicine-form" onSubmit={handleSaveMedicine}>
               <label className="field-span-two">{t("Medicine name")}<input required minLength={2} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
-              <label>{t("Generic name")}<input value={draft.generic_name} onChange={(e) => setDraft({ ...draft, generic_name: e.target.value })} /></label>
+              <label>{bi("Active ingredients","المادة الفعالة")}<input value={draft.generic_name} onChange={(e) => setDraft({ ...draft, generic_name: e.target.value })} /></label>
               <label>{t("Barcode")} <input autoFocus={!editingMedicine} required={Boolean(editingMedicine)} minLength={editingMedicine ? 3 : undefined} value={draft.barcode ?? ""} onChange={e=>changeBarcode(e.target.value)} onKeyDown={e=>{if(!editingMedicine&&e.key==="Enter"){e.preventDefault();void lookupPack();}}} aria-describedby={!editingMedicine ? "barcode-help" : undefined} />
                 {!editingMedicine&&<button type="button" className="button button-secondary" onClick={lookupPack}>{bi("Find package by barcode","بحث بباركود العبوة")}</button>}
                 {source&&!editingMedicine&&<small role="status">{source}</small>}
                 {!editingMedicine && <small id="barcode-help">{t("Leave blank to assign a unique internal barcode.")}</small>}
               </label>
               <label>{t("Strength / dosage")}<input placeholder={t("e.g. 500 mg")} value={draft.dosage} onChange={(e) => setDraft({ ...draft, dosage: e.target.value })} /></label>
-              <label>{t("Dosage form")} <select value={draft.dosage_form} onChange={(e) => setDraft({ ...draft, dosage_form: e.target.value })}>
+              <label>{t("Dosage form")} <select value={draft.dosage_form} onChange={e => {const form=e.target.value;setDraft({...draft, dosage_form:form,
+                package_unit: ["Syrup","Drop","Suspension","Spray"].includes(form) ? "Bottle" : ["Cream","Gel","Ointment"].includes(form) ? "Tube" : "Box",
+                strips_per_pack:1,pieces_per_strip:1});}}>
                   <option value="">{bi("Unspecified", "غير محدد")}</option><option value="Tablet">{t("Tablet")}</option><option value="Capsule">{t("Capsule")}</option><option value="Syrup">{t("Syrup")}</option><option value="Injection">{t("Injection")}</option><option value="Drop">{t("Drop")}</option><option value="Cream">{t("Cream")}</option><option value="Gel">{t("Gel")}</option>
+                  {Object.entries({Suspension:"معلّق",Spray:"بخاخ",Ointment:"مرهم",Ampoule:"أمبول",Sachet:"أكياس",Suppository:"لبوس",Vial:"فيال"}).map(([k,v])=><option key={k} value={k}>{bi(k,v)}</option>)}
+                  {draft.dosage_form && !["Tablet","Capsule","Syrup","Injection","Drop","Cream","Gel","Suspension","Spray","Ointment","Ampoule","Sachet","Suppository","Vial"].includes(draft.dosage_form) && <option>{draft.dosage_form}</option>}
                 </select>
               </label>
-              <label>{t("Package unit")}<input required value={draft.package_unit} onChange={(e) => setDraft({ ...draft, package_unit: e.target.value })} /></label>
+              <label>{bi("Whole package", "وحدة العبوة الكاملة")}<select value={draft.package_unit} onChange={e=>setDraft({...draft,package_unit:e.target.value})}>
+                {Array.from(new Set(["Box","Bottle","Tube","Pack",draft.package_unit].filter(Boolean))).map(k=><option key={k} value={k}>{unitLabel(k)}</option>)}</select></label>
+              {["Tablet","Capsule"].includes(draft.dosage_form) && <label>{bi("Strips per pack","عدد الشرائط في العلبة")}<input required type="number" min="1" max="1000" value={draft.strips_per_pack || ""} onChange={e=>setDraft({...draft,strips_per_pack:Number(e.target.value)})}/></label>}
+              {["Tablet","Capsule","Injection","Ampoule","Sachet","Suppository","Vial"].includes(draft.dosage_form) && <label>{draft.strips_per_pack>1 ? bi("Pieces per strip","عدد الحبات في الشريط") : bi("Pieces per pack","عدد الوحدات في العبوة")}<input required type="number" min="1" max="1000" value={draft.pieces_per_strip || ""} onChange={e=>setDraft({...draft,pieces_per_strip:Number(e.target.value)})}/></label>}
+              {packSize(draft)>1 && <label>{bi("Loose units","الوحدات المفردة خارج العبوات الكاملة")} · {unitLabel(pieceLabel(draft))}<input type="number" min="0" max={packSize(draft)-1} value={draft.loose_units} onChange={e=>setDraft({...draft,loose_units:Number(e.target.value)})}/></label>}
               <label>{t("Manufacturer")}<input value={draft.manufacturer} onChange={(e) => setDraft({ ...draft, manufacturer: e.target.value })} /></label>
-              <label>{t("Unit price (EGP)")}<input required={!editingMedicine || draft.stock_quantity > 0} type="number" min="0.01" step="0.01" value={draft.unit_price || ""} onChange={(e) => setDraft({ ...draft, unit_price: Number(e.target.value) })} /></label>
+              <label>{bi("Full pack price (EGP)","سعر العبوة الكاملة بالجنيه")}<input required={!editingMedicine || draft.stock_quantity > 0 || draft.loose_units > 0} type="number" min="0.01" step="0.01" value={draft.unit_price || ""} onChange={(e) => setDraft({ ...draft, unit_price: Number(e.target.value) })} /></label>
               <label>{t("Unit cost (EGP)")} <input type="number" min="0.01" step="0.01" value={draft.unit_cost ?? ""} onChange={(e) => setDraft({ ...draft, unit_cost: e.target.value === "" ? null : Number(e.target.value) })} aria-describedby="medicine-cost-help" />
                 <small id="medicine-cost-help">{t("Optional purchase cost per package; used for gross profit reports.")}</small>
               </label>
-              <label>{editingMedicine ? t("Stock quantity") : t("Starting stock")}<input required type="number" min="0" step="1" value={draft.stock_quantity} onChange={(e) => setDraft({ ...draft, stock_quantity: Number(e.target.value) })} /></label>
+              <label>{bi("Whole packs in stock","عدد العبوات الكاملة")}<input required type="number" min="0" step="1" value={draft.stock_quantity} onChange={(e) => setDraft({ ...draft, stock_quantity: Number(e.target.value) })} /></label>
               <label>{t("Low-stock threshold")}<input required type="number" min="0" step="1" value={draft.min_stock} onChange={(e) => setDraft({ ...draft, min_stock: Number(e.target.value) })} /></label>
-              <label className="field-span-two">{t("Expiry date")}<input required={!editingMedicine || draft.stock_quantity > 0} type="date" min={new Date().toISOString().slice(0, 10)} value={draft.expiry_date} onChange={(e) => setDraft({ ...draft, expiry_date: e.target.value })} /></label>
+              <label className="field-span-two">{t("Expiry date")}<input required={!editingMedicine || draft.stock_quantity > 0 || draft.loose_units > 0} type="date" min={editingMedicine?.expiry_date === draft.expiry_date ? undefined : new Date().toISOString().slice(0, 10)} value={draft.expiry_date} onChange={(e) => setDraft({ ...draft, expiry_date: e.target.value })} /></label>
               {error && <p className="form-error field-span-two" role="alert">{error}</p>}
               <div className="modal-actions field-span-two">
                 <button className="button button-secondary" type="button" onClick={() => setShowMedicineForm(false)}>{t("Cancel")}</button>
@@ -558,5 +588,5 @@ function isExpired(dateText: string | null): boolean {
 }
 
 function isLowStock(medicine: Medicine): boolean {
-  return !!medicine.expiry_date && !isExpired(medicine.expiry_date) && medicine.stock_quantity <= medicine.min_stock;
+  return !!medicine.expiry_date && !isExpired(medicine.expiry_date) && (medicine.stock_quantity < medicine.min_stock || (medicine.stock_quantity === medicine.min_stock && !medicine.loose_units));
 }

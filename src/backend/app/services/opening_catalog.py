@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from sqlalchemy.engine import Connection
+from app.services.composition import composition_key
 
 
 def install_opening_catalog(connection: Connection, pharmacy: str) -> None:
@@ -30,13 +31,13 @@ def install_opening_catalog(connection: Connection, pharmacy: str) -> None:
     existing = connection.exec_driver_sql("SELECT barcode FROM medicines WHERE pharmacy_id = ?", (pharmacy,))
     gtins = {code.zfill(14) for (code,) in existing if code.isascii() and code.isdigit() and len(code) in (8, 12, 13, 14)}
     rows = [
-        (pharmacy, code, " · ".join(filter(None, (name, arabic))), active if len(active) <= 180 else "", maker)
+        (pharmacy, code, " · ".join(filter(None, (name, arabic))), active if len(active) <= 180 else "", maker, composition_key(active) if len(active) <= 180 else "")
         for code, name, arabic, maker, active in products if code.zfill(14) not in gtins
     ]
     if rows:
         connection.exec_driver_sql(
-            "INSERT INTO medicines (pharmacy_id, barcode, name, generic_name, manufacturer, "
+            "INSERT INTO medicines (pharmacy_id, barcode, name, generic_name, manufacturer, composition, "
             "dosage, dosage_form, package_unit, unit_price, unit_cost, stock_quantity, min_stock, expiry_date, is_active) "
-            "VALUES (?, ?, ?, ?, ?, '', '', 'Pack', 0, NULL, 0, 0, NULL, 1) "
+            "VALUES (?, ?, ?, ?, ?, ?, '', '', 'Pack', 0, NULL, 0, 0, NULL, 1) "
             "ON CONFLICT (pharmacy_id, barcode) DO NOTHING", rows
         )

@@ -71,13 +71,13 @@ async function startApplication() {
     await requireManager(event,token);
     if (app.isPackaged) await runFile(stationHelper(), ["restore"], {windowsHide:true});
   });
-  ipcMain.handle("pharmasys:print", async (event, {deviceName,width,height}) => {
+  ipcMain.handle("pharmasys:print", async (event, {deviceName,width,height,automatic}) => {
     const page=contents(event);
     if (![40,50,58,60,80,210].includes(width) || !Number.isFinite(height) || height < 20 || height > 5000)
       throw new Error("Invalid paper size.");
     if (deviceName && !(await page.getPrintersAsync()).some(p => p.name===deviceName))
       throw new Error("Selected printer is unavailable. Check Settings.");
-    await new Promise((resolve,reject) => page.print({silent:Boolean(deviceName),deviceName,
+    await new Promise((resolve,reject) => page.print({silent:Boolean(deviceName) || automatic === true,deviceName,
       margins:{marginType:"none"},printBackground:true,
       pageSize:{width:width*1000,height:Math.ceil(height*1000)}},(ok,reason)=>ok?resolve():reject(new Error(reason))));
   });

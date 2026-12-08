@@ -10,7 +10,9 @@ from sqlalchemy.orm import selectinload
 from app.core.errors import DomainError
 from app.core.clock import pharmacy_day_bounds_utc
 from app.models import Medicine, Sale
-from app.operations_models import InvoiceReturn
+from app.operations_models import Customer, InvoiceReturn
+from app.services.account_cash import post_account_cash
+from app.services.package_units import available_pieces, pack_size, price_for, sale_unit
 
 
 class SQLAlchemySaleRepository:
@@ -25,35 +27,41 @@ class SQLAlchemySaleRepository:
         sold_on: date,
     ) -> Sale:
         try:
-            lines = {item.medicine_id: item for item in sale.items}
+            if sale.customer_id is not None:
+                customer = await self.session.scalar(select(Customer).where(
+                    Customer.id == sale.customer_id, Customer.pharmacy_id == pharmacy_id))
+                if customer is None:
+                    raise DomainError(404, "Customer was not found.")
+                sale.customer_name, sale.customer_phone = customer.name, customer.phone or None
+            lines = {}
+            for item in sale.items:
+                lines.setdefault(item.medicine_id, []).append(item)
             for medicine_id, quantity in quantities:
-                result = await self.session.execute(
-                    update(Medicine)
-                    .where(
-                        Medicine.id == medicine_id,
-                        Medicine.pharmacy_id == pharmacy_id,
-                        Medicine.is_active.is_(True),
-                        Medicine.stock_quantity >= quantity,
-                        Medicine.expiry_date > sold_on,
-                        Medicine.unit_price > 0,
-                    )
-                    .values(stock_quantity=Medicine.stock_quantity - quantity)
-                    .returning(Medicine.expiry_date)
-                )
-                expiry = result.scalar_one_or_none()
-                if expiry is None:
-                    raise DomainError(
-                        409,
-                        "Stock changed or the medicine expired. Refresh the cart before completing this sale.",
-                    )
-
-                if medicine_id in lines:
-                    lines[medicine_id].sold_expiry = expiry
+                # Serialize stock, price and packaging updates before reading the latest balance.
+                locked = await self.session.execute(update(Medicine).where(
+                    Medicine.id == medicine_id, Medicine.pharmacy_id == pharmacy_id,
+                    Medicine.is_active.is_(True), Medicine.expiry_date > sold_on, Medicine.unit_price > 0,
+                ).values(id=Medicine.id))
+                medicine = await self.session.get(Medicine, medicine_id, populate_existing=True) if locked.rowcount else None
+                if medicine is None or available_pieces(medicine) < quantity:
+                    raise DomainError(409, "Stock changed or the medicine expired. Refresh the cart before completing this sale.")
+                size = pack_size(medicine)
+                for item in lines.get(medicine_id, []):
+                    if item.sale_unit:
+                        factor, label = sale_unit(medicine, item.sale_unit)
+                        if (size != item.pack_factor or factor != item.unit_factor or label != item.unit_label
+                                or price_for(medicine.unit_price, factor, size) != item.unit_price):
+                            raise DomainError(409, "The pack or price changed. Select the product again.")
+                        item.unit_cost = price_for(medicine.unit_cost, factor, size) if medicine.unit_cost is not None else None
+                    item.sold_expiry = medicine.expiry_date
+                medicine.stock_quantity, medicine.loose_units = divmod(available_pieces(medicine) - quantity, size)
 
             sale.invoice_number = f"TEMP-{uuid4().hex}"
             self.session.add(sale)
             await self.session.flush()
             sale.invoice_number = f"INV-{sold_on.year}-{sale.id:05d}"
+            if sale.payment_method == "CREDIT" and sale.amount_received:
+                await post_account_cash(self.session, sale, sale.cashier_id, sale.amount_received)
             await self.session.flush()
             await self.session.commit()
             await self.session.refresh(sale)

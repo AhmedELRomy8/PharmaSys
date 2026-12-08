@@ -3,6 +3,7 @@ import { API_BASE, getToken, request } from "../api";
 import { lazy, Suspense } from "react";
 const ReceiptSettings = lazy(() => import("../components/ReceiptSettings").then(m => ({default:m.ReceiptSettings})));
 import { bi, prefs, setPrefs } from "../preferences";
+import { ReceiptLanguageSelect } from "../components/ReceiptLanguageSelect";
 
 export function SettingsPage({ admin }: { admin: boolean }) {
   const [printers, setPrinters] = useState<
@@ -92,7 +93,7 @@ export function SettingsPage({ admin }: { admin: boolean }) {
             </select>
           </label>
           <label>
-            {bi("Language", "اللغة")}
+            {bi("App language", "لغة البرنامج")}
             <select
               value={prefs.language}
               onChange={(e) =>
@@ -103,6 +104,7 @@ export function SettingsPage({ admin }: { admin: boolean }) {
               <option value="ar">العربية</option>
             </select>
           </label>
+          <ReceiptLanguageSelect stationDefault value={prefs.receiptLanguage} onChange={receiptLanguage => setPrefs({receiptLanguage})} />
         </div>
       </section>
       <section className="station-panel">
@@ -146,6 +148,16 @@ export function SettingsPage({ admin }: { admin: boolean }) {
             </label>
           ))}
           <label>
+            {bi("Print sales receipts", "طباعة فاتورة البيع")}
+            <select
+              value={prefs.autoPrintReceipt ? "automatic" : "manual"}
+              onChange={(e) => setPrefs({ autoPrintReceipt: e.target.value === "automatic" })}
+            >
+              <option value="manual">{bi("On request", "عند الطلب")}</option>
+              <option value="automatic">{bi("Automatically after each sale", "تلقائيًا بعد كل بيع")}</option>
+            </select>
+          </label>
+          <label>
             {bi("Receipt paper", "ورق الفاتورة")}
             <select
               value={prefs.receiptSize}
@@ -180,6 +192,9 @@ export function SettingsPage({ admin }: { admin: boolean }) {
             </select>
           </label>
         </div>
+        {window.pharmasys && prefs.autoPrintReceipt && !prefs.receiptPrinter && (
+          <p>{bi("Automatic receipts use the default Windows printer.", "الفواتير التلقائية بتتطبع على طابعة ويندوز الافتراضية.")}</p>
+        )}
         {window.pharmasys && (
           <button className="button button-secondary" onClick={refresh}>
             {bi("Refresh printers", "تحديث الطابعات")}

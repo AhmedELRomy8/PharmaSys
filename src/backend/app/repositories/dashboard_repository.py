@@ -21,7 +21,7 @@ class SQLAlchemyDashboardRepository:
             select(
                 func.coalesce(func.sum(Medicine.stock_quantity).filter(valid_stock), 0),
                 func.coalesce(
-                    func.sum((Medicine.stock_quantity <= Medicine.min_stock).cast(Integer)).filter(valid_stock),
+                    func.sum(((Medicine.stock_quantity < Medicine.min_stock) | ((Medicine.stock_quantity == Medicine.min_stock) & (Medicine.loose_units == 0))).cast(Integer)).filter(valid_stock),
                     0,
                 ),
                 func.coalesce(
