@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -118,6 +118,31 @@ async def stock(user: PurchasingUser, db: DB, medicine_id: int | None = None):
         "suppliers": await names(Supplier),
         "lots": lots.mappings().all(),
     }
+
+
+@router.get("/reorder-draft")
+async def reorder_draft(user: PurchasingUser, db: DB):
+    today = pharmacy_today()
+    warehouse_packs = (
+        select(PurchaseLot.medicine_id, func.sum(PurchaseLot.remaining).label("packs"))
+        .select_from(PurchaseLot).outerjoin(Purchase)
+        .join(Warehouse, Warehouse.id == func.coalesce(Purchase.warehouse_id, PurchaseLot.opening_warehouse_id))
+        .where(Warehouse.pharmacy_id == user.pharmacy_id, PurchaseLot.expires > today, PurchaseLot.remaining > 0)
+        .group_by(PurchaseLot.medicine_id).subquery()
+    )
+    # Minimum levels and supplier orders use whole packs. A partial pack cannot fill a missing pack.
+    counter = case((Medicine.expiry_date > today, Medicine.stock_quantity), else_=0)
+    available = counter + func.coalesce(warehouse_packs.c.packs, 0)
+    shortfall = Medicine.min_stock - available
+    query = (
+        select(Medicine.id, Medicine.name, Medicine.barcode, Medicine.min_stock,
+               available.label("available"), shortfall.label("suggested"))
+        .outerjoin(warehouse_packs, warehouse_packs.c.medicine_id == Medicine.id)
+        .where(Medicine.pharmacy_id == user.pharmacy_id, Medicine.is_active.is_(True),
+               Medicine.min_stock > 0, shortfall > 0)
+        .order_by(shortfall.desc(), Medicine.name, Medicine.id)
+    )
+    return (await db.execute(query)).mappings().all()
 
 
 @router.post("/directories/{kind}", status_code=201)
