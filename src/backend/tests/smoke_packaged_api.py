@@ -233,6 +233,21 @@ def return_checks(base, admin, cashier, day):
     ledger=request(base, "/operations/movements?start="+day+"&end="+day,token=admin)
     assert sum(Decimal(str(r["drawer"])) for r in ledger["rows"] if r["kind"]=="Customer return")==-part-balance
     assert sum(Decimal(str(r["card"])) for r in ledger["rows"] if r["kind"]=="Supplier return")==12
+    def report_lines(section):
+        return request(base, f"/reports/lines/{section}?start={day}&end={day}", token=admin)
+    sold = [r for r in report_lines("sold") if r["reference"] == sale["invoice_number"]]
+    assert sum(r["quantity"] for r in sold) == 5 and len(sold) == 2
+    purchased = [r for r in report_lines("received") if r["reference"] == "QA-RETURN"]
+    assert len(purchased) == 1 and Decimal(str(purchased[0]["amount"])) == 12
+    refunds = [r for r in report_lines("supplier_returns") if r["reference"] == "QA-RETURN"]
+    assert sum(r["quantity"] for r in refunds) == 6 and len({r["return_id"] for r in refunds}) == 2
+    customer_refunds = [r for r in report_lines("customer_returns") if r["reference"] == sale["invoice_number"]]
+    assert sum(Decimal(str(r["amount"])) for r in customer_refunds) == part + balance
+    stock_rows = report_lines("stock")
+    assert all(r["quantity"] > 0 for r in stock_rows)
+    assert any(r.get("warehouse") == "Reserve" for r in stock_rows)
+    assert sum(r["quantity"] for r in stock_rows if r["barcode"] == first["barcode"]) == 9
+    expect_error(403, base, f"/reports/lines/received?start={day}&end={day}", None, cashier)
     template=request(base,"/receipt-layout",token=cashier)
     template.update(name="Test Store",footer="Printed footer",labels={"total":"Final total"},font_size=12)
     request(base,"/receipt-layout",template,admin,method="PUT")

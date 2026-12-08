@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 const ReturnsPage = lazy(() => import("./ReturnsPage").then(m => ({default:m.ReturnsPage})));
+import { ReceiptLanguageSelect, type ReceiptLanguage } from "../components/ReceiptLanguageSelect";
 import { SaleReceipt } from "../components/ThermalReceipt";
 import { POSAlternatives } from "../components/POSAlternatives";
 import type { Customer } from "../components/CustomerAccounts";
@@ -50,6 +51,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
   const [alert, setAlert] = useState("");
   const [loading, setLoading] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [receiptLanguage, setReceiptLanguage] = useState(prefs.receiptLanguage);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [amountReceived, setAmountReceived] = useState("");
@@ -168,6 +170,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
 
   function openCheckout() {
     if (!cart.length) return;
+    setReceiptLanguage(prefs.receiptLanguage);
     setAmountReceived(paymentMethod === "CREDIT" ? "0" : amountDue.toFixed(2));
     setCheckoutOpen(true);
   }
@@ -417,6 +420,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
                   <input type="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="01X XXX XXXX" />
                 </label>
               </div>}
+              <ReceiptLanguageSelect value={receiptLanguage} onChange={setReceiptLanguage} disabled={submitting} />
               {alert && <p className="form-error" role="alert">{alert}</p>}
               <div className="checkout-confirm-row">
                 <button className="button button-secondary" type="button" onClick={() => setCheckoutOpen(false)}>{t("Back to sale")}</button>
@@ -430,12 +434,12 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
         </div>
       )}
 
-      {receipt && <ReceiptDialog key={receipt.id} sale={receipt} operator={user.full_name} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptDialog language={receiptLanguage} key={receipt.id} sale={receipt} operator={user.full_name} onClose={() => setReceipt(null)} />}
     </div>
   );
 }
 
-function ReceiptDialog({ sale, operator, onClose }: { sale: Sale; operator: string; onClose: () => void }) {
+function ReceiptDialog({ sale, operator, language, onClose }: { language: ReceiptLanguage; sale: Sale; operator: string; onClose: () => void }) {
   const [autoPrintPending, setAutoPrintPending] = useState(prefs.autoPrintReceipt);
   const finishAutoPrint = useCallback(() => setAutoPrintPending(false), []);
   return (
@@ -446,7 +450,7 @@ function ReceiptDialog({ sale, operator, onClose }: { sale: Sale; operator: stri
           <div><h2 id="receipt-title">{t("Sale complete")}</h2><p>{t("Invoice")} {sale.invoice_number} {t("is ready.")}</p></div>
           <button type="button" className="icon-button" disabled={autoPrintPending} aria-label={t("Close receipt")} onClick={onClose}><X size={19} /></button>
         </div>
-        <SaleReceipt sale={sale} operator={operator} onAutoPrintDone={autoPrintPending ? finishAutoPrint : undefined} />
+        <SaleReceipt language={language} sale={sale} operator={operator} onAutoPrintDone={autoPrintPending ? finishAutoPrint : undefined} />
         <div className="receipt-actions">
           <button className="button button-secondary" type="button" disabled={autoPrintPending} onClick={onClose}>{t("New sale")}</button>
         </div>

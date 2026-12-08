@@ -1,4 +1,5 @@
 import { locale } from "../preferences";
+import { ReportPrintOptions } from "../components/ReportPrintOptions";
 import { t } from "../i18n";
 import { useEffect, useState, type FormEvent } from "react";
 import { CalendarDays, ChartColumnIncreasing, Download, FileSpreadsheet, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
@@ -33,7 +34,7 @@ function useInitialRange(): DateRange {
   return { start: shiftedDate(today, -6), end: today };
 }
 
-export function ReportsPage() {
+export function ReportsPage({ permissions }: { permissions: string[] }) {
   const initialRange = useInitialRange();
   const [draft, setDraft] = useState<DateRange>(initialRange);
   const [range, setRange] = useState<DateRange>(initialRange);
@@ -130,6 +131,7 @@ export function ReportsPage() {
         <section className="panel reports-loading" aria-live="polite"><span className="loading-pulse" /> {t("Loading sales report…")}</section>
       ) : report ? (
         <>
+          <ReportPrintOptions report={report} permissions={permissions} />
           <section className="reports-summary" aria-label={t("Sales report summary")}>
             <article className="reports-stat reports-stat-revenue">
               <div className="reports-stat-top"><span className="reports-stat-icon"><Wallet size={17} /></span><span className="reports-stat-tag">{t("Collected")}</span></div>

@@ -42,13 +42,13 @@ export function formatDateTime(value: string): string {
   }).format(parseApiTimestamp(value));
 }
 
-export function formatReceiptDateTime(value: string): string {
+export function formatReceiptDateTime(value: string, language = prefs.receiptLanguage): string {
   const instant = parseApiTimestamp(value);
   const timeZone = "Africa/Cairo";
   const date = new Intl.DateTimeFormat("en-GB", {
     timeZone, day: "2-digit", month: "2-digit", year: "numeric",
   }).format(instant);
-  const time = new Intl.DateTimeFormat(locale(prefs.receiptLanguage), {
+  const time = new Intl.DateTimeFormat(locale(language), {
     timeZone, hour: "2-digit", minute: "2-digit", hour12: true, numberingSystem: "latn",
   }).format(instant);
   return date + " " + time;

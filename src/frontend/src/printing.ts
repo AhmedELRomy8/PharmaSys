@@ -35,7 +35,7 @@ export async function printDocument(
     width +
     "mm " +
     paperHeight +
-    "mm; margin:0 } }";
+    (kind === "report" ? "mm; margin:10mm } }" : "mm; margin:0 } }");
   document.body.classList.add("has-print-job");
   try {
     if (window.pharmasys?.print) {
