@@ -1,0 +1,84 @@
+{
+  "name": "pharmasys-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pharmacy checkout, inventory, reporting, and desktop workspace.",
+  "author": "PharmaSys Team",
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "desktop:setup": "node desktop/build-setup.cjs",
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -p tsconfig.app.json && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "desktop:backend": "python ../backend/build_desktop.py",
+    "desktop:run": "npm run build && npm run desktop:backend && electron .",
+    "desktop:unpacked": "npm run build && npm run desktop:setup && npm run desktop:backend && electron-builder --win --x64 --dir",
+    "desktop:installer": "npm run build && npm run desktop:setup && npm run desktop:backend && electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans-arabic": "5.3.1",
+    "@tanstack/react-virtual": "3.14.32",
+    "jsbarcode": "^3.12.3",
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  },
+  "build": {
+    "appId": "com.pharmasys.desktop",
+    "productName": "PharmaSys",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "desktop/main.cjs",
+      "desktop/preload.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/StationSetup.exe",
+        "to": "StationSetup.exe"
+      },
+      {
+        "from": "../backend/dist/PharmaSysBackend",
+        "to": "backend"
+      }
+    ],
+    "win": {
+      "icon": "desktop/assets/pharmasys.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "PharmaSys-Setup.exe"
+    },
+    "nsis": {
+      "include": "desktop/installer.nsh",
+      "oneClick": false,
+      "perMachine": true,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
+  }
+}

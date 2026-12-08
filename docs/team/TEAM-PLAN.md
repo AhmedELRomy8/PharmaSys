@@ -1,7 +1,7 @@
 # PharmaSys — Team Plan & Working Agreement
 
 > One team, one product, ten labs. This file is our single source of truth for **who does what, when, and how it shows on GitHub**.
-> Each member also has a personal playbook in this folder (`ahmed.md`, `ali.md`, `abdelrahman.md`) — that is the file you work from on your own machine every week.
+> Each member also has a personal playbook in this folder (`ahmed.md`, `ali.md`, `abdelrahman.md`) — use it from the shared project environment as needed.
 
 ---
 
@@ -24,7 +24,7 @@ Doc Lead rotates per sprint (see §6). With 3 people and 5 lab roles, some membe
 ## 3. Ground rules (non-negotiable)
 
 1. **No direct commits to `main`.** The only exception is the one-time repository initialization in Sprint 0. Everything else: branch → PR → review → merge.
-2. **Branch naming:** `feature/US-07-scan-barcode` · `docs/requirements` · `test/US-08-bills` · `ci/pipeline` · `fix/pos-total-rounding`.
+2. **Branch naming:** this repository already has member branches `ahmed`, `Ali`, and `abdo`; continue using those for the current member-owned slices. New focused branches may use `feature/US-07-scan-barcode`, `docs/requirements`, `test/US-08-bills`, `ci/pipeline`, or `fix/pos-total-rounding`.
 3. **Conventional commits:** `feat(pos): add barcode scan to cart`, `docs(adr): add ADR-001 layered architecture`, `test(auth): login failure scenarios`. Never `update`, `final2`.
 4. **Small commits.** A story PR usually has 4–8 commits: model → repository → service → API → UI → tests → docs.
 5. **Review rotation:** Ahmed's PRs → **Ali** reviews · Ali's PRs → **Abdelrahman** reviews · Abdelrahman's PRs → **Ahmed** reviews. Nobody reviews their own PR. Every review starts with a **10-minute verbal walkthrough** by the author — this is deliberate training for the oral exam.
@@ -36,38 +36,58 @@ Doc Lead rotates per sprint (see §6). With 3 people and 5 lab roles, some membe
    - [ ] Issue linked with `Closes #N`
    - [ ] Board card moved Review → Done after merge
 7. **Board:** every issue sits on the project board and moves Backlog → To Do → In Progress → Review → Done. You move **your own** cards.
-8. **Issues:** every issue gets a priority label (`must` / `should` / `could`), the `user-story` label, and an assignee. New issues are created **by their future owner** (bodies are ready to paste in each personal playbook).
+8. **Issues:** every issue gets a priority label (`must` / `should` / `could`), the `user-story` label, and an assignee. New issues are created **by their future owner**.
 9. **Honesty rule:** if you cannot finish your story in a sprint, say it in the weekly meeting and re-assign it visibly in this file. Silently dropping work breaks the team grade, not just yours.
+10. **Shared-computer collaboration:** all three members may develop and publish from the same computer and environment. Each member uses their own authorized GitHub identity for their actual commits and PRs; never fabricate authorship, timestamps, reviews, or contributions. AI assistance must be disclosed where required, and every author must be able to explain and change their contribution.
 
-## 4. Story ownership — 21 user stories, 7 per member
+## 4. Story ownership — 27 user stories, 9 per member
 
-Every story is a **full-stack slice** (model + repository + service + API + UI + tests) owned end-to-end by one member. This satisfies the course rule *"every team member must actively contribute to all layers"*.
+The owner coordinates requirements, design, implementation, tests and documentation for the story. Rotate implementation and review across layers using the [team practice guide](ORAL-PRACTICE.md). These assignments describe planned responsibilities. Actual work is recorded in commits, review notes and demonstrations.
 
 | Story | GitHub issue | Priority | Owner | Sprint |
 |---|---|---|---|---|
-| US-01 Login & authentication | #1 | Must | Ahmed | S2 |
-| US-02 Role-based access control | #2 | Must | Ali | S3 |
-| US-03 Add medicines | #3 | Must | Abdelrahman | S3 |
-| US-04 Update medicines | #4 | Should | Ahmed | S5 |
-| US-05 Delete medicines (admin only) | #5 | Should | Ali | S4 |
-| US-06 Search medicines | #6 | Must | Abdelrahman | S3 |
-| US-07 Scan barcodes → POS cart | #7 | Must | Ahmed | S3 |
-| US-08 Calculate bills | #8 | Must | Ali | S3 |
-| US-09 Record customer information | #9 | Should | Abdelrahman | S4 |
-| US-10 Complete sales & generate invoices | #10 | Must | Ahmed | S4 |
-| US-11 Manage staff shifts | #11 | Should | Ali | S4 |
-| US-12 Monitor inventory (stock + expiry) | #12 | Should | Abdelrahman | S4 |
-| US-13 Generate sales reports | #13 | Should | Ahmed | S5 |
-| US-14 View staff working hours | #14 | Should | Ali | S5 |
-| US-15 Manage staff accounts | new — Ahmed creates | Should | Ahmed | S5 |
-| US-16 Admin dashboard | new — Abdelrahman creates | Should | Abdelrahman | S5 |
-| US-17 Camera barcode scanning | new — Abdelrahman creates | Could | Abdelrahman | S6 |
-| US-18 Sales refund | new — Ali creates | Could | Ali | S6 |
-| US-19 Generate & print barcode labels | new — Ahmed creates | Should | Ahmed | S6 |
-| US-20 Device hub (scanner & printer auto-detection) | new — Ali creates | Could | Ali | S7 |
-| US-21 Desktop installer (setup.exe) | new — Abdelrahman creates | Should | Abdelrahman | S7–S8 |
+| US-01 Login & authentication | [#1](https://github.com/AhmedELRomy8/PharmaSys/issues/1) | Must | Ahmed | S2 |
+| US-02 Role-based access control | [#2](https://github.com/AhmedELRomy8/PharmaSys/issues/2) | Must | Ali | S3 |
+| US-03 Add medicines | [#3](https://github.com/AhmedELRomy8/PharmaSys/issues/3) | Must | Abdelrahman | S3 |
+| US-04 Update medicines | [#4](https://github.com/AhmedELRomy8/PharmaSys/issues/4) | Should | Ahmed | S5 |
+| US-05 Delete medicines (admin only) | [#5](https://github.com/AhmedELRomy8/PharmaSys/issues/5) | Should | Ali | S4 |
+| US-06 Search medicines | [#6](https://github.com/AhmedELRomy8/PharmaSys/issues/6) | Must | Abdelrahman | S3 |
+| US-07 Scan barcodes → POS cart | [#7](https://github.com/AhmedELRomy8/PharmaSys/issues/7) | Must | Ahmed | S3 |
+| US-08 Calculate bills | [#8](https://github.com/AhmedELRomy8/PharmaSys/issues/8) | Must | Ali | S3 |
+| US-09 Record customer information | [#9](https://github.com/AhmedELRomy8/PharmaSys/issues/9) | Should | Abdelrahman | S4 |
+| US-10 Complete sales & generate invoices | [#10](https://github.com/AhmedELRomy8/PharmaSys/issues/10) | Must | Ahmed | S4 |
+| US-11 Manage staff shifts | [#11](https://github.com/AhmedELRomy8/PharmaSys/issues/11) | Should | Ali | S4 |
+| US-12 Monitor inventory (stock + expiry) | [#12](https://github.com/AhmedELRomy8/PharmaSys/issues/12) | Should | Abdelrahman | S4 |
+| US-13 Generate sales reports | [#13](https://github.com/AhmedELRomy8/PharmaSys/issues/13) | Should | Ahmed | S5 |
+| US-14 View staff working hours | [#14](https://github.com/AhmedELRomy8/PharmaSys/issues/14) | Should | Ali | S5 |
+| US-15 Manage staff accounts | [#26](https://github.com/AhmedELRomy8/PharmaSys/issues/26) | Should | Ahmed | S5 |
+| US-16 Admin dashboard | [#28](https://github.com/AhmedELRomy8/PharmaSys/issues/28) | Should | Abdelrahman | S5 |
+| US-17 Camera barcode scanning | [#31](https://github.com/AhmedELRomy8/PharmaSys/issues/31) | Could | Abdelrahman | S6 |
+| US-18 Sales refund | [#27](https://github.com/AhmedELRomy8/PharmaSys/issues/27) | Could | Ali | S6 |
+| US-19 Generate & print barcode labels | [#29](https://github.com/AhmedELRomy8/PharmaSys/issues/29) | Should | Ahmed | S6 |
+| US-20 Device hub (scanner & printer auto-detection) | [#30](https://github.com/AhmedELRomy8/PharmaSys/issues/30) | Could | Ali | S7 |
+| US-21 Desktop installer (setup.exe) | [#34](https://github.com/AhmedELRomy8/PharmaSys/issues/34) | Should | Abdelrahman | S7–S8 |
+| US-22 Interaction warnings | [#33](https://github.com/AhmedELRomy8/PharmaSys/issues/33) | Could | Ali | S6 |
+| US-23 Generic alternatives | [#37](https://github.com/AhmedELRomy8/PharmaSys/issues/37) | Could | Abdelrahman | S6 |
+| US-24 Digital receipts | [#32](https://github.com/AhmedELRomy8/PharmaSys/issues/32) | Could | Ahmed | S7 |
+| US-25 Drawer reconciliation | [#36](https://github.com/AhmedELRomy8/PharmaSys/issues/36) | Could | Ali | S7 |
+| US-26 Purchase order drafts | [#35](https://github.com/AhmedELRomy8/PharmaSys/issues/35) | Could | Ahmed | S7 |
+| US-27 Night shift theme | [#38](https://github.com/AhmedELRomy8/PharmaSys/issues/38) | Could | Abdelrahman | S6 |
 
 **MVP scope (demoed from S4 onward):** US-01, US-02, US-03, US-06, US-07, US-08, US-10 + NFR-02 (bcrypt). Everything else layers on top.
+
+### Delivery extensions
+
+The six additional stories cover pharmacy workflows added during implementation. The owner coordinates review and acceptance.
+
+| Story | Issue | Owner |
+| --- | --- | --- |
+| US-28 | [#48 Receive supplier invoices and return warehouse stock](https://github.com/AhmedELRomy8/PharmaSys/issues/48) | Abdelrahman |
+| US-29 | [#49 Record opening stock and physical counts](https://github.com/AhmedELRomy8/PharmaSys/issues/49) | Abdelrahman |
+| US-30 | [#50 Carry customer balances and record account payments](https://github.com/AhmedELRomy8/PharmaSys/issues/50) | Ahmed |
+| US-31 | [#51 Activate a workstation and schedule recoverable backups](https://github.com/AhmedELRomy8/PharmaSys/issues/51) | Ahmed |
+| US-32 | [#52 Forecast stock depletion from counter withdrawals](https://github.com/AhmedELRomy8/PharmaSys/issues/52) | Ali |
+| US-33 | [#53 Print treasury movements and itemized operating reports](https://github.com/AhmedELRomy8/PharmaSys/issues/53) | Ali |
 
 ## 5. Docs, diagrams, ADRs, tests and CI — who authors what
 
@@ -126,7 +146,7 @@ The lab grades 20% on **individual git history + oral questions**. The TA reads 
 
 | Signal on GitHub | How this plan guarantees it |
 |---|---|
-| Commits per account (Insights → Contributors) | every member commits weekly, from their own machine, on their own branches |
+| Commits per account (Insights → Contributors) | every member publishes meaningful work from their own authorized GitHub identity; the whole team may use the same computer and development environment |
 | PRs opened & merged | ~13–14 merged PRs per member across the semester |
 | Reviews given (approvals) | the rotation gives every member roughly one review per week |
 | Issues authored / assigned / commented | the original 14 are already split 5/5/4 by author; the new 7 are created by their owners; Gherkin comments come from owners |

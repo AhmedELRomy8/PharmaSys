@@ -1,0 +1,161 @@
+from collections.abc import AsyncIterator
+
+import re
+
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import Connection
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app.core.config import settings
+
+connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
+engine = create_async_engine(settings.database_url, connect_args=connect_args)
+SessionFactory = async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def get_session() -> AsyncIterator[AsyncSession]:
+    async with SessionFactory() as session:
+        yield session
+
+
+async def create_schema() -> None:
+    from app.models import Base
+
+    async with engine.begin() as connection:
+        if connection.dialect.name == "sqlite":
+            # sqlite3 legacy transaction mode otherwise commits DDL before the copy.
+            await connection.exec_driver_sql("BEGIN IMMEDIATE")
+        await connection.run_sync(_migrate_usernames)
+        await connection.run_sync(_add_permission_overrides)
+        await connection.run_sync(Base.metadata.create_all)
+        await connection.run_sync(_add_customer_accounts)
+        await connection.run_sync(_index_compositions)
+        await connection.run_sync(_add_cost_snapshot_columns)
+        await connection.run_sync(_allow_unreceived_products)
+        await connection.run_sync(_add_lot_retail_price)
+        await connection.run_sync(_allow_opening_lots)
+        await connection.run_sync(_add_pack_units)
+
+
+def _add_pack_units(connection: Connection) -> None:
+    for table, fields in {
+        "stocktakes": {"loose_before": "INTEGER DEFAULT 0", "loose_counted": "INTEGER DEFAULT 0",
+                      "loose_label": "VARCHAR(40) DEFAULT ''"},
+        "medicines": {"strips_per_pack": "INTEGER DEFAULT 1", "pieces_per_strip": "INTEGER DEFAULT 1",
+                      "loose_units": "INTEGER DEFAULT 0"},
+        "sale_items": {"sale_unit": "VARCHAR(12) DEFAULT 'pack'", "unit_label": "VARCHAR(60) DEFAULT ''",
+                       "unit_factor": "INTEGER DEFAULT 1", "pack_factor": "INTEGER DEFAULT 1"},
+    }.items():
+        known = {c["name"] for c in inspect(connection).get_columns(table)}
+        for name, definition in fields.items():
+            if name not in known:
+                connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {definition} NOT NULL")
+
+
+def _index_compositions(connection: Connection) -> None:
+    from app.services.composition import composition_key
+    if "composition" in {c["name"] for c in inspect(connection).get_columns("medicines")}:
+        return
+    connection.exec_driver_sql("ALTER TABLE medicines ADD COLUMN composition VARCHAR(250) NOT NULL DEFAULT ''")
+    rows = connection.execute(text("SELECT id, generic_name FROM medicines WHERE generic_name <> ''")).all()
+    if rows:
+        connection.execute(text("UPDATE medicines SET composition=:key WHERE id=:id"),
+                           [{"key": composition_key(name), "id": mid} for mid, name in rows])
+    connection.exec_driver_sql("CREATE INDEX ix_medicines_composition ON medicines (composition)")
+
+
+def _add_customer_accounts(connection: Connection) -> None:
+    columns = {c["name"] for c in inspect(connection).get_columns("sales")}
+    if "checkout_key" not in columns:
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN checkout_key VARCHAR(36)")
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN checkout_hash VARCHAR(64)")
+        connection.exec_driver_sql("CREATE UNIQUE INDEX ux_sales_checkout_key ON sales (checkout_key)")
+    if "customer_id" not in columns:
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN customer_id INTEGER REFERENCES customers(id)")
+        connection.exec_driver_sql("CREATE INDEX ix_sales_customer_id ON sales (customer_id)")
+    if "balance_due" not in columns:
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN balance_due NUMERIC(12, 2) NOT NULL DEFAULT 0")
+
+
+def _add_lot_retail_price(connection: Connection) -> None:
+    if "retail_price" not in {c["name"] for c in inspect(connection).get_columns("purchase_lots")}:
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ADD COLUMN retail_price NUMERIC(12, 2)")
+
+
+def _allow_unreceived_products(connection: Connection) -> None:
+    columns = inspect(connection).get_columns("medicines")
+    if next(column for column in columns if column["name"] == "expiry_date")["nullable"]:
+        return
+    if connection.dialect.name == "sqlite":
+        connection.exec_driver_sql("ALTER TABLE medicines ADD COLUMN received_expiry DATE")
+        connection.exec_driver_sql("UPDATE medicines SET received_expiry = expiry_date")
+        connection.exec_driver_sql("ALTER TABLE medicines DROP COLUMN expiry_date")
+        connection.exec_driver_sql("ALTER TABLE medicines RENAME COLUMN received_expiry TO expiry_date")
+    else:
+        connection.exec_driver_sql("ALTER TABLE medicines ALTER COLUMN expiry_date DROP NOT NULL")
+
+
+def _add_cost_snapshot_columns(connection: Connection) -> None:
+    """Add nullable cost columns to databases created by earlier MVP versions."""
+    inspector = inspect(connection)
+    if "sold_expiry" not in {c["name"] for c in inspector.get_columns("sale_items")}:
+        connection.exec_driver_sql("ALTER TABLE sale_items ADD COLUMN sold_expiry DATE")
+    for table in ("medicines", "sale_items"):
+        columns = {column["name"] for column in inspector.get_columns(table)}
+        if "unit_cost" not in columns:
+            connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN unit_cost NUMERIC(12, 2)")
+
+
+def _add_permission_overrides(connection: Connection) -> None:
+    inspector = inspect(connection)
+    if inspector.has_table("users") and "permission_overrides" not in {c["name"] for c in inspector.get_columns("users")}:
+        connection.exec_driver_sql("ALTER TABLE users ADD COLUMN permission_overrides JSON")
+
+
+def _migrate_usernames(connection: Connection) -> None:
+    inspector = inspect(connection)
+    if not inspector.has_table("users") or "email" not in {c["name"] for c in inspector.get_columns("users")}:
+        return
+    connection.exec_driver_sql("ALTER TABLE users RENAME COLUMN email TO username")
+    connection.exec_driver_sql("ALTER TABLE users ADD COLUMN legacy_email VARCHAR(255)")
+    rows = connection.execute(text("SELECT id, username FROM users ORDER BY id")).all()
+    used = {name.lower() for _, name in rows}
+    for user_id, old in rows:
+        if "@" not in old:
+            continue
+        stem = re.sub(r"[^\w.-]", "_", old.partition("@")[0].strip().lower())[:64] or "user"
+        candidate = stem
+        suffix = 1
+        while candidate in used:
+            suffix += 1
+            candidate = f"{stem}-{suffix}"
+        used.add(candidate)
+        connection.execute(text("UPDATE users SET username=:name, legacy_email=:old WHERE id=:id"),
+                           {"name": candidate, "old": old, "id": user_id})
+
+
+def _allow_opening_lots(connection: Connection) -> None:
+    from sqlalchemy.schema import CreateTable
+    from app.operations_models import PurchaseLot
+
+    table = PurchaseLot.__table__
+    if "opening_warehouse_id" in {c["name"] for c in inspect(connection).get_columns(table.name)}:
+        return
+    if connection.dialect.name == "sqlite":
+        # Rebuild inside create_schema's immediate transaction and keep all historic lot IDs.
+        ddl = str(CreateTable(table).compile(connection)).replace("CREATE TABLE purchase_lots", "CREATE TABLE migrated_lots", 1)
+        connection.exec_driver_sql(ddl)
+        fields = ", ".join(c.name for c in table.columns if c.name != "opening_warehouse_id")
+        connection.exec_driver_sql(f"INSERT INTO migrated_lots ({fields}) SELECT {fields} FROM purchase_lots")
+        connection.exec_driver_sql("DROP TABLE purchase_lots")
+        connection.exec_driver_sql("ALTER TABLE migrated_lots RENAME TO purchase_lots")
+        for index in table.indexes:
+            index.create(connection)
+        if connection.exec_driver_sql("PRAGMA foreign_key_check(counter_transfers)").first():
+            raise RuntimeError("Invalid historic transfer reference during lot migration.")
+    else:
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ALTER COLUMN purchase_id DROP NOT NULL")
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ALTER COLUMN cost DROP NOT NULL")
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ADD COLUMN opening_warehouse_id INTEGER REFERENCES warehouses(id)")
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ADD CONSTRAINT ck_lot_source CHECK ((purchase_id IS NULL) <> (opening_warehouse_id IS NULL))")
+        connection.exec_driver_sql("ALTER TABLE purchase_lots ADD UNIQUE (opening_warehouse_id, medicine_id, batch, expires)")
