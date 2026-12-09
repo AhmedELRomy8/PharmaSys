@@ -21,8 +21,8 @@ from zoneinfo import ZoneInfo
 
 
 DEFAULT_EXE = (
-    Path(__file__).resolve().parents[2]
-    / "frontend/release/win-unpacked/resources/backend/PharmaSysBackend.exe"
+    Path(__file__).resolve().parents[3]
+    / "release/win-unpacked/resources/backend/PharmaSysBackend.exe"
 )
 
 

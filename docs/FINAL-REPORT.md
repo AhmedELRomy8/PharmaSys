@@ -14,7 +14,7 @@ The reviewed implementation is an educational MVP with a React web client and a 
 | Design | [UML diagrams](diagrams/exports), [database ERD](diagrams/database.md), [architecture decisions](adr) | Follow the sale, warehouse and treasury relationships in the implemented schema |
 | Implementation | [Application walkthrough](APP-WALKTHROUGH.md), [backend](../src/backend/app), [frontend](../src/frontend/src) | Follow checkout from a screen through a router, service and repository |
 | Verification | [Backend tests](../src/backend/tests), [Windows build workflow](../.github/workflows/windows.yml) | Run service and database tests, package the application and exercise it with a disposable database |
-| Delivery and learning | [Setup and operation](APP-WALKTHROUGH.md), [team practice](team/ORAL-PRACTICE.md), [working agreement](team/TEAM-PLAN.md) | Install, demonstrate a sale, rotate roles and practice a live change |
+| Delivery and learning | [Windows release](https://github.com/AhmedELRomy8/PharmaSys/releases/latest), [operator guide](PHARMACY-OPERATIONS-AR.md), [team practice](team/ORAL-PRACTICE.md), [working agreement](team/TEAM-PLAN.md) | Install, demonstrate a sale, rotate roles and practice a live change |
 
 The SRS records the team’s project assumptions. Stakeholder interviews, clinical validation and hospital acceptance are still open. The demonstration uses synthetic records.
 
@@ -27,7 +27,7 @@ The SRS records the team’s project assumptions. Stakeholder interviews, clinic
 
 ## Verification and open work
 
-The integrated source passed 53 backend tests and a TypeScript/Vite production build. The packaged API checks also exercise mixed selling units, partial refunds, loose stock counts and backup restoration. The packaged API test created accounts, rejected repeated setup, posted a cash sale and a card sale, reconciled a shortage, checked profit and recovered stock from a backup. The native backup test verified concurrent runs, retention, authenticated decryption and rejection of damaged files. From the repository root run:
+The Windows workflow runs the backend suite and the TypeScript/Vite production build on the revision it packages. The packaged API checks also exercise mixed selling units, partial refunds, loose stock counts and backup restoration. The packaged API test created accounts, rejected repeated setup, posted a cash sale and a card sale, reconciled a shortage, checked profit and recovered stock from a backup. The native backup test verified concurrent runs, retention, authenticated decryption and rejection of damaged files. From the repository root run:
 
 ```powershell
 src/backend/.venv/Scripts/python -m pytest -q
@@ -38,7 +38,7 @@ cd ../..
 src/backend/.venv/Scripts/python src/backend/tests/smoke_packaged_api.py
 ```
 
-The unsigned x64 installer met the SRS size limit of 150 MB on the development computer. The Windows workflow packages a fresh checkout and exercises silent installation, the installed backend and uninstallation on a Windows Server runner. Each run publishes its result and, on success, the downloadable installer. A clean Windows 10/11 workstation rehearsal, actual printer alignment and hardware scanner checks remain open.
+The unsigned x64 installer met the SRS size limit of 150 MB on the development computer. The Windows workflow packages a fresh checkout and exercises silent installation, the installed backend and uninstallation on a Windows Server runner. Successful runs retain the tested installer as a CI artifact. The published installer is available on the [GitHub Releases page](https://github.com/AhmedELRomy8/PharmaSys/releases). A clean Windows 10/11 workstation rehearsal, actual printer alignment and hardware scanner checks remain open.
 
 The workstation extension adds local backup and recovery, an offline package index, supplier invoices, warehouse lots and transfers, treasury and handover reviews, printer selection, Arabic and dark mode (US-27). The packaged smoke test exercises a duplicate invoice, a rejected over-transfer, a shortage, card settlement and recovery in a separate installation directory. [Arabic operator walkthrough](PHARMACY-OPERATIONS-AR.md)
 

@@ -1,15 +1,15 @@
 # PharmaSys — Team Plan & Working Agreement
 
 > One team, one product, ten labs. This file is our single source of truth for **who does what, when, and how it shows on GitHub**.
-> Each member also has a personal playbook in this folder (`ahmed.md`, `ali.md`, `abdelrahman.md`) — use it from the shared project environment as needed.
+> See the [team roster](../../TEAM.md) for members and the [oral practice guide](ORAL-PRACTICE.md) for demonstrations.
 
 ---
 
 ## 1. The product in one paragraph
 
-PharmaSys is a **SaaS pharmacy management platform**. Its first tenant is the **Damanhour University Hospital pharmacy**: a barcode-driven POS (the default screen after login), inventory with expiry & low-stock tracking, invoicing, barcode label printing, shifts and working hours, sales reports, and an admin dashboard. The finished product ships in two modes from one codebase: as a **web app** (SaaS, multi-tenant) and as an **installable Windows desktop application** (`PharmaSys-Setup.exe` → installs to `C:\Program Files`, desktop shortcut, runs on any PC with zero prerequisites).
+The course plan covers barcode checkout, inventory, invoicing, shifts and reporting for the Damanhour University Hospital pharmacy scenario. The [delivered Windows workstation](../../README.md) runs offline with a local SQLite database. Hosted multi-workstation service and PostgreSQL deployment are longer-term design goals.
 
-**Stack (see ADRs):** FastAPI backend in layers (router → service → repository) · SQLite for dev, PostgreSQL for production · React + Vite + TypeScript + Tailwind frontend · Electron + PyInstaller for the desktop build · pytest + GitHub Actions for quality.
+The React and TypeScript interface calls a FastAPI backend. Electron and PyInstaller package both for Windows. The [course report](../FINAL-REPORT.md) records the delivered scope and open acceptance checks.
 
 ## 2. Team roles (Lab 1)
 

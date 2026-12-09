@@ -33,11 +33,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run desktop:installer
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if ((Get-Item release/PharmaSys-Setup.exe).Length -ge 150000000) { throw "Installer exceeds the 150 MB limit" }
+          if ((Get-Item ../../release/PharmaSys-Setup.exe).Length -ge 150000000) { throw "Installer exceeds the 150 MB limit" }
       - name: Check activation and exercise licensed installation on a disposable runner
         run: ./tools/licensing/test-installer.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PharmaSys-Windows-x64
-          path: src/frontend/release/PharmaSys-Setup.exe
+          path: release/PharmaSys-Setup.exe
           if-no-files-found: error
