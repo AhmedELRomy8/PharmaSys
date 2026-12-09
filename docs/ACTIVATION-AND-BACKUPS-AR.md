@@ -1,5 +1,7 @@
 # تفعيل PharmaSys والنسخ الاحتياطي
 
+[تحميل PharmaSys لويندوز x64](https://github.com/AhmedELRomy8/PharmaSys/releases/latest/download/PharmaSys-Setup.exe) · [دليل تشغيل الصيدلية](PHARMACY-OPERATIONS-AR.md)
+
 ## عند تثبيت البرنامج
 
 1. افتح ملف التثبيت. انسخ **كود الجهاز** من نافذة التفعيل وابعته لصاحب البرنامج. الكود بصمة محسوبة من معرّف تثبيت ويندوز.

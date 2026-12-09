@@ -19,6 +19,8 @@ htmlcov/
 dist/
 build/
 src/frontend/release/
+/release/*
+!/release/README.md
 .smoke-desktop-*/
 secret.key
 *.pharmalic
