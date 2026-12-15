@@ -5,6 +5,7 @@
 | لو عايز | افتح |
 | --- | --- |
 | تنزّل البرنامج وتجهّز أول جهاز | [تحميل مثبّت Windows x64](https://github.com/AhmedELRomy8/PharmaSys/releases/latest/download/PharmaSys-Setup.exe) ثم [التفعيل واختيار النسخ الاحتياطي](ACTIVATION-AND-BACKUPS-AR.md) |
+| تربط جهاز كاشير إضافي أو تحفظ نسخة مشفّرة على Google Drive | [إعداد الشبكة والنسخ التلقائي](GOOGLE-DRIVE-AND-NETWORK-AR.md) |
 | تبدأ الجرد وتبيع أول عبوة وتراجع الدرج | [دليل تشغيل الصيدلية](PHARMACY-OPERATIONS-AR.md) |
 | تسترجع بيانات الصيدلية من نسخة محفوظة | [استرجاع نسخة محلية أو مشفّرة](ACTIVATION-AND-BACKUPS-AR.md#استرجاع-النسخة) |
 

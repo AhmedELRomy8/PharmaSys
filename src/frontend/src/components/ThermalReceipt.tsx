@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { englishDigits } from "../digits";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ReceiptLanguageSelect, type ReceiptLanguage } from "./ReceiptLanguageSelect";
 import { unitLabel } from "../packageUnits";
 import { Printer } from "lucide-react";
 import { request } from "../api";
 import { formatCurrency, formatReceiptDateTime } from "../format";
-import { bi, prefs, receiptText } from "../preferences";
+import { bi, locale, prefs, receiptText } from "../preferences";
 import { printDocument } from "../printing";
 import type { Sale } from "../types";
 import type { Voucher } from "../pages/ReturnsPage";
@@ -31,7 +32,8 @@ export function printedLabel(key: LabelKey, language = prefs.receiptLanguage) {
   const [en, ar] = receiptLabels[key];
   return receiptText(en, ar, language);
 }
-function productName(name: string, language: ReceiptLanguage) {
+export function productName(rawName: string, language: ReceiptLanguage) {
+  const name = englishDigits(rawName);
   const names = name.split(" · ");
   if (names.length !== 2) return name;
   const arabic = names.filter(part => /\p{Script=Arabic}/u.test(part));
@@ -43,36 +45,45 @@ type PaperProps = {layout:Layout; operator:string; language?:ReceiptLanguage} & 
   { sale?:never; voucher:Voucher; reference:string; sales:boolean }
 );
 
+export function ReceiptSheet({ children, layout, language = prefs.receiptLanguage }: {
+  children: ReactNode; layout: Layout; language?: ReceiptLanguage;
+}) {
+  return <div className="thermal-paper" lang={locale(language)} dir={language === "ar" ? "rtl" : "ltr"}
+    style={{"--receipt-font":layout.font_size+"pt", "--preview-width":(prefs.receiptSize === "58" ? 58 : 80)+"mm"} as CSSProperties}>
+    {children}
+  </div>;
+}
+
 export function ReceiptPaper(props:PaperProps) {
   const {layout:cfg, sale, voucher, operator, language = prefs.receiptLanguage} = props;
   const text = (en: string, ar: string) => receiptText(en, ar, language);
-  const label = (k:LabelKey) => cfg.labels[k] || printedLabel(k, language);
+  const label = (k:LabelKey) => englishDigits(cfg.labels[k] || printedLabel(k, language));
   const columns: LabelKey[] = sale ? ["item", "quantity", "price", "amount"] : ["item", "quantity", "amount"];
   const visible = (k:string) => !cfg.hidden.includes(k);
   const currency = (n:number) => formatCurrency(Number(n), language);
   const title = label(sale ? "sale" : props.sales ? "customer_return" : "supplier_return");
   const line = (key:LabelKey, value:string) => <div className="thermal-pair" key={key} data-field={key}>
-    <span>{label(key)}</span><bdi dir={key === "date" ? "ltr" : "auto"}>{value}</bdi>
+    <span>{label(key)}</span><bdi dir={key === "date" ? "ltr" : "auto"}>{englishDigits(value)}</bdi>
   </div>;
   const items = sale ? sale.items.map(item=>({name:item.medicine_name,qty:item.quantity,unit:item.unit_label,price:Number(item.unit_price),
     amount:Number(item.line_total), detail:visible("barcode") ? item.barcode : ""})) :
     voucher!.lines.map(item=>({name:item.name,qty:item.quantity,unit:item.unit_label,price:null,amount:Number(item.amount),
-      detail:(props.sales ? label("restocked") : label("counter")) + " " + item.counter_quantity + " · " +
+      detail:(item.batch ? text("Batch ","تشغيلة ") + item.batch + " · " : "") + (props.sales ? label("restocked") : label("counter")) + " " + item.counter_quantity + " · " +
         (props.sales ? label("quarantined") : label("warehouse")) + " " + (item.quantity-item.counter_quantity)}));
   const sections = {
     heading:<header className="thermal-header" style={{textAlign:cfg.alignment}}>
-      {cfg.name && <strong>{cfg.name}</strong>}
-      {(["address","phone","registration","header"] as const).map(key=>visible(key) && cfg[key] && <div key={key}>{cfg[key]}</div>)}
+      {cfg.name && <strong>{englishDigits(cfg.name)}</strong>}
+      {(["address","phone","registration","header"] as const).map(key=>visible(key) && cfg[key] && <div key={key}>{englishDigits(cfg[key])}</div>)}
       <h3>{title}</h3></header>,
     details:<div>{line("invoice",sale?.invoice_number ?? voucher!.number)}{voucher && line("reference",props.reference!)}
       {line("date",formatReceiptDateTime((sale ?? voucher!).created_at, language))}{visible("operator") && line("operator",operator)}
       {sale && visible("customer") && <>{line("customer",sale.customer_name || text("Walk-in","عميل نقدي"))}{sale.customer_phone && line("phone",sale.customer_phone)}</>}
-      {line("payment",(sale?.payment_method ?? voucher!.method) === "CREDIT" ? text("On account","على الحساب") : label((sale?.payment_method ?? voucher!.method) === "CASH" ? "cash" : "card"))}
+      {line("payment",["CREDIT","ACCOUNT"].includes(sale?.payment_method ?? voucher!.method) ? text("On account","على الحساب") : label((sale?.payment_method ?? voucher!.method) === "CASH" ? "cash" : "card"))}
       {voucher?.reason && line("reason",voucher.reason)}</div>,
     items:<table><thead><tr>{columns.map(key => <th key={key} scope="col">
       {cfg.labels[key] ? <span className="thermal-custom-heading">{label(key)}</span> : label(key)}
     </th>)}</tr></thead>
-      <tbody>{items.map((item,index)=><tr key={index}><td><bdi>{productName(item.name, language)}</bdi>{item.unit && <small>{unitLabel(item.unit, language)}</small>}{item.detail && <small><bdi>{item.detail}</bdi></small>}</td>
+      <tbody>{items.map((item,index)=><tr key={index}><td><bdi>{productName(item.name, language)}</bdi>{item.unit && <small>{unitLabel(item.unit, language)}</small>}{item.detail && <small><bdi>{englishDigits(item.detail)}</bdi></small>}</td>
         <td>{item.qty}</td>{sale && <td><bdi>{item.price!.toFixed(2)}</bdi></td>}<td><bdi>{item.amount.toFixed(2)}</bdi></td></tr>)}</tbody></table>,
     totals:<div>{line("subtotal",currency(sale?.subtotal ?? voucher!.net))}
       {sale && visible("discount") && line("discount",currency(sale.discount))}
@@ -82,11 +93,11 @@ export function ReceiptPaper(props:PaperProps) {
       {sale?.payment_method === "CREDIT" && <div className="thermal-pair"><span>{text("Credit at sale","المتبقي عند البيع")}</span><bdi>{currency(sale.total-sale.amount_received)}</bdi></div>}
       {voucher?.method === "CREDIT" && <><div className="thermal-pair"><span>{text("Cash refund","رد نقدي")}</span><bdi>{currency(Number(voucher.cash_refund))}</bdi></div><div className="thermal-pair"><span>{text("Debt reduction","تخفيض المديونية")}</span><bdi>{currency(voucher.total-Number(voucher.cash_refund))}</bdi></div></>}
       {sale?.payment_method === "CASH" && visible("change") && line("change",currency(sale.change_due))}</div>,
-    footer:visible("footer") && (cfg.footer ?? defaultFooter(language)) && <footer style={{textAlign:cfg.alignment}}>{cfg.footer ?? defaultFooter(language)}</footer>,
+    footer:visible("footer") && (cfg.footer ?? defaultFooter(language)) && <footer style={{textAlign:cfg.alignment}}>{englishDigits(cfg.footer ?? defaultFooter(language))}</footer>,
   };
-  return <div className="thermal-paper" lang={language} dir={language === "ar" ? "rtl" : "ltr"} style={{"--receipt-font":cfg.font_size+"pt", "--preview-width":(prefs.receiptSize === "58" ? 58 : 80)+"mm"} as CSSProperties}>
+  return <ReceiptSheet layout={cfg} language={language}>
     {cfg.order.map(section=>sections[section] && <section key={section}>{sections[section]}</section>)}
-  </div>;
+  </ReceiptSheet>;
 }
 
 type PrintProps = Omit<PaperProps,"layout"> & {

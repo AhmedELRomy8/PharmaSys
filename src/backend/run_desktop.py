@@ -4,6 +4,15 @@ import sys
 
 
 def main():
+    if sys.argv[1:2] == ["--drive"]:
+        from desktop_drive import main as drive_main
+
+        sys.exit(drive_main(sys.argv[2:]))
+    if sys.argv[1:] == ["--station-certificate"]:
+        from desktop_certificate import issue
+
+        issue()
+        return
     if len(sys.argv) == 4 and sys.argv[1] == "--snapshot":
         from app.services.sqlite_backup import write_snapshot
 

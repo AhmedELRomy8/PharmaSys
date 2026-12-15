@@ -53,14 +53,16 @@ async def report_lines(
                  .select_from(Sale).join(SaleItem).order_by(Sale.created_at, Sale.id, SaleItem.id))
     elif section == "received":
         source = Purchase
-        query = (select(Purchase.created_at, Purchase.reference, Supplier.name.label("party"), Medicine.name,
+        query = (select(Purchase.created_at, Purchase.reference, func.coalesce(Purchase.supplier_name, Supplier.name).label("party"),
+                        func.coalesce(PurchaseLot.invoice_name, Medicine.name).label("name"),
                         PurchaseLot.quantity, PurchaseLot.cost.label("price"), (PurchaseLot.cost * PurchaseLot.quantity).label("amount"))
                  .select_from(Purchase).join(PurchaseLot).join(Supplier, Supplier.id == Purchase.supplier_id)
                  .join(Medicine, Medicine.id == PurchaseLot.medicine_id).order_by(Purchase.created_at, Purchase.id, PurchaseLot.id))
     else:
         source = InvoiceReturn
         sales = section == "customer_returns"
-        ref, name = (Sale.invoice_number, SaleItem.medicine_name) if sales else (Purchase.reference, Medicine.name)
+        ref, name = (Sale.invoice_number, SaleItem.medicine_name) if sales else (
+            Purchase.reference, func.coalesce(PurchaseLot.invoice_name, Medicine.name))
         query = (select(InvoiceReturn.id.label("return_id"), InvoiceReturn.created_at, ref.label("reference"),
                         name.label("name"), (SaleItem.unit_label if sales else Medicine.package_unit).label("unit_label"), InvoiceReturnLine.quantity, InvoiceReturnLine.amount)
                  .select_from(InvoiceReturn).join(InvoiceReturnLine))

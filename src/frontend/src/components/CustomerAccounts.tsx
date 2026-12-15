@@ -1,3 +1,4 @@
+import { englishDigits } from "../digits";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { request } from "../api";
 import { bi } from "../preferences";
@@ -14,6 +15,7 @@ export function CustomerAccounts({selected, onChoose, onClose}: {
   const [after,setAfter]=useState(0);
   const [rows,setRows]=useState<Customer[]>([]);
   const [active,setActive]=useState<Customer|null>(selected);
+  const [archived,setArchived]=useState(false);
   const [creating,setCreating]=useState(false);
   const [name,setName]=useState("");
   const [phone,setPhone]=useState("");
@@ -28,10 +30,10 @@ export function CustomerAccounts({selected, onChoose, onClose}: {
   const payment=useRef({signature:"",id:""});
   useEffect(()=>{
     const c=new AbortController();
-    const timer=setTimeout(()=>request<Customer[]>("/customers?q="+encodeURIComponent(query)+"&after="+after,{signal:c.signal})
+    const timer=setTimeout(()=>request<Customer[]>("/customers?q="+encodeURIComponent(query)+"&after="+after+"&archived="+archived,{signal:c.signal})
       .then(v=>{if(!c.signal.aborted)setRows(v)}).catch(e=>{if(!c.signal.aborted)setError(String(e))}),120);
     return ()=>{clearTimeout(timer);c.abort()};
-  },[query,after,revision]);
+  },[query,after,revision,archived]);
   useEffect(()=>{
     setAccount(null);setInvoice("");setAmount("");
     if(!active)return;
@@ -43,8 +45,28 @@ export function CustomerAccounts({selected, onChoose, onClose}: {
   },[active,before,revision]);
   async function create(e:FormEvent) {
     e.preventDefault();if(busy)return;setBusy(true);setError("");
-    try {const c=await request<Customer>("/customers",{method:"POST",body:JSON.stringify({name,phone})});onChoose(c)}
+    try {
+      if(active){
+        await request("/customers/"+active.id,{method:"PUT",body:JSON.stringify({name,phone})});
+        const changed={...active,name:name.trim(),phone:phone.trim(),balance:Number(account?.balance??active.balance)};
+        if(selected?.id===active.id)onChoose(changed);
+        else {setActive(changed);setCreating(false);refresh(v=>v+1);setNotice(bi("Details saved","تم تعديل البيانات"))}
+      }else{
+        const c=await request<Customer>("/customers",{method:"POST",body:JSON.stringify({name,phone})});onChoose(c)
+      }
+    }
     catch(err){setError(String(err))}finally{setBusy(false)}
+  }
+  async function changeStatus(c:Customer,restore=false){
+    if(busy||(!restore&&!window.confirm(bi("Remove ","حذف ")+c.name+bi("? Past sales will be kept.","؟ الفواتير السابقة هتفضل محفوظة."))))return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const result=await request<{archived?:boolean}>("/customers/"+c.id+(restore?"/restore":""),
+        {method:restore?"POST":"DELETE"});
+      if(!restore&&selected?.id===c.id){onChoose(null);return}
+      setNotice(restore?bi("Customer restored","تم استرجاع العميل"):result.archived?bi("Customer archived","تمت أرشفة العميل"):bi("Customer removed","تم حذف العميل"));
+      setActive(null);setAfter(0);setBefore(0);setRows([]);refresh(v=>v+1)
+    }catch(err){setError(String(err))}finally{setBusy(false)}
   }
   async function collect(e:FormEvent) {
     e.preventDefault();if(!active || !invoice || busy)return;
@@ -63,11 +85,13 @@ export function CustomerAccounts({selected, onChoose, onClose}: {
     {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
     {creating ? <form onSubmit={create}>
       <label>{bi("Customer name","اسم العميل")}<input autoFocus required minLength={2} maxLength={160} value={name} onChange={e=>setName(e.target.value)}/></label>
-      <label>{bi("Phone (optional)","الهاتف (اختياري)")}<input type="tel" maxLength={40} value={phone} onChange={e=>setPhone(e.target.value)}/></label>
+      <label>{bi("Phone (optional)","الهاتف (اختياري)")}<input type="tel" maxLength={40} value={englishDigits(phone)} onChange={e=>setPhone(englishDigits(e.target.value))}/></label>
       <div className="station-actions"><button className="button button-secondary" type="button" disabled={busy} onClick={()=>setCreating(false)}>{bi("Back","رجوع")}</button>
-      <button className="button button-primary" disabled={busy}>{bi("Save and select","حفظ واختيار")}</button></div>
+      <button className="button button-primary" disabled={busy}>{active?bi("Save changes","حفظ التعديل"):bi("Save and select","حفظ واختيار")}</button></div>
     </form> : active ? <>
-      <div><strong>{active.name}</strong> <bdi>{active.phone}</bdi></div>
+      <div className="station-actions"><div><strong>{active.name}</strong> <bdi>{englishDigits(active.phone)}</bdi></div>
+        <button className="button button-secondary" disabled={busy} onClick={()=>{setName(active.name);setPhone(active.phone);setCreating(true);setError("");setNotice("")}}>{bi("Edit customer","تعديل العميل")}</button>
+        <button className="button button-secondary" disabled={busy} onClick={()=>changeStatus(active)}>{bi("Delete","حذف")}</button></div>
       {account && <><p>{bi("Outstanding balance","الرصيد المستحق")} <strong>{formatCurrency(Number(account.balance))}</strong></p>
       {account.invoices.length>0 && <form onSubmit={collect}>
         <label>{bi("Outstanding invoice","الفاتورة المستحقة")}<select value={invoice} onChange={e=>{setInvoice(e.target.value);setAmount("")}}>
@@ -75,16 +99,19 @@ export function CustomerAccounts({selected, onChoose, onClose}: {
         <div className="station-actions">{before>0&&<button type="button" className="button button-secondary" onClick={()=>setBefore(0)}>{bi("Latest invoices","أحدث الفواتير")}</button>}
           {account.invoices.length===30&&<button type="button" className="button button-secondary" onClick={()=>setBefore(account.invoices[29].id)}>{bi("Older invoices","فواتير أقدم")}</button>}</div>
         <label>{bi("Cash payment","المبلغ المحصّل نقدًا")}<input type="number" step=".01" min=".01" max={chosenInvoice?.balance_due} required value={amount} onChange={e=>setAmount(e.target.value)}/></label>
-        <button className="button button-secondary" disabled={busy}>{bi("Record payment","تسجيل التحصيل")}</button>
+        <div className="station-actions"><button className="button button-secondary" type="button" disabled={busy||!chosenInvoice}
+          onClick={()=>setAmount(Number(chosenInvoice?.balance_due).toFixed(2))}>{bi("Pay in full","تحصيل المتبقي بالكامل")}</button>
+        <button className="button button-primary" disabled={busy}>{bi("Record payment","تسجيل التحصيل")}</button></div>
       </form>}</>}
       <div className="station-actions"><button disabled={busy} className="button button-secondary" onClick={()=>{setActive(null);setBefore(0);setNotice("")}}>{bi("All customers","كل العملاء")}</button>
         <button disabled={!account || busy} className="button button-primary" onClick={()=>onChoose({...active,balance:Number(account!.balance)})}>{bi("Use for sale","اختيار للبيع")}</button></div>
     </> : <>
       <label>{bi("Search by name or phone","ابحث بالاسم أو الهاتف")}<input autoFocus type="search" value={query} onChange={e=>{setQuery(e.target.value);setAfter(0);setRows([])}}/></label>
       <div className="station-actions"><button className="button button-secondary" onClick={()=>onChoose(null)}>{bi("Walk-in customer","عميل نقدي")}</button>
-        <button className="button button-primary" onClick={()=>setCreating(true)}>{bi("New customer","عميل جديد")}</button></div>
-      <div className="account-results">{rows.map(c=><button className="account-result" key={c.id} onClick={()=>{setActive(c);setBefore(0);setError("")}}>
-        <span><strong>{c.name}</strong> <bdi>{c.phone}</bdi></span><bdi>{formatCurrency(Number(c.balance))}</bdi></button>)}</div>
+        <button className="button button-secondary" disabled={busy} onClick={()=>{setArchived(v=>!v);setRows([]);setAfter(0);setQuery("");setNotice("");setError("")}}>{archived?bi("Active customers","العملاء النشطين"):bi("Archived","الأرشيف")}</button>
+        <button className="button button-primary" onClick={()=>{setName("");setPhone("");setCreating(true);setError("");setNotice("")}}>{bi("New customer","عميل جديد")}</button></div>
+      <div className="account-results">{rows.map(c=><button className="account-result" key={c.id} disabled={busy} onClick={()=>{if(archived){void changeStatus(c,true);return}setActive(c);setBefore(0);setError("")}}>
+        <span><strong>{c.name}</strong> <bdi>{englishDigits(c.phone)}</bdi></span><bdi>{archived?bi("Restore customer","استرجاع العميل"):formatCurrency(Number(c.balance))}</bdi></button>)}</div>
       <div className="station-actions">{after>0&&<button className="button button-secondary" onClick={()=>setAfter(0)}>{bi("First customers","أول القائمة")}</button>}
         {rows.length===30&&<button className="button button-secondary" onClick={()=>setAfter(rows[29].id)}>{bi("More customers","عملاء آخرون")}</button>}</div>
     </>}

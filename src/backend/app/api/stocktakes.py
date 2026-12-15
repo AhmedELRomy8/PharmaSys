@@ -86,7 +86,7 @@ async def post_count(data: Count, user: StockEditor, db: DB):
         medicine.stock_quantity = data.counted
         medicine.loose_units = loose_after
     else:
-        warehouse = await db.get(Warehouse, data.warehouse_id)
+        warehouse = await db.scalar(select(Warehouse).where(Warehouse.id == data.warehouse_id, Warehouse.active.is_(True)).with_for_update())
         if not warehouse or warehouse.pharmacy_id != user.pharmacy_id:
             raise DomainError(404, "Warehouse was not found.")
         lots = select(PurchaseLot).outerjoin(Purchase).where(
@@ -128,14 +128,14 @@ async def count_lots(medicine_id: int, user: StockEditor, db: DB):
                    PurchaseLot.expires, PurchaseLot.remaining, Purchase.reference).select_from(PurchaseLot).outerjoin(
         Purchase
     ).join(Warehouse, Warehouse.id == func.coalesce(Purchase.warehouse_id, PurchaseLot.opening_warehouse_id)).where(
-        Warehouse.pharmacy_id == user.pharmacy_id, PurchaseLot.medicine_id == medicine_id
+        Warehouse.pharmacy_id == user.pharmacy_id, Warehouse.active.is_(True), PurchaseLot.medicine_id == medicine_id
     ).order_by(PurchaseLot.expires, PurchaseLot.id)
     return (await db.execute(query)).mappings().all()
 
 
 @router.get("/warehouses")
 async def warehouses(user: StockEditor, db: DB):
-    query = select(Warehouse.id, Warehouse.name).where(Warehouse.pharmacy_id == user.pharmacy_id).order_by(Warehouse.name)
+    query = select(Warehouse.id, Warehouse.name).where(Warehouse.pharmacy_id == user.pharmacy_id, Warehouse.active.is_(True)).order_by(Warehouse.name)
     return (await db.execute(query)).mappings().all()
 
 

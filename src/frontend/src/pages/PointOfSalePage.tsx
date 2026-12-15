@@ -1,3 +1,4 @@
+import { englishDigits } from "../digits";
 import { lazy, Suspense } from "react";
 const ReturnsPage = lazy(() => import("./ReturnsPage").then(m => ({default:m.ReturnsPage})));
 import { ReceiptLanguageSelect, type ReceiptLanguage } from "../components/ReceiptLanguageSelect";
@@ -242,7 +243,7 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
               id="pos-search-input"
               ref={scannerInput}
               value={search}
-              onChange={(event) => { setSearch(event.target.value); setAlert(""); setMessage(""); }}
+              onChange={(event) => { setSearch(englishDigits(event.target.value)); setAlert(""); setMessage(""); }}
               placeholder={t("Scan barcode or search by medicine name…")}
               autoComplete="off"
             />
@@ -413,12 +414,12 @@ export function PointOfSalePage({ user }: PointOfSalePageProps) {
                 </>
               )}
 
-              {customer ? <p>{bi("Customer","العميل")} · <strong>{customer.name}</strong> <bdi>{customer.phone}</bdi></p> : <div className="optional-fields">
+              {customer ? <p>{bi("Customer","العميل")} · <strong>{customer.name}</strong> <bdi>{englishDigits(customer.phone)}</bdi></p> : <div className="optional-fields">
                 <label className="checkout-field">{t("Customer name")} <span>{t("Optional")}</span>
                   <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t("Add a name for the invoice")} />
                 </label>
                 <label className="checkout-field">{t("Phone number")} <span>{t("Optional")}</span>
-                  <input type="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="01X XXX XXXX" />
+                  <input type="tel" value={customerPhone} onChange={(event) => setCustomerPhone(englishDigits(event.target.value))} placeholder="01X XXX XXXX" />
                 </label>
               </div>}
               <ReceiptLanguageSelect value={receiptLanguage} onChange={setReceiptLanguage} disabled={submitting} />

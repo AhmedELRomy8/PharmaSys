@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { prefs } from "./preferences";
 import type {
   DashboardSummary,
   CheckoutSettings,
@@ -48,11 +49,18 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   try {
     response = await fetch(API_BASE + path, { ...options, headers });
   } catch {
+    if (window.pharmasys?.station === "client") {
+      throw new Error(prefs.language === "ar" ?
+        "تعذّر الاتصال بالجهاز الرئيسي. تأكد إن البرنامج مفتوح عليه واتصال الشبكة شغّال." :
+        "Cannot reach the main computer. Check the network and keep PharmaSys open on the main computer.");
+    }
     throw new Error("The PharmaSys API is not reachable. Start the backend and try again.");
   }
 
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
+    if (response.status === 503 && window.pharmasys?.station === "client" && prefs.language === "ar")
+      throw new Error("الجهاز الرئيسي غير متاح. راجع اتصال الشبكة وتشغيل البرنامج عليه.");
     if (token && (response.status === 401 || response.status === 403)) {
       if (response.status === 401 && path === "/auth/me" && token === getToken()) saveToken(null);
       if (path !== "/auth/me") window.dispatchEvent(new Event("pharmasys-access-changed"));
@@ -122,9 +130,16 @@ export function updateStaff(userId: number, changes: StaffUpdate): Promise<Staff
   });
 }
 
-export function inventoryPage(search: string, view: string, offset: number, limit: number, signal?: AbortSignal, field="all") {
-  const query = new URLSearchParams({search, view, field, offset: String(offset), limit: String(limit)});
-  return request<{items: Medicine[]; count: number; summary: {total: number; units: number; loose:number; low: number; expiring: number}}>(
+export type StockFilter = "all" | "low" | "out" | "expiring" | "inactive";
+export interface InventoryResult {
+  items: Medicine[];
+  count: number;
+  counts: Record<Exclude<StockFilter, "inactive">, number> & { inactive?: number };
+  summary: {total: number; units: number; loose: number; low: number; expiring: number; today: string};
+}
+export function inventoryPage(search: string, view: StockFilter | "attention", offset: number, limit: number, signal?: AbortSignal, field="all", sort="default") {
+  const query = new URLSearchParams({search, view, field, sort, offset: String(offset), limit: String(limit)});
+  return request<InventoryResult>(
     "/medicines/inventory?" + query, { signal },
   );
 }
@@ -151,6 +166,10 @@ export function updateMedicine(medicineId: number, changes: Partial<NewMedicine>
 
 export function discontinueMedicine(medicineId: number): Promise<void> {
   return request<void>(`/medicines/${medicineId}`, { method: "DELETE" });
+}
+
+export function reactivateMedicine(medicineId: number): Promise<Medicine> {
+  return request<Medicine>(`/medicines/${medicineId}/reactivate`, { method: "POST" });
 }
 
 export function createSale(
@@ -204,10 +223,14 @@ export async function downloadSalesReportCsv(startDate: string, endDate: string)
     throw new Error(payload && typeof payload.detail === "string" ? payload.detail : "Could not download this report.");
   }
 
-  const objectUrl = URL.createObjectURL(await response.blob());
+  downloadFile(await response.blob(), `pharmasys-sales-${startDate}-to-${endDate}.csv`);
+}
+
+export function downloadFile(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = `pharmasys-sales-${startDate}-to-${endDate}.csv`;
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();

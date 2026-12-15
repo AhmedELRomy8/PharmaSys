@@ -13,24 +13,33 @@ import sys
 import tempfile
 
 
-def main(resources, activation_dir):
+def main(resources, activation_dir, test_schedule=True):
     with tempfile.TemporaryDirectory(prefix="PharmaSys backup QA ") as temporary:
         work = Path(temporary)
         helper = work / "StationSetup.exe"
         shutil.copy2(resources / helper.name, helper)
         shutil.copytree(resources / "backend", work / "backend")
         policy_file = work / "workstation.json"
-        subprocess.run([helper, "silent", activation_dir, policy_file, work], check=True)
+        offline = work / "emergency"
+        offline.mkdir()
+        setup = [helper, "silent", activation_dir, policy_file, work]
+        assert subprocess.run(setup, env={**os.environ, "PHARMASYS_OFFLINE_FOLDER": ""}, capture_output=True).returncode
+        subprocess.run(setup, env={**os.environ, "PHARMASYS_OFFLINE_FOLDER": str(offline)}, check=True)
         policy = json.loads(policy_file.read_text(encoding="utf8"))
+        # Windows may expand the runner's 8.3 TEMP path when saving the policy.
+        configured = Path(policy.pop("offlineFolder"))
+        assert configured.is_absolute() and configured.samefile(offline), (configured, offline)
+        # Existing policies keep their local history until the next interactive setup.
         policy.update(folder=str(work / "local"), hours=24, days=7)
         policy_file.write_text(json.dumps(policy), encoding="utf8")
         account = work / "user"
         account.mkdir()
-        try:
-            for _ in range(2):
-                subprocess.run([helper, "schedule", account], check=True)
-        finally:
-            subprocess.run([helper, "unschedule"], check=True)
+        if test_schedule:
+            try:
+                for _ in range(2):
+                    subprocess.run([helper, "schedule", account], check=True)
+            finally:
+                subprocess.run([helper, "unschedule"], check=True)
         status = account / "backup-status.json"
         with contextlib.closing(sqlite3.connect(account / "pharmasys.db")) as db:
             for table in ("users", "medicines", "sales", "shifts", "warehouses", "suppliers",
@@ -54,6 +63,18 @@ def main(resources, activation_dir):
         status.unlink()
         backup()
         assert unrelated.exists() and not expired.exists()
+        policy.update(offlineFolder=str(offline), folder=str(offline))
+        policy_file.write_text(json.dumps(policy), encoding="utf8")
+        backup()
+        status.unlink()
+        backup()
+        emergency_local, = offline.rglob("*.sqlite3")
+        assert emergency_local.name == "latest.sqlite3"
+        with contextlib.closing(sqlite3.connect(emergency_local)) as restored:
+            assert restored.execute("select sample from sales").fetchone() == ("QA",)
+        # Use a separate new emergency folder when enabling encrypted sync.
+        offline = work / "encrypted emergency"
+        offline.mkdir()
         cloud = work / "OneDrive QA"
         cloud.mkdir()
         secret = secrets.token_urlsafe(22)
@@ -62,10 +83,23 @@ def main(resources, activation_dir):
                   "[Console]::Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b,$null,'LocalMachine')))")
         protected = subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",script],
                                             text=True,input=secret)
-        policy.update(mode="cloud", folder=str(cloud), protectedKey=protected)
+        policy.update(mode="cloud", folder=str(cloud), protectedKey=protected, offlineFolder=str(offline), provider="OneDrive")
         policy_file.write_text(json.dumps(policy), encoding="utf8")
         backup()
         encrypted, = cloud.rglob("*.psbackup")
+        emergency, = offline.rglob("*.psbackup")
+        assert emergency.read_bytes() == encrypted.read_bytes()
+        policy["folder"] = str(work / "unavailable")
+        policy_file.write_text(json.dumps(policy), encoding="utf8")
+        assert subprocess.run([helper, "backup", account]).returncode == 1
+        assert list(offline.rglob("*.psbackup")) == [emergency]
+        assert emergency.read_bytes() != encrypted.read_bytes()
+        assert json.loads(status.read_text(encoding="utf8"))["error"]
+        assert not list(offline.rglob("*.sqlite3"))
+        Path(policy["folder"]).mkdir()
+        backup()
+        assert not json.loads(status.read_text(encoding="utf8"))["error"]
+        assert list(Path(policy["folder"]).rglob("*.psbackup"))
         assert not list(cloud.rglob("*.sqlite3"))
         assert encrypted.read_bytes()[:8] == b"PHARMAB1"
         output = work / "recovered.sqlite3"
@@ -81,6 +115,25 @@ def main(resources, activation_dir):
         altered[42] ^= 1
         encrypted.write_bytes(altered)
         assert recover(secret).returncode and not output.exists()
+        # No Google account in the test profile. This must still produce exactly one
+        # encrypted emergency copy and must not mistake a local write for an upload.
+        policy.update(mode="drive", station="host", hours=6, folder=str(offline), provider="Google Drive")
+        policy_file.write_text(json.dumps(policy), encoding="utf8")
+        backup()
+        drive_state = json.loads(status.read_text(encoding="utf8"))
+        assert drive_state["driveCode"] == 11 and not drive_state["driveUploaded"]
+        assert drive_state["lastOffline"] and not drive_state["location"]
+        before = emergency.read_bytes()
+        backup()
+        assert emergency.read_bytes() == before
+        subprocess.run([helper, "backup-now", account], check=True)
+        after = emergency.read_bytes()
+        assert after != before and after.startswith(b"PHARMAB1")
+        policy.update(station="client")
+        policy_file.write_text(json.dumps(policy), encoding="utf8")
+        subprocess.run([helper, "backup-now", account], check=True)
+        assert emergency.read_bytes() == after
+        assert not list(offline.rglob("*.sqlite3"))
         print("Backup worker verified concurrency, retention, unrelated files, encrypted snapshots, restore and tamper detection.")
 
 
