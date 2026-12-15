@@ -252,6 +252,7 @@ def return_checks(base, admin, cashier, day):
     template.update(name="Test Store",footer="Printed footer",labels={"total":"Final total"},font_size=12)
     request(base,"/receipt-layout",template,admin,method="PUT")
     assert request(base,"/receipt-layout",token=cashier)==template
+    assert request(base,"/receipt-layout/label",token=cashier)=={"name":"Test Store"}
     expect_error(403,base,"/receipt-layout",template,cashier,"PUT")
 
 
@@ -277,6 +278,8 @@ def team_access_checks(base, admin, cashier):
     expect_error(403, base, member_url, {"role": "ADMIN"}, cashier, "PATCH")
     expect_error(403, base, "/workstation/backup", None, cashier)
     change(["inventory", "inventory_manage"])
+    assert request(base, "/receipt-layout/label", token=cashier).keys() == {"name"}
+    expect_error(403, base, "/receipt-layout", None, cashier)
     assert request(base, "/stocktakes", token=cashier)
     assert request(base, "/stocktakes/warehouses", token=cashier)
     expect_error(403, base, "/operations/stock", None, cashier)
@@ -373,6 +376,55 @@ def selling_unit_checks(base, admin):
     request(base, f"/shifts/{shift['id']}/end", dict(closing_cash=0), admin)
 
 
+def supplier_account_checks(base, token, item, day):
+    def api(route, body=None, method=None):
+        return request(base, route, body, token, method)
+
+    directories = "/operations/directories"
+    vendor = api(directories + "/suppliers", {"name": "New vendor"})["id"]
+    warehouse = api(directories + "/warehouses", {"name": "Receiving"})["id"]
+    vendor_url = f"{directories}/suppliers/{vendor}"
+    store_url = f"{directories}/warehouses/{warehouse}"
+    account = f"/operations/suppliers/{vendor}"
+    api(vendor_url, {"name": "External supplier", "opening_balance": "-20.50"}, "PUT")
+    movements = f"/operations/movements?start={day}&end={day}"
+    before = Decimal(str(api(movements)["closing"]))
+    expiry = (date.today() + timedelta(days=240)).isoformat()
+    line = dict(medicine_id=item["id"], batch="ACC", expires=expiry, quantity=5, cost=20)
+    body = dict(supplier_id=vendor, warehouse_id=warehouse, reference="QA-DEBT", method="CASH",
+                paid="30.00", expected_balance="-20.50", lines=[line])
+    bill = api("/operations/purchases", body)
+    assert Decimal(str(bill["balance"])) == Decimal("49.50")
+    for url in (vendor_url, store_url):
+        expect_error(409, base, url, None, token, "DELETE")
+    payment = dict(direction="PAY", amount="9.50", method="CASH", request_id=str(uuid4()))
+    for _ in range(2):
+        assert Decimal(str(api(account + "/settlements", payment)["balance"])) == 40
+    route = f"/returns/purchases/{bill['id']}"
+    info = api(route)
+    refund = dict(supplier_method="ACCOUNT", request_id=str(uuid4()),
+                  lines=[dict(line_id=info["lines"][0]["id"], quantity=5)])
+    refund["expected_total"] = api(route + "/preview", refund)["total"]
+    assert api(route + "/post", refund)["method"] == "ACCOUNT"
+    assert Decimal(str(api(account + "/statement")["balance"])) == -60
+    collect = dict(direction="COLLECT", amount=60, method="CASH", request_id=str(uuid4()))
+    assert Decimal(str(api(account + "/settlements", collect)["balance"])) == 0
+    assert Decimal(str(api(movements)["closing"])) == before + Decimal("20.50")
+    assert [r["kind"] for r in api(account + "/statement")["entries"]] == [
+        "COLLECT", "RETURN", "PAY", "INVOICE", "OPENING"
+    ]
+    api(vendor_url, {"name": "Renamed supplier"}, "PUT")
+    for url in (vendor_url, store_url):
+        assert api(url, method="DELETE")["archived"]
+        api(url + "/restore", method="POST")
+    rows = api(f"/reports/lines/received?start={day}&end={day}")
+    assert next(r for r in rows if r["reference"] == "QA-DEBT")["party"] == "External supplier"
+    customer = api("/customers", {"name": "New customer"})
+    customer_url = f"/customers/{customer['id']}"
+    api(customer_url, {"name": "Renamed customer"}, "PUT")
+    assert not api(customer_url, method="DELETE")["archived"]
+
+
 def main(executable):
     with tempfile.TemporaryDirectory(prefix="PharmaSys smoke ") as directory:
         secret = secrets.token_urlsafe(40)
@@ -433,6 +485,7 @@ def main(executable):
                 assert before == audit.execute(totals).fetchone()
             return_checks(base, token, cashier, day)
             selling_unit_checks(base, token)
+            supplier_account_checks(base, token, item, day)
         # Restore the verified backup as the live database of this disposable installation.
         recovery = Path(directory) / "Recovered pharmacy"
         recovery.mkdir()
@@ -445,7 +498,7 @@ def main(executable):
             inventory = request(base, "/medicines/inventory?limit=1", token=token)
             assert inventory["count"] == 27618 and inventory["summary"]["units"] == 3
     print(
-        "Packaged API passed username login, checkout, barcode lots, receiving, transfers, stocktake, treasury, permissions and backup restore."
+        "Packaged API passed username login, checkout, barcode lots, receiving, transfers, stocktake, supplier accounts, settlements, returns, treasury, permissions and backup restore."
     )
 
 

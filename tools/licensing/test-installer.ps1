@@ -16,6 +16,7 @@ if ($LASTEXITCODE) {exit $LASTEXITCODE}
 $key = Join-Path $qaDir 'public.xml'
 & $python $issuer --store $qaDir init --public $key
 if ($LASTEXITCODE) {exit $LASTEXITCODE}
+$previousOffline = $env:PHARMASYS_OFFLINE_FOLDER
 Push-Location $webDir
 try {
     node desktop/build-setup.cjs $key
@@ -30,6 +31,9 @@ try {
     $license = Join-Path $qaDir 'PharmaSys.pharmalic'
     & $python $issuer --store $qaDir redeem $voucher $device $license
     if ($LASTEXITCODE) {exit $LASTEXITCODE}
+    & $python "$PSScriptRoot/test_keygen.py" $qaDir "$webDir/build/StationSetup.exe"
+    if ($LASTEXITCODE) {exit $LASTEXITCODE}
+    $env:PHARMASYS_OFFLINE_FOLDER = $qaDir
     $testSetup = Start-Process -FilePath (Join-Path $qaDir 'PharmaSys-Setup.exe') -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
     if ($testSetup.ExitCode) {throw "Licensed setup failed with exit code $($testSetup.ExitCode)"}
     $installed = Join-Path $env:ProgramFiles 'PharmaSys'
@@ -43,4 +47,4 @@ try {
     $uninstall = Start-Process -FilePath "$installed/Uninstall PharmaSys.exe" -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
     if ($uninstall.ExitCode -or (Test-Path "$installed/PharmaSys.exe")) {throw 'QA uninstall failed'}
     if ((Get-FileHash -LiteralPath $release).Hash -ne $releaseHash) {throw 'Production installer changed during QA'}
-} finally { Pop-Location }
+} finally { $env:PHARMASYS_OFFLINE_FOLDER = $previousOffline; Pop-Location }

@@ -160,9 +160,40 @@ html[dir="rtl"] td {
 @media screen {
   html[data-theme="dark"] {
     color-scheme: dark;
+    accent-color: var(--primary);
+    --shadow-pop: 0 18px 52px rgb(0 0 0 / .42);
   }
-  html[data-theme="dark"] :is(.topbar, .mobile-bottom-nav) {
-    background: var(--surface);
+  html[data-theme="dark"] :is(.topbar,.mobile-bottom-nav) {
+    background: var(--night-canvas);
+  }
+  html[data-theme="dark"] .sidebar {
+    background: color-mix(in srgb, var(--night-panel) 48%, var(--night-canvas));
+  }
+  html[data-theme="dark"] .brand-mark {
+    background: var(--primary);
+  }
+  html[data-theme="dark"] :is(.brand-mark,.brand-mark span)::before,
+  html[data-theme="dark"] :is(.brand-mark,.brand-mark span)::after {
+    background: var(--night-canvas);
+  }
+  html[data-theme="dark"] :is(.modal-backdrop,.mobile-scrim),
+  html[data-theme="dark"] dialog::backdrop {
+    background: rgb(0 0 0 / .62);
+  }
+  html[data-theme="dark"] :is(.button-primary,.button-primary:hover:not(:disabled)) {
+    box-shadow: none;
+  }
+  html[data-theme="dark"] :is(.button-quiet-danger,.inline-error,.form-error) {
+    border-color: var(--line-strong);
+    font-weight: 650;
+  }
+  html[data-theme="dark"] .button-quiet-danger:hover:not(:disabled) {
+    border-color: var(--ink);
+    text-decoration: underline;
+  }
+  html[data-theme="dark"] input::placeholder,
+  html[data-theme="dark"] textarea::placeholder {
+    color: var(--muted);
   }
   html[data-theme="dark"]
     :is(.text-button, .button-quiet, .icon-button:hover, .mobile-nav-active) {

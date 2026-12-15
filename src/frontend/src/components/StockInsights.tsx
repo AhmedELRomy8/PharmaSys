@@ -1,3 +1,4 @@
+import { englishDigits } from "../digits";
 import { useEffect, useState } from "react";
 import { pieceLabel, unitLabel } from "../packageUnits";
 import { request } from "../api";
@@ -13,7 +14,7 @@ function estimate(p:Prediction) {
   if(p.status==="empty")return bi("Out of stock","الرصيد صفر");
   if(p.status==="insufficient")return bi("Not enough sales history","بيانات مبيعات غير كافية");
   if(p.status==="inactive")return bi("No recent net demand","لا يوجد سحب صافٍ حديث");
-  if(p.status==="beyond")return bi("Over 180 days","أكثر من ١٨٠ يومًا");
+  if(p.status==="beyond")return bi("Over 180 days","أكثر من 180 يومًا");
   return p.days_left+" "+bi("days","يوم")+" · "+formatDate(p.depletion!);
 }
 export function StockInsights({initial,medicine,onBack}:{initial:StockView;medicine?:Medicine;onBack:()=>void}) {
@@ -54,7 +55,7 @@ export function StockInsights({initial,medicine,onBack}:{initial:StockView;medic
     <section className="station-panel">
     {view==="forecast"?<>
       <h2>{bi("Estimated counter stock depletion","النفاد المتوقع لرصيد الكاونتر")}</h2>
-      <p>{bi("Uses up to 56 completed days of sales minus units returned to the counter. An estimate needs 14 days of history and sales on 3 days.","حسب آخر ٥٦ يومًا مكتملًا من المبيعات بعد خصم ما عاد للكاونتر. يحتاج التقدير إلى ١٤ يومًا من التاريخ وبيع في ٣ أيام على الأقل.")}</p>
+      <p>{bi("Uses up to 56 completed days of sales minus units returned to the counter. An estimate needs 14 days of history and sales on 3 days.","حسب آخر 56 يومًا مكتملًا من المبيعات بعد خصم ما عاد للكاونتر. يحتاج التقدير إلى 14 يومًا من التاريخ وبيع في 3 أيام على الأقل.")}</p>
       {one&&<button className="button button-secondary" onClick={()=>setOne(undefined)}>{bi("Show all forecasts","عرض توقعات بقية الأصناف")}</button>}
       <div className="station-scroll"><table><thead><tr><th>{bi("Product","الصنف")}</th><th>{bi("Stock","الرصيد")}</th><th>{bi("Units/day","وحدة/يوم")}</th><th>{bi("Estimated depletion","النفاد المتوقع")}</th></tr></thead>
       <tbody>{predictions.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.stock}</td><td>{p.daily_rate??"—"}</td><td>{estimate(p)}</td></tr>)}</tbody></table></div>
@@ -62,7 +63,7 @@ export function StockInsights({initial,medicine,onBack}:{initial:StockView;medic
     </>:<>
       <h2>{view==="matching"?bi("Matching stock","نفس التركيب في المخزون"):bi("Egyptian product reference","مرجع الأصناف المصري")}</h2>
       {ingredient&&<div className="station-inline"><strong><bdi>{ingredient}</bdi></strong><button className="button button-secondary" onClick={()=>{setIngredient("");switchTo("reference")}}>{bi("Clear composition","إلغاء فلتر التركيب")}</button></div>}
-      {view==="reference"&&<label>{bi("Search product, ingredient or company","ابحث بالصنف أو المادة أو الشركة")}<input type="search" maxLength={180} value={query} onChange={e=>{setOffset(0);setQuery(e.target.value)}}/></label>}
+      {view==="reference"&&<label>{bi("Search product, ingredient or company","ابحث بالصنف أو المادة أو الشركة")}<input type="search" maxLength={180} value={query} onChange={e=>{setOffset(0);setQuery(englishDigits(e.target.value))}}/></label>}
       <p>{bi("Compare strength, formulation and route before dispensing. Matching ingredients alone do not establish interchangeability.","راجع التركيز والشكل وطريق الاستخدام قبل الصرف. تطابق المواد وحده لا يكفي لاعتماد بديل.")}</p>
       <div className="station-scroll"><table><thead><tr><th>{bi("Product","الصنف")}</th><th>{bi("Company","الشركة")}</th><th>{bi("Composition / form","التركيب / الشكل")}</th><th>{view==="matching"?bi("Counter stock","رصيد الكاونتر"):bi("Inventory","المخزون")}</th></tr></thead>
         <tbody>{results.map(r=><tr key={r.id}><td><bdi>{r.name}</bdi>{r.arabic&&<small>{r.arabic}</small>}</td><td>{r.company||r.manufacturer||"—"}</td>

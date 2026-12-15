@@ -1,4 +1,5 @@
 import { bi, prefs } from "./preferences";
+import { englishDigits } from "./digits";
 
 export async function printDocument(
   kind: "label" | "receipt" | "report",
@@ -24,20 +25,40 @@ export async function printDocument(
   job.style.setProperty("--paper-width", width + "mm");
   job.style.setProperty("--label-height", (height || 30) + "mm");
   job.append(element.cloneNode(true));
+  // Convert free text on the print copy only, including old custom labels and headers.
+  const texts = document.createTreeWalker(job, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const value = node.nodeValue ?? "";
+    const display = englishDigits(value);
+    if (display !== value) node.nodeValue = display;
+  }
   const style = document.createElement("style");
   document.head.append(style);
   document.body.append(job);
   const measured =
     Math.ceil((job.getBoundingClientRect().height * 25.4) / 96) + 6;
   const paperHeight = height || Math.max(45, measured);
-  style.textContent =
-    "@media print { @page { size: " +
-    width +
-    "mm " +
-    paperHeight +
-    (kind === "report" ? "mm; margin:10mm } }" : "mm; margin:0 } }");
+  style.textContent = kind === "report" ? `
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 11mm 10mm 15mm;
+        @bottom-left {
+          content: "PharmaSys";
+          font: 700 9pt Arial;
+          color: #354b51;
+        }
+        @bottom-right {
+          content: counter(page) "  /  " counter(pages);
+          font: 700 9pt Arial;
+          color: #354b51;
+          direction: ltr;
+        }
+      }
+    }` : "@media print { @page { size: " + width + "mm " + paperHeight + "mm; margin:0 } }";
   document.body.classList.add("has-print-job");
   try {
+    if (kind === "report") await document.fonts.ready;
     if (window.pharmasys?.print) {
       const deviceName =
         kind === "label"
@@ -45,7 +66,7 @@ export async function printDocument(
           : kind === "receipt"
             ? prefs.receiptPrinter
             : "";
-      await window.pharmasys.print({ deviceName, width, height: paperHeight, automatic });
+      await window.pharmasys.print({ deviceName, width, height: paperHeight, automatic, kind });
     } else {
       window.print();
     }

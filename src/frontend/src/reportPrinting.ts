@@ -1,10 +1,13 @@
 import { pieceLabel, unitLabel } from "./packageUnits";
 import { request } from "./api";
-import { formatCurrency, formatDate, formatDateTime } from "./format";
-import { bi, prefs } from "./preferences";
+import { formatDate } from "./format";
+import { bi } from "./preferences";
+import { buildDocument } from "./reportDocument";
+import { amount, type ReportCell, type ReportTable } from "./reportGrid";
 import { printDocument } from "./printing";
-import { movementLabel, type Movement, type TreasuryReport } from "./treasuryReport";
+import { accountLedger, movementLabel, type Movement, type TreasuryReport } from "./treasuryReport";
 import type { SalesReport, SalesReportPeriod } from "./types";
+export type { ReportTable } from "./reportGrid";
 
 export const reportSections = {
   summary: ["Sales and gross profit", "المبيعات ومجمل الربح"],
@@ -34,105 +37,71 @@ export function sectionTitle(key: ReportSection) {
   return bi(en, ar);
 }
 
-type Cell = string | number;
+function addTable(tables: ReportTable[], key: ReportTable["key"], title: string, headings: string[], rows: ReportCell[][]) {
+  tables.push({ key, title, headings, rows });
+}
 type StockLine = { loose_units?: number; dosage_form:string; pieces_per_strip:number; name: string; barcode: string; warehouse?: string; batch?: string; quantity: number; expires: string | null };
 type DocumentLine = { unit_label?:string; created_at: string; reference: string; name: string; quantity: number; amount: number;
   party?: string; price?: number | null; return_id?: number };
-function textElement(tag: "h1" | "h2" | "p", value: string) {
-  const node = document.createElement(tag);
-  node.textContent = value;
-  return node;
-}
-function documentHeading(title: string, context: string) {
-  const paper = document.createElement("section");
-  paper.className = "report-paper";
-  paper.lang = prefs.language;
-  paper.dir = prefs.language === "ar" ? "rtl" : "ltr";
-  paper.append(textElement("h1", title), textElement("p", context));
-  return paper;
-}
-function addTable(paper: HTMLElement, title: string, headings: string[], rows: Cell[][]) {
-  paper.append(textElement("h2", title));
-  if (!rows.length) {
-    paper.append(textElement("p", bi("No records for this selection.", "لا توجد سجلات لهذا الاختيار.")));
-    return;
-  }
-  const table = document.createElement("table");
-  const header = table.createTHead().insertRow();
-  for (const heading of headings) {
-    const th = document.createElement("th");
-    th.scope = "col";
-    th.textContent = heading;
-    header.append(th);
-  }
-  const body = table.createTBody();
-  for (const values of rows) {
-    const row = body.insertRow();
-    for (const value of values) row.insertCell().textContent = String(value);
-  }
-  paper.append(table);
-}
-const amount = (value: number | string) => formatCurrency(Number(value));
 function profit(period: SalesReportPeriod) {
   if (period.gross_profit !== null) return amount(period.gross_profit);
   return period.invoice_count ? bi("Cost unavailable", "التكلفة غير متاحة") : bi("No sales", "لا توجد مبيعات");
 }
 function paymentMix(period: SalesReportPeriod) {
   return [amount(period.cash_revenue), amount(period.card_revenue),
-    amount(period.total_revenue - period.cash_revenue - period.card_revenue)];
+    amount((Math.round(period.total_revenue*100) - Math.round(period.cash_revenue*100) - Math.round(period.card_revenue*100))/100)];
 }
-function addMovements(paper: HTMLElement, rows: Movement[], title: string) {
-  addTable(paper, title, [bi("Time", "الوقت"), bi("Movement", "الحركة"), bi("Reference", "المرجع"),
+function addMovements(paper: ReportTable[], rows: Movement[], title: string) {
+  addTable(paper, "movements", title, [bi("Date & time", "التاريخ والوقت"), bi("Movement", "الحركة"), bi("Reference", "المرجع"),
     bi("User", "المستخدم"), bi("Safe", "الخزينة"), bi("Drawer", "الدرج"), bi("Card", "البطاقة")],
-    rows.map(row => [formatDateTime(row.at), movementLabel(row.kind), row.reference, row.actor,
+    rows.map(row => [{stamp: row.at}, movementLabel(row.kind), row.reference, row.actor,
       amount(row.safe), amount(row.drawer), amount(row.card)]));
 }
 export function printMovement(row: Movement) {
-  const paper = documentHeading(bi("Movement slip", "إيصال حركة مالية"), row.reference);
-  addMovements(paper, [row], movementLabel(row.kind));
-  return printDocument("report", paper);
+  const tables: ReportTable[] = [];
+  addMovements(tables, [row], movementLabel(row.kind));
+  return printDocument("report", buildDocument(bi("Movement slip", "إيصال حركة مالية"), row.reference, tables));
 }
 
-export async function printReport(report: SalesReport, sections: ReportSection[], kind: string, signal: AbortSignal) {
+export async function reportTables(report: SalesReport, sections: ReportSection[], kind: string, signal: AbortSignal) {
   const {start_date: start, end_date: end} = report;
   const treasury = sections.includes("movements") || sections.includes("handovers")
     ? await request<TreasuryReport>("/operations/movements?" + new URLSearchParams({start, end}), {signal})
     : null;
-  if (signal.aborted) return;
-  const paper = documentHeading(bi("Pharmacy report", "تقرير الصيدلية"), formatDate(start) + " – " + formatDate(end));
+  const tables: ReportTable[] = [];
   const cash = bi("Cash", "نقدي"), card = bi("Card", "بطاقة"), credit = bi("On account", "آجل");
   const invoices = bi("Invoices", "عدد الفواتير"), revenue = bi("Net sales", "صافي المبيعات");
   const gross = bi("Gross profit", "مجمل الربح"), costed = bi("Costed invoices", "فواتير بتكلفة مسجّلة");
   const field = bi("Item", "البيان"), value = bi("Value", "القيمة");
   for (const key of sections) {
-    if (signal.aborted) return;
+    if (signal.aborted) return [];
     const title = sectionTitle(key);
     const detailUrl = "/reports/lines/" + key + "?" + new URLSearchParams({start, end});
     switch (key) {
       case "summary":
-        addTable(paper, title, [field, value], [
+        addTable(tables, key, title, [field, value], [
           [invoices, report.invoice_count], [revenue, amount(report.total_revenue)],
           [bi("Average invoice", "متوسط الفاتورة"), amount(report.average_invoice)], [gross, profit(report)],
-          [costed, report.costed_invoice_count + "/" + report.invoice_count],
+          [costed, { costed: report.costed_invoice_count, invoices: report.invoice_count }],
           [bi("Cost coverage", "تغطية التكلفة"), report.profit_coverage_percent.toFixed(1) + "%"]]);
         break;
       case "payments":
-        addTable(paper, title, [bi("Payment method", "طريقة الدفع"), revenue],
+        addTable(tables, key, title, [bi("Payment method", "طريقة الدفع"), revenue],
           paymentMix(report).map((total, i) => [[cash, card, credit][i], total]));
         break;
       case "daily":
-        addTable(paper, title, [bi("Date", "التاريخ"), invoices, cash, card, credit, revenue, gross, costed],
-          report.daily.map(d => [formatDate(d.report_date), d.invoice_count, ...paymentMix(d), amount(d.total_revenue),
-            profit(d), d.costed_invoice_count + "/" + d.invoice_count]));
+        addTable(tables, key, title, [bi("Date", "التاريخ"), invoices, cash, card, credit, revenue, gross, costed],
+          [...report.daily].reverse().map(d => [formatDate(d.report_date), d.invoice_count, ...paymentMix(d), amount(d.total_revenue),
+            profit(d), { costed: d.costed_invoice_count, invoices: d.invoice_count }]));
         break;
       case "weekly":
-        addTable(paper, title, [bi("Period", "الفترة"), invoices, revenue, gross],
-          report.weekly.map(w => [formatDate(w.start_date) + " – " + formatDate(w.end_date),
+        addTable(tables, key, title, [bi("Period", "الفترة"), invoices, revenue, gross],
+          [...report.weekly].reverse().map(w => [formatDate(w.start_date) + " – " + formatDate(w.end_date),
             w.invoice_count, amount(w.total_revenue), profit(w)]));
         break;
       case "stock": {
         const stock = await request<StockLine[]>(detailUrl, {signal});
-        addTable(paper, title + " · " + bi("at print time", "وقت الطباعة"), [bi("Product", "الصنف"),
+        addTable(tables, key, title + " · " + bi("at retrieval", "وقت الاستعلام"), [bi("Product", "الصنف"),
           bi("Barcode", "الباركود"), bi("Location", "الموقع"), bi("Batch", "التشغيلة"),
           bi("Expiry", "الصلاحية"), bi("Quantity", "الكمية")],
           stock.map(r => [r.name, r.barcode, r.warehouse ?? bi("Counter", "الكاونتر"), r.batch ?? "—",
@@ -146,27 +115,52 @@ export async function printReport(report: SalesReport, sections: ReportSection[]
         const rows = await request<DocumentLine[]>(detailUrl, {signal});
         const returned = key === "customer_returns" || key === "supplier_returns";
         const purchase = key === "received";
-        addTable(paper, title, [bi("Time", "الوقت"), bi("Invoice", "الفاتورة"),
+        addTable(tables, key, title, [bi("Date & time", "التاريخ والوقت"), bi("Invoice", "الفاتورة"),
           ...(returned ? [bi("Return no.", "رقم المرتجع")] : []), ...(purchase ? [bi("Supplier", "المورد")] : []),
           bi("Product", "الصنف"), bi("Qty", "الكمية"), ...(returned ? [] : [bi("Unit price", "سعر الوحدة")]),
-          bi("Line amount", "مبلغ البند")],
-          rows.map(r => [formatDateTime(r.created_at), r.reference,
+          bi("Line amount", "الإجمالي")],
+          rows.map(r => [{stamp: r.created_at}, r.reference,
             ...(returned ? ["RET-" + String(r.return_id).padStart(6, "0")] : []), ...(purchase ? [r.party ?? "—"] : []),
             r.name, [r.quantity, unitLabel(r.unit_label || "")].filter(Boolean).join(" "), ...(returned ? [] : [r.price == null ? "—" : amount(r.price)]), amount(r.amount)]));
         break;
       }
       case "movements":
-        if (!kind) addTable(paper, bi("Safe balance", "رصيد الخزينة"), [field, value], [
-          [bi("Opening", "أول المدة"), amount(treasury!.opening)], [bi("Closing", "آخر المدة"), amount(treasury!.closing)]]);
-        addMovements(paper, treasury!.rows.filter(r => !kind || kind === r.kind), kind ? title + " · " + movementLabel(kind) : title);
+        if (!kind) {
+          const safe = accountLedger(treasury!, "safe");
+          addTable(tables, "balance", bi("Safe balance", "رصيد الخزينة"), [field, value], [
+            [bi("Opening balance", "رصيد أول المدة"), amount(treasury!.opening)],
+            [bi("Total in", "إجمالي الوارد"), amount(safe.incoming / 100)],
+            [bi("Total out", "إجمالي الصادر"), amount(safe.outgoing / 100)],
+            [bi("Closing balance", "رصيد آخر المدة"), amount(treasury!.closing)]]);
+        }
+        addMovements(tables, treasury!.rows.filter(r => !kind || kind === r.kind), kind ? title + " · " + movementLabel(kind) : title);
         break;
       case "handovers":
-        addTable(paper, title, [bi("Shift", "الوردية"), bi("Cashier", "الكاشير"), bi("Expected", "المتوقع"),
+        addTable(tables, key, title, [bi("Shift", "الوردية"), bi("Closed", "وقت الإغلاق"), bi("Cashier", "الكاشير"),
+          bi("Opening cash", "العهدة"), bi("Cash sales", "المبيعات النقدية"), bi("Expected", "المتوقع"),
           bi("Counted", "الفعلي"), bi("Variance", "الفرق"), bi("Review", "المراجعة")],
-          treasury!.handovers.map(h => [h.id, h.actor, amount(h.expected), amount(h.counted), amount(h.variance),
+          treasury!.handovers.map(h => [h.id, {stamp:h.ended_at}, h.actor, amount(h.opening), amount(h.cash_sales), amount(h.expected), amount(h.counted), amount(h.variance),
             h.reviewer ? [h.reviewer, h.note].filter(Boolean).join(" · ") : bi("Awaiting review", "في انتظار المراجعة")]));
         break;
     }
   }
-  if (!signal.aborted) return printDocument("report", paper);
+  if (report.uncosted_invoice_count) {
+    for (const table of tables) {
+      if (["summary", "daily", "weekly"].includes(table.key)) {
+        table.note = bi("Profit excludes invoices without cost data", "الربح يستبعد الفواتير غير المسجّلة التكلفة");
+      }
+    }
+  }
+  return tables;
+}
+
+export function printTables(report: SalesReport, tables: ReportTable[], search = "") {
+  const context = bi("From ", "من ") + formatDate(report.start_date) + bi(" to ", " إلى ") + formatDate(report.end_date);
+  const title = bi("Pharmacy report", "تقرير الصيدلية");
+  return printDocument("report", buildDocument(title, context, tables, search));
+}
+
+export async function printReport(report: SalesReport, sections: ReportSection[], kind: string, signal: AbortSignal) {
+  const tables = await reportTables(report, sections, kind, signal);
+  if (!signal.aborted) return printTables(report, tables);
 }

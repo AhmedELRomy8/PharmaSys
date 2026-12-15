@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen, safeStorage, shell } = require("electron");
 const { spawn, execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const crypto = require("node:crypto");
@@ -8,6 +8,7 @@ const fs = require("node:fs/promises");
 const nodeNet = require("node:net");
 const path = require("node:path");
 
+const { stationLink } = require("./station-link.cjs");
 const APP_ORIGIN = "app://pharmasys";
 app.setPath("userData", process.env.PHARMASYS_DATA_DIR || path.join(app.getPath("appData"), "PharmaSys"));
 const singleInstance = app.requestSingleInstanceLock();
@@ -45,6 +46,36 @@ async function startApplication() {
     try { await runFile(stationHelper(), ["verify"], {windowsHide:true}); }
     catch { throw new Error("Run PharmaSys Setup with the license issued for this Windows device. شغّل المثبّت بملف تفعيل الجهاز."); }
   }
+  const data = app.getPath("userData");
+  const policy = app.isPackaged ?
+    JSON.parse(await fs.readFile(path.join(process.resourcesPath,"workstation.json"),"utf8")) : {};
+  const station = policy.station || "standalone";
+  const worker = path.join(process.resourcesPath,"backend","PharmaSysBackend.exe");
+  const network = stationLink({data, dialog, safeStorage, issueCertificate: async () => {
+    const result = await runFile(worker,["--station-certificate"],{windowsHide:true});
+    return JSON.parse(result.stdout);
+  }});
+  app.once("before-quit", () => network.stop());
+  const port = station === "client" ? await network.startClient() : await reserveLocalPort();
+  if (!port) return app.quit();
+  apiBaseUrl = "http://127.0.0.1:" + port + "/api";
+  const bundledDrive = app.isPackaged && await fs.readFile(path.join(process.resourcesPath, "drive-desktop.json"), "utf8")
+    .then(raw=>!!JSON.parse(raw).installed?.client_id).catch(()=>false);
+  const accessFile = path.join(data,"drive-access.bin");
+  let activeBackup = false;
+  async function runBackup(force) {
+    if (activeBackup) return "busy";
+    activeBackup = true;
+    try {
+      await runFile(stationHelper(),[force?"backup-now":"backup",data],{windowsHide:true});
+      backupError="";
+      return "checked";
+    } catch (e) {
+      if (e.code === 2) return "busy";
+      backupError="The backup could not be completed.";
+      return "failed";
+    } finally { activeBackup = false; }
+  }
   function contents(event) {
     if (event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith(APP_ORIGIN + "/"))
       throw new Error("Unexpected print request.");
@@ -54,46 +85,92 @@ async function startApplication() {
     (await contents(event).getPrintersAsync()).map(({name,displayName}) => ({name,displayName})));
   async function requireManager(event, token) {
     contents(event);
-    const r = await fetch(apiBaseUrl + "/auth/me", {headers:{Authorization:"Bearer " + token}});
+    const r = await fetch(apiBaseUrl + "/auth/me", {headers:{Origin:APP_ORIGIN,Authorization:"Bearer " + token}});
     const account = r.ok ? await r.json() : null;
     if (account?.role !== "ADMIN" || !account.permissions.includes("settings")) throw new Error("Admin access required.");
   }
   ipcMain.handle("pharmasys:backup-status", async (event, token) => {
     await requireManager(event,token);
     if (!app.isPackaged) return null;
-    const policy = JSON.parse(await fs.readFile(path.join(process.resourcesPath,"workstation.json"),"utf8"));
-    const state = await fs.readFile(path.join(app.getPath("userData"),"backup-status.json"),"utf8")
+    const connection = {station,...network.status()};
+    if (station==="client") return connection;
+    const state = await fs.readFile(path.join(data,"backup-status.json"),"utf8")
       .then(JSON.parse).catch(()=>({}));
-    return {mode:policy.mode,folder:policy.folder,hours:policy.hours,days:policy.days,scheduled:clockRegistered,
-      location:state.location || "", error:state.error || backupError};
+    const access = policy.mode === "drive" ? await fs.stat(accessFile).catch(()=>null) : null;
+    const currentUpload = access && Date.parse(state.driveUploaded) >= access.mtimeMs;
+    return {...connection, mode:policy.mode,folder:policy.folder,hours:policy.hours,days:policy.days,
+      scheduled:clockRegistered,provider:policy.provider || "",offlineFolder:policy.offlineFolder || "",
+      offlineLocation:state.offlineLocation || "",lastOffline:state.lastOffline || "",
+      bundledDrive,driveConnected:!!access,driveCode:access ? state.driveCode || 0 : 11,
+      driveUploaded:currentUpload ? state.driveUploaded : "",
+      location:policy.mode==="drive" && !currentUpload ? "" : state.location || "",
+      error:state.error || (state.driveCode ? "" : backupError)};
+  });
+  let stationBusy = false;
+  ipcMain.handle("pharmasys:station-action", async (event, token, action, address) => {
+    await requireManager(event,token);
+    if (!app.isPackaged || station==="client") throw Error("Use the main computer.");
+    if (stationBusy) return "busy";
+    stationBusy=true;
+    try {
+      if (station==="host" && action==="share") {
+        return await network.share(address,port) ? "shared" : "cancelled";
+      }
+      if (station==="host" && action==="stop") {
+        await network.disable();
+        return "stopped";
+      }
+      if (action==="now") return await runBackup(true);
+      if (policy.mode!=="drive") throw Error("Google Drive is disabled.");
+      if (action==="console") {
+        await shell.openExternal("https://console.cloud.google.com/apis/library/drive.googleapis.com");
+        return "opened";
+      }
+      if (action==="disconnect") {
+        await fs.rm(accessFile,{force:true});
+        return "disconnected";
+      }
+      if (action==="connect" || action==="renew" || action==="import") {
+        let source = action==="connect" && bundledDrive ? "bundled" : "-";
+        if (action==="import" || (action==="connect" && !bundledDrive)) {
+          const choice=await dialog.showOpenDialog({title:"Select Google OAuth credentials for a Desktop app",
+            properties:["openFile"],filters:[{name:"Google OAuth client",extensions:["json"]}]});
+          if (choice.canceled) return "cancelled";
+          source=choice.filePaths[0];
+        }
+        try {
+          await runFile(worker,["--drive","connect",data,source],{windowsHide:true,timeout:340000});
+        } catch (error) {
+          return ({10:"invalid",11:"auth",12:"expired",15:"offline"})[error.code] || "failed";
+        }
+        return await runBackup(true);
+      }
+      throw Error("Unknown action.");
+    } finally { stationBusy=false; }
   });
   ipcMain.handle("pharmasys:recover", async (event,token) => {
     await requireManager(event,token);
-    if (app.isPackaged) await runFile(stationHelper(), ["restore"], {windowsHide:true});
+    if (app.isPackaged && station!=="client") await runFile(stationHelper(), ["restore"], {windowsHide:true});
   });
-  ipcMain.handle("pharmasys:print", async (event, {deviceName,width,height,automatic}) => {
+  ipcMain.handle("pharmasys:print", async (event, {deviceName,width,height,automatic,kind}) => {
     const page=contents(event);
     if (![40,50,58,60,80,210].includes(width) || !Number.isFinite(height) || height < 20 || height > 5000)
       throw new Error("Invalid paper size.");
     if (deviceName && !(await page.getPrintersAsync()).some(p => p.name===deviceName))
       throw new Error("Selected printer is unavailable. Check Settings.");
     await new Promise((resolve,reject) => page.print({silent:Boolean(deviceName) || automatic === true,deviceName,
-      margins:{marginType:"none"},printBackground:true,
+      margins:{marginType:"none"},printBackground:true,color:kind!=="receipt" && kind!=="label",
       pageSize:{width:width*1000,height:Math.ceil(height*1000)}},(ok,reason)=>ok?resolve():reject(new Error(reason))));
   });
   protocol.handle("app", serveApplicationFile);
-  const port = await reserveLocalPort();
-  apiBaseUrl = `http://127.0.0.1:${port}/api`;
   ipcMain.on("pharmasys:desktop-config", (event) => {
-    event.returnValue = { apiBaseUrl, isDesktop: true };
+    event.returnValue = { apiBaseUrl, isDesktop: true, station };
   });
-  await startBackend(port);
+  if (station!=="client") await startBackend(port);
+  if (station==="host") await network.startHost(port);
   await createMainWindow();
-  if (app.isPackaged) {
-    const data = app.getPath("userData");
-    const check = () => runFile(stationHelper(), ["backup",data], {windowsHide:true})
-      .then(()=>{backupError="";}).catch(()=>{backupError="Scheduled backup failed. Check the backup destination.";});
-    // The native worker exits immediately when a backup is not due.
+  if (app.isPackaged && station!=="client") {
+    const check = () => runBackup(false);
     const start = setTimeout(()=>void check(),15000);
     start.unref();
     runFile(stationHelper(), ["schedule",data], {windowsHide:true}).then(()=>{clockRegistered=true;})
