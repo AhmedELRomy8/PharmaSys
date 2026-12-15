@@ -26,7 +26,9 @@ def main(resources, activation_dir, test_schedule=True):
         assert subprocess.run(setup, env={**os.environ, "PHARMASYS_OFFLINE_FOLDER": ""}, capture_output=True).returncode
         subprocess.run(setup, env={**os.environ, "PHARMASYS_OFFLINE_FOLDER": str(offline)}, check=True)
         policy = json.loads(policy_file.read_text(encoding="utf8"))
-        assert policy.pop("offlineFolder") == str(offline)
+        # Windows may expand the runner's 8.3 TEMP path when saving the policy.
+        configured = Path(policy.pop("offlineFolder"))
+        assert configured.is_absolute() and configured.samefile(offline), (configured, offline)
         # Existing policies keep their local history until the next interactive setup.
         policy.update(folder=str(work / "local"), hours=24, days=7)
         policy_file.write_text(json.dumps(policy), encoding="utf8")
