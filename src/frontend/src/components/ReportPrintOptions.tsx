@@ -3,11 +3,16 @@ import { Printer } from "lucide-react";
 import type { SalesReport } from "../types";
 import { bi } from "../preferences";
 import { movementLabel, movementLabels } from "../treasuryReport";
-import { printReport, printableSections, sectionTitle, type ReportSection } from "../reportPrinting";
+import { Modal } from "./OperationsUI";
+import { printReport, printTables, type ReportTable, printableSections, sectionTitle, type ReportSection } from "../reportPrinting";
 
-export function ReportPrintOptions({ report, permissions }: { report: SalesReport; permissions: string[] }) {
-  const [custom, setCustom] = useState(false);
-  const [selected, setSelected] = useState<ReportSection[]>([]);
+export function ReportPrintOptions({ report, permissions, current, tables, search }: {
+  report: SalesReport; permissions: string[]; current: ReportSection; tables: ReportTable[]; search: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [scope, setScope] = useState<"current" | "all" | "custom">("current");
+  const custom = scope === "custom";
+  const [selected, setSelected] = useState<ReportSection[]>([current]);
   const [kind, setKind] = useState("");
   const [printing, setPrinting] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +27,9 @@ export function ReportPrintOptions({ report, permissions }: { report: SalesRepor
     setPrinting(true);
     setError("");
     try {
-      await printReport(report, active, custom ? kind : "", controller.signal);
+      if (scope === "current") await printTables(report, tables, search);
+      else await printReport(report, active, custom ? kind : "", controller.signal);
+      if (!controller.signal.aborted) setOpen(false);
     } catch (cause) {
       if (!controller.signal.aborted) setError(String(cause));
     } finally {
@@ -30,15 +37,19 @@ export function ReportPrintOptions({ report, permissions }: { report: SalesRepor
       if (!controller.signal.aborted) setPrinting(false);
     }
   }
-  return <section className="panel report-print-options">
-    <h2>{bi("Print report", "طباعة التقرير")}</h2>
-    <fieldset disabled={printing}>
-      <label>{bi("Report contents", "محتوى التقرير")}
-        <select value={custom ? "custom" : "all"} onChange={e => setCustom(e.target.value === "custom")}>
-          <option value="all">{bi("Full report", "التقرير كامل")}</option>
-          <option value="custom">{bi("Choose sections", "اختيار أقسام محددة")}</option>
-        </select>
-      </label>
+  return <>
+    <button type="button" className="button button-primary" onClick={() => { setOpen(true); setError(""); }}>
+      <Printer size={16}/>{bi("Print report","طباعة التقرير")}
+    </button>
+    {open && <Modal title={bi("Print report", "طباعة التقرير")} close={() => setOpen(false)} busy={printing}>
+      <fieldset className="report-print-options" disabled={printing}>
+        <div className="setting-options">
+          {(["current","all","custom"] as const).map((value,i) => <label className="setting-choice" key={value}>
+            <input type="radio" name="scope" checked={scope===value} onChange={()=>setScope(value)} />
+            {[bi("Current table","الجدول الحالي"), bi("Full report","التقرير كامل"), bi("Choose sections","تحديد الأقسام")][i]}
+          </label>)}
+        </div>
+        {scope==="current" && <p>{sectionTitle(current)}{search && " · " + search}</p>}
       {custom && <fieldset className="report-section-choices">
         <legend>{bi("Sections to print", "الأقسام المطلوب طباعتها")}</legend>
         {available.map(key => <label key={key}><input type="checkbox" checked={selected.includes(key)}
@@ -55,5 +66,6 @@ export function ReportPrintOptions({ report, permissions }: { report: SalesRepor
       </button>
     </fieldset>
     {error && <p role="alert" className="form-error">{error}</p>}
-  </section>;
+    </Modal>}
+  </>;
 }
