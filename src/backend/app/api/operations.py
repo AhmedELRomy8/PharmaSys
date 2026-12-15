@@ -13,13 +13,15 @@ from app.api.dependencies import PurchasingUser, TreasuryUser
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.db import get_session
-from app.models import Medicine, Shift
+from app.models import Medicine, Shift, User
 from app.operations_models import (
     CounterTransfer,
     HandoverReview,
     Purchase,
     PurchaseLot,
     Supplier,
+    SupplierEntry,
+    StocktakeEntry,
     TreasuryEntry,
     Warehouse,
 )
@@ -34,6 +36,20 @@ Units = Annotated[int, Field(gt=0, le=1000000)]
 
 class Named(BaseModel):
     name: Name
+    contact: str = Field(default="", max_length=100)
+    address: str = Field(default="", max_length=200)
+
+
+class NewDirectory(Named):
+    opening_balance: Decimal = Field(default=Decimal(0), max_digits=14, decimal_places=2)
+
+
+class Settlement(BaseModel):
+    direction: Literal["PAY", "COLLECT"]
+    method: Literal["CASH", "CARD"]
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    note: str = Field(default="", max_length=160)
+    request_id: UUID
 
 
 class Line(BaseModel):
@@ -49,7 +65,10 @@ class Receipt(BaseModel):
     warehouse_id: int
     supplier_id: int
     reference: Name
+    invoice_date: date = Field(default_factory=pharmacy_today)
     method: Literal["CASH", "CARD"]
+    paid: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    expected_balance: Decimal | None = Field(default=None, max_digits=18, decimal_places=2)
     lines: list[Line] = Field(min_length=1, max_length=100)
 
 
@@ -79,19 +98,34 @@ async def save(db, conflict):
 
 @router.get("/stock")
 async def stock(user: PurchasingUser, db: DB, medicine_id: int | None = None):
+    balances = {key: (balance, changed) for key, balance, changed in await db.execute(
+        select(SupplierEntry.supplier_id, func.sum(SupplierEntry.change),
+               func.count().filter(SupplierEntry.change != 0))
+        .where(SupplierEntry.pharmacy_id == user.pharmacy_id).group_by(SupplierEntry.supplier_id)
+    )}
+
     async def names(model):
         result = await db.execute(
-            select(model.id, model.name)
+            select(model.id, model.name, model.contact, model.address, model.active)
             .where(model.pharmacy_id == user.pharmacy_id)
             .order_by(model.name)
         )
-        return result.mappings().all()
+        rows = [dict(row) for row in result.mappings()]
+        if model is Supplier:
+            for row in rows:
+                balance, changed = balances.get(row["id"], (0, 0))
+                row.update(balance=balance, can_open_balance=not changed)
+        return rows
 
     query = (
         select(
             PurchaseLot.id,
+            PurchaseLot.purchase_id,
+            PurchaseLot.invoice_name,
+            PurchaseLot.invoice_barcode,
             Warehouse.id.label("warehouse_id"),
             Medicine.name,
+            Medicine.barcode,
             Warehouse.name.label("warehouse"),
             Supplier.name.label("supplier"),
             Purchase.reference,
@@ -107,16 +141,32 @@ async def stock(user: PurchasingUser, db: DB, medicine_id: int | None = None):
         .join(Medicine, Medicine.id == PurchaseLot.medicine_id)
         .join(Warehouse, Warehouse.id == func.coalesce(Purchase.warehouse_id, PurchaseLot.opening_warehouse_id))
         .outerjoin(Supplier, Supplier.id == Purchase.supplier_id)
-        .where(Warehouse.pharmacy_id == user.pharmacy_id)
+        .where(Warehouse.pharmacy_id == user.pharmacy_id, Medicine.pharmacy_id == user.pharmacy_id)
         .order_by(PurchaseLot.id.desc())
     )
     if medicine_id is not None:
         query = query.where(PurchaseLot.medicine_id == medicine_id)
     lots = await db.execute(query)
+    purchases = []
+    if medicine_id is None:
+        bills = await db.execute(
+            select(Purchase.id, Purchase.reference, Purchase.supplier_id, Purchase.warehouse_id,
+                   Purchase.method, Purchase.invoice_date, Purchase.created_at, Purchase.total, Purchase.paid,
+                   Purchase.prior_balance, Purchase.supplier_name, Purchase.supplier_contact, Purchase.warehouse_name,
+                   User.full_name.label("operator"))
+            .join(User, User.id == Purchase.user_id)
+            .where(Purchase.pharmacy_id == user.pharmacy_id)
+            .order_by(Purchase.id.desc())
+        )
+        purchases = bills.mappings().all()
+    stores, vendors = await names(Warehouse), await names(Supplier)
     return {
-        "warehouses": await names(Warehouse),
-        "suppliers": await names(Supplier),
+        "warehouses": [r for r in stores if r["active"]],
+        "suppliers": [r for r in vendors if r["active"]],
+        "archived": {"warehouses": [r for r in stores if not r["active"]],
+                     "suppliers": [r for r in vendors if not r["active"]]},
         "lots": lots.mappings().all(),
+        "purchases": purchases,
     }
 
 
@@ -135,7 +185,7 @@ async def reorder_draft(user: PurchasingUser, db: DB):
     available = counter + func.coalesce(warehouse_packs.c.packs, 0)
     shortfall = Medicine.min_stock - available
     query = (
-        select(Medicine.id, Medicine.name, Medicine.barcode, Medicine.min_stock,
+        select(Medicine.id, Medicine.name, Medicine.barcode, Medicine.min_stock, Medicine.unit_price, Medicine.unit_cost,
                available.label("available"), shortfall.label("suggested"))
         .outerjoin(warehouse_packs, warehouse_packs.c.medicine_id == Medicine.id)
         .where(Medicine.pharmacy_id == user.pharmacy_id, Medicine.is_active.is_(True),
@@ -146,31 +196,152 @@ async def reorder_draft(user: PurchasingUser, db: DB):
 
 
 @router.post("/directories/{kind}", status_code=201)
-async def directory(kind: Literal["warehouses", "suppliers"], data: Named, user: PurchasingUser, db: DB):
+async def directory(kind: Literal["warehouses", "suppliers"], data: NewDirectory, user: PurchasingUser, db: DB):
     model = Warehouse if kind == "warehouses" else Supplier
-    obj = model(pharmacy_id=user.pharmacy_id, name=data.name)
+    obj = model(pharmacy_id=user.pharmacy_id, name=data.name,
+                contact=data.contact.strip(), address=data.address.strip())
+    opening = getattr(data, "opening_balance", 0)
+    if opening and model is Warehouse:
+        raise DomainError(422, "Warehouses carry stock, not supplier balances.")
     db.add(obj)
+    if opening:
+        try:
+            await db.flush()
+        except IntegrityError as exc:
+            await db.rollback()
+            raise DomainError(409, "This name already exists.") from exc
+        db.add(SupplierEntry(pharmacy_id=user.pharmacy_id, supplier_id=obj.id, user_id=user.id,
+                             change=opening, kind="OPENING", method="ACCOUNT", reference=""))
     await save(db, "This name already exists.")
     return {"id": obj.id, "name": obj.name}
 
 
+async def lock_directory(db, model, pharmacy, key, *, active=True):
+    row = await db.scalar(update(model).where(
+        model.id == key, model.pharmacy_id == pharmacy, model.active.is_(active)
+    ).values(name=model.name).returning(model).execution_options(populate_existing=True))
+    if row is None:
+        raise DomainError(404, "Warehouse or supplier was not found.")
+    return row
+
+
+async def supplier_balance(db, pharmacy, key):
+    return (await db.scalar(select(func.sum(SupplierEntry.change)).where(
+        SupplierEntry.pharmacy_id == pharmacy, SupplierEntry.supplier_id == key))) or Decimal("0.00")
+
+
+DirectoryKind = Literal["warehouses", "suppliers"]
+
+
+@router.put("/directories/{kind}/{key}")
+async def rename(kind: DirectoryKind, key: int, data: NewDirectory, user: PurchasingUser, db: DB):
+    model = Warehouse if kind == "warehouses" else Supplier
+    row = await lock_directory(db, model, user.pharmacy_id, key)
+    opening = getattr(data, "opening_balance", 0)
+    if opening:
+        if model is Warehouse:
+            raise DomainError(422, "Warehouses carry stock, not supplier balances.")
+        changed = await db.scalar(select(SupplierEntry.id).where(
+            SupplierEntry.supplier_id == key, SupplierEntry.pharmacy_id == user.pharmacy_id,
+            SupplierEntry.change != 0).limit(1))
+        if changed:
+            raise DomainError(409, "An opening balance can only be recorded before the first balance change.")
+        db.add(SupplierEntry(pharmacy_id=user.pharmacy_id, supplier_id=key, user_id=user.id,
+                             change=opening, kind="OPENING", method="ACCOUNT", reference=""))
+    row.name, row.contact, row.address = data.name, data.contact.strip(), data.address.strip()
+    await save(db, "This name already exists.")
+    return {"id": key, "name": row.name}
+
+
+@router.delete("/directories/{kind}/{key}")
+async def remove_directory(kind: DirectoryKind, key: int, user: PurchasingUser, db: DB):
+    model = Warehouse if kind == "warehouses" else Supplier
+    row = await lock_directory(db, model, user.pharmacy_id, key)
+    if model is Supplier:
+        if await supplier_balance(db, user.pharmacy_id, key):
+            raise DomainError(409, "Settle the supplier balance before removing this supplier.")
+        linked = (await db.scalar(select(Purchase.id).where(Purchase.supplier_id == key).limit(1))
+                  or await db.scalar(select(SupplierEntry.id).where(SupplierEntry.supplier_id == key).limit(1)))
+    else:
+        lots = (select(PurchaseLot.id).outerjoin(Purchase)
+                .where(func.coalesce(Purchase.warehouse_id, PurchaseLot.opening_warehouse_id) == key))
+        if await db.scalar(lots.where(PurchaseLot.remaining > 0).limit(1)):
+            raise DomainError(409, "Move remaining stock before removing this warehouse.")
+        linked = (await db.scalar(lots.limit(1))
+                  or await db.scalar(select(Purchase.id).where(Purchase.warehouse_id == key).limit(1))
+                  or await db.scalar(select(StocktakeEntry.id).where(StocktakeEntry.warehouse_id == key).limit(1)))
+    if linked:
+        row.active = False
+    else:
+        await db.delete(row)
+    await save(db, "This record is in use.")
+    return {"archived": bool(linked)}
+
+
+@router.post("/directories/{kind}/{key}/restore")
+async def restore_directory(kind: DirectoryKind, key: int, user: PurchasingUser, db: DB):
+    model = Warehouse if kind == "warehouses" else Supplier
+    row = await lock_directory(db, model, user.pharmacy_id, key, active=False)
+    row.active = True
+    await db.commit()
+    return {"id": key}
+
+
+@router.get("/suppliers/{key}/statement")
+async def statement(key: int, user: PurchasingUser, db: DB):
+    if not await db.scalar(select(Supplier.id).where(Supplier.id == key, Supplier.pharmacy_id == user.pharmacy_id)):
+        raise DomainError(404, "Warehouse or supplier was not found.")
+    query = (
+        select(SupplierEntry.id, SupplierEntry.created_at, SupplierEntry.kind, SupplierEntry.reference,
+               SupplierEntry.method, SupplierEntry.change, SupplierEntry.return_total, User.full_name.label("actor"),
+               Purchase.total, Purchase.paid, SupplierEntry.purchase_id)
+        .join(User, User.id == SupplierEntry.user_id).outerjoin(Purchase, Purchase.id == SupplierEntry.purchase_id)
+        .where(SupplierEntry.pharmacy_id == user.pharmacy_id, SupplierEntry.supplier_id == key)
+        .order_by(SupplierEntry.id)
+    )
+    rows, balance = [], Decimal(0)
+    for row in (await db.execute(query)).mappings():
+        balance += row.change
+        rows.append(dict(row, balance=balance))
+    return {"balance": balance, "entries": rows[::-1]}
+
+
+@router.post("/suppliers/{key}/settlements", status_code=201)
+async def settle(key: int, data: Settlement, user: PurchasingUser, db: DB):
+    await lock_directory(db, Supplier, user.pharmacy_id, key)
+    uid = str(data.request_id)
+    change = -data.amount if data.direction == "PAY" else data.amount
+    note = data.note.strip()
+    prior = await db.scalar(select(SupplierEntry).where(SupplierEntry.request_id == uid))
+    balance = await supplier_balance(db, user.pharmacy_id, key)
+    if prior:
+        if (prior.supplier_id, prior.user_id, prior.change, prior.method, prior.reference) != (
+                key, user.id, change, data.method, note):
+            raise DomainError(409, "This payment reference was already used.")
+        return {"balance": balance}
+    if change * balance >= 0 or abs(change) > abs(balance):
+        raise DomainError(409, "Check the supplier balance and payment direction.")
+    db.add(SupplierEntry(pharmacy_id=user.pharmacy_id, supplier_id=key, user_id=user.id, method=data.method,
+                         change=change, kind=data.direction, reference=note, request_id=uid))
+    await save(db, "This payment reference was already used.")
+    return {"balance": balance + change}
+
+
 @router.post("/purchases", status_code=201)
 async def receive(data: Receipt, user: PurchasingUser, db: DB):
-    for model, key in [(Warehouse, data.warehouse_id), (Supplier, data.supplier_id)]:
-        obj = await db.get(model, key)
-        if not obj or obj.pharmacy_id != user.pharmacy_id:
-            raise DomainError(404, "Warehouse or supplier was not found.")
+    if data.invoice_date > pharmacy_today():
+        raise DomainError(422, "Invoice date cannot be in the future.")
+    store = await lock_directory(db, Warehouse, user.pharmacy_id, data.warehouse_id)
+    supplier = await lock_directory(db, Supplier, user.pharmacy_id, data.supplier_id)
+    prior = await supplier_balance(db, user.pharmacy_id, supplier.id)
+    if data.expected_balance is not None and prior != data.expected_balance:
+        raise DomainError(409, "Supplier balance changed. Refresh before posting.")
     ids = {line.medicine_id for line in data.lines}
-    found = set(
-        await db.scalars(
-            select(Medicine.id).where(
-                Medicine.id.in_(ids),
-                Medicine.pharmacy_id == user.pharmacy_id,
-                Medicine.is_active.is_(True),
-            )
-        )
-    )
-    if found != ids or any(line.expires <= pharmacy_today() for line in data.lines):
+    products = {med.id: med for med in await db.scalars(
+        select(Medicine).where(Medicine.id.in_(ids), Medicine.pharmacy_id == user.pharmacy_id,
+                               Medicine.is_active.is_(True))
+    )}
+    if products.keys() != ids or any(line.expires <= pharmacy_today() for line in data.lines):
         raise DomainError(422, "Choose active products and a future expiry for each lot.")
     prices: dict[int, Decimal] = {}
     for line in data.lines:
@@ -179,29 +350,40 @@ async def receive(data: Receipt, user: PurchasingUser, db: DB):
                 raise DomainError(422, "Use one retail price for each product on this invoice.")
             prices[line.medicine_id] = line.retail_price
     value = sum(line.cost * line.quantity for line in data.lines)
+    if value >= Decimal(1000000000000):
+        raise DomainError(422, "Invoice total is too large.")
+    paid = value if data.paid is None else data.paid
     bill = Purchase(
+        paid=paid, prior_balance=prior, supplier_name=supplier.name,
+        supplier_contact=supplier.contact or "", warehouse_name=store.name,
         pharmacy_id=user.pharmacy_id,
         user_id=user.id,
         warehouse_id=data.warehouse_id,
         supplier_id=data.supplier_id,
         reference=data.reference,
+        invoice_date=data.invoice_date,
         method=data.method,
         total=value,
     )
     db.add(bill)
     try:
         await db.flush()
+        db.add(SupplierEntry(pharmacy_id=user.pharmacy_id, supplier_id=supplier.id, user_id=user.id,
+                             purchase_id=bill.id, change=value-paid, kind="INVOICE", method=data.method,
+                             reference=bill.reference))
         for medicine_id, price in prices.items():
             await db.execute(update(Medicine).where(
                 Medicine.id == medicine_id, Medicine.pharmacy_id == user.pharmacy_id
             ).values(unit_price=price))
         for line in data.lines:
-            db.add(PurchaseLot(purchase_id=bill.id, remaining=line.quantity, **line.model_dump()))
+            med = products[line.medicine_id]
+            db.add(PurchaseLot(purchase_id=bill.id, remaining=line.quantity,
+                               invoice_name=med.name, invoice_barcode=med.barcode, **line.model_dump()))
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
         raise DomainError(409, "This supplier invoice was already received.") from exc
-    return {"id": bill.id, "total": value}
+    return {"id": bill.id, "total": value, "paid": paid, "balance": prior + value - paid}
 
 
 @router.post("/lots/{lot_id}/transfer", status_code=201)
@@ -244,17 +426,16 @@ async def transfer(lot_id: int, data: Transfer, user: PurchasingUser, db: DB):
 
 @router.post("/cash", status_code=201)
 async def cash(data: CashMovement, user: TreasuryUser, db: DB):
-    db.add(
-        TreasuryEntry(
-            pharmacy_id=user.pharmacy_id,
-            user_id=user.id,
-            request_id=str(data.request_id),
-            reason=data.reason,
-            amount=data.amount if data.direction == "IN" else -data.amount,
-        )
+    entry = TreasuryEntry(
+        pharmacy_id=user.pharmacy_id,
+        user_id=user.id,
+        request_id=str(data.request_id),
+        reason=data.reason,
+        amount=data.amount if data.direction == "IN" else -data.amount,
     )
+    db.add(entry)
     await save(db, "This cash movement was already posted.")
-    return {"posted": True}
+    return {"posted": True, "id": entry.id, "at": entry.created_at, "actor": user.full_name}
 
 
 @router.post("/handovers/{shift_id}", status_code=201)
