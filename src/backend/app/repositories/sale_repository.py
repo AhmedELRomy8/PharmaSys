@@ -29,7 +29,7 @@ class SQLAlchemySaleRepository:
         try:
             if sale.customer_id is not None:
                 customer = await self.session.scalar(select(Customer).where(
-                    Customer.id == sale.customer_id, Customer.pharmacy_id == pharmacy_id))
+                    Customer.id == sale.customer_id, Customer.pharmacy_id == pharmacy_id, Customer.active.is_(True)).with_for_update())
                 if customer is None:
                     raise DomainError(404, "Customer was not found.")
                 sale.customer_name, sale.customer_phone = customer.name, customer.phone or None

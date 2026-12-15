@@ -2,31 +2,11 @@
 
 This guide follows the running application from a user's action to the data store. Each team member owns a vertical slice, and all three should be able to explain the full request path.
 
-## Run the current MVP
+## Start a development session
 
-From the repository root, open two PowerShell windows.
+[Run the API and web interface from source](../README.md#run-from-source). The Windows installer has a separate first-run flow that creates the workstation administrator.
 
-Backend:
-
-~~~powershell
-cd src/backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-dev.txt
-python -m uvicorn app.main:app --reload
-~~~
-
-Frontend:
-
-~~~powershell
-cd src/frontend
-npm ci
-npm run dev
-~~~
-
-Open http://127.0.0.1:5173. The API's interactive schema is at http://127.0.0.1:8000/docs.
-
-Local demo accounts:
+### Development demo accounts
 
 | Role | Username | Password |
 |---|---|---|
@@ -174,21 +154,11 @@ Inventory supports a `/` keyboard shortcut to focus search and Escape to clear a
 
 The desktop package runs the same React interface inside Electron and starts a local FastAPI process from a bundled PyInstaller executable. Each launch selects an unused loopback port, waits for `/api/health`, then opens the secure `app://pharmasys` origin. The backend binds only to `127.0.0.1`.
 
-### Build on Windows
+### Install or build the Windows app
 
-From the repository root, install the backend packaging dependency and create the Windows installer:
+[Download the latest Windows release](https://github.com/AhmedELRomy8/PharmaSys/releases/latest). To build it from this checkout, follow the [Windows build and verification guide](../release/README.md).
 
-~~~powershell
-cd src/backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-desktop.txt
-cd ..\frontend
-npm ci
-npm run desktop:installer
-~~~
-
-The installer is written to `src/frontend/release/PharmaSys-Setup.exe`. Select the signed license for the displayed device and choose the backup destination, frequency and retention. The default installation is per machine under Program Files. On first launch, create the initial administrator. Pharmacy data and the local session secret live in `%APPDATA%\PharmaSys` and survive uninstall. The publisher signing key is stored separately on the publisher's computer. [Activation and backup guide](ACTIVATION-AND-BACKUPS-AR.md)
+Select the signed license for the displayed device and choose the backup destination, frequency and retention. Setup installs under Program Files by default. On first launch, create the initial administrator. Pharmacy data and the local session secret live in `%APPDATA%\PharmaSys` and survive uninstall. The publisher keeps the signing key on a separate computer. [Activation and backup guide](ACTIVATION-AND-BACKUPS-AR.md)
 
 The installer is currently unsigned, so Windows may show its normal publisher verification prompt. The desktop build stores data locally and supports local checkout; automatic synchronization with a cloud service and production database migrations are separate unfinished requirements.
 
@@ -206,6 +176,7 @@ The installer is currently unsigned, so Windows may show its normal publisher ve
 - **Abdelrahman:** trace admin medicine creation and the dashboard aggregate queries. Explain the barcode uniqueness constraint and the expiry-day rule.
 
 After each walkthrough, each member should switch to another member's slice, identify the route, service, repository, UI component, and a test, then make a small reviewed change. AI helped with implementation; the team should be able to explain, test, and refactor each layer before evaluation.
+
 ## Sales reports, end to end
 
 1. An admin opens **Sales reports**, selects the first and last pharmacy-local dates, and applies the range. The API rejects future dates, reversed ranges, ranges longer than one year, and non-admin users.

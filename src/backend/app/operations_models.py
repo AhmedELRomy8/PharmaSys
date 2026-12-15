@@ -1,30 +1,43 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    ForeignKey,
+    Numeric,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models import Base
 
 
 def utcnow():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Warehouse(Base):
     __tablename__ = "warehouses"
+    active: Mapped[bool] = mapped_column(default=True, server_default="1")
     __table_args__ = (UniqueConstraint("pharmacy_id", "name"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     pharmacy_id: Mapped[str] = mapped_column(index=True)
     name: Mapped[str] = mapped_column(String(100))
+    contact: Mapped[str | None] = mapped_column(String(100))
+    address: Mapped[str | None] = mapped_column(String(200))
 
 
 class Supplier(Base):
     __tablename__ = "suppliers"
+    active: Mapped[bool] = mapped_column(default=True, server_default="1")
     __table_args__ = (UniqueConstraint("pharmacy_id", "name"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     pharmacy_id: Mapped[str] = mapped_column(index=True)
     name: Mapped[str] = mapped_column(String(100))
+    contact: Mapped[str | None] = mapped_column(String(100))
+    address: Mapped[str | None] = mapped_column(String(200))
 
 
 class Purchase(Base):
@@ -36,8 +49,31 @@ class Purchase(Base):
     warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"))
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     reference: Mapped[str]
+    invoice_date: Mapped[date | None]
+    paid: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    prior_balance: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    supplier_name: Mapped[str | None] = mapped_column(String(100))
+    supplier_contact: Mapped[str | None] = mapped_column(String(100))
+    warehouse_name: Mapped[str | None] = mapped_column(String(100))
     method: Mapped[str]
     total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class SupplierEntry(Base):
+    """Positive changes increase what the pharmacy owes the supplier."""
+    __tablename__ = "supplier_entries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    purchase_id: Mapped[int | None] = mapped_column(ForeignKey("purchases.id"), index=True)
+    request_id: Mapped[str | None] = mapped_column(String(36), unique=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    method: Mapped[str] = mapped_column(String(16))
+    reference: Mapped[str] = mapped_column(String(160))
+    return_total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    change: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 
 
@@ -51,6 +87,8 @@ class PurchaseLot(Base):
     opening_warehouse_id: Mapped[int | None] = mapped_column(ForeignKey("warehouses.id"))
     purchase_id: Mapped[int | None] = mapped_column(ForeignKey("purchases.id"), index=True)
     medicine_id: Mapped[int] = mapped_column(ForeignKey("medicines.id"))
+    invoice_name: Mapped[str | None] = mapped_column(String(500))
+    invoice_barcode: Mapped[str | None] = mapped_column(String(120))
     batch: Mapped[str]
     expires: Mapped[date]
     quantity: Mapped[int]
@@ -156,6 +194,7 @@ class ReceiptLayout(Base):
 
 class Customer(Base):
     __tablename__ = "customers"
+    active: Mapped[bool] = mapped_column(default=True, server_default="1")
     __table_args__ = (UniqueConstraint("pharmacy_id", "name", "phone"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     pharmacy_id: Mapped[str] = mapped_column(index=True)

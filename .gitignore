@@ -19,10 +19,22 @@ htmlcov/
 dist/
 build/
 src/frontend/release/
+/release/*
+!/release/README.md
 .smoke-desktop-*/
 secret.key
 *.pharmalic
 *.dpapi
+
+# Google desktop credentials and pharmacy backup files
+client_secret*.json
+PharmaSys-Drive-Desktop*.json
+drive-desktop.json
+drive-access.bin
+*.psbackup
+
+# Locally generated reports may contain pharmacy records.
+/output/pdf/PharmaSys-Report-*.pdf
 
 # ---- Node ----
 node_modules/

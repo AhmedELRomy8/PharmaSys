@@ -21,14 +21,17 @@ router = APIRouter(prefix="/medicines", tags=["Medicine catalog"])
 async def inventory_page(
     user: InventoryUser, session: Annotated[AsyncSession, Depends(get_session)],
     search: Annotated[str, Query(max_length=120)] = "",
-    view: Literal["all", "low", "expiring", "attention"] = "all",
-    field: Literal["all", "ingredient", "company"] = "all",
+    view: Literal["all", "low", "out", "expiring", "attention", "inactive"] = "all",
+    field: Literal["all", "name", "barcode", "ingredient", "company"] = "all",
+    sort: Literal["default", "stock", "expiry", "name", "name_ar", "price"] = "default",
     offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ):
-    summary, count, medicines = await SQLAlchemyMedicineRepository(session).inventory_page(
-        user.pharmacy_id, search.strip(), view, offset, limit, field
+    summary, counts, medicines = await SQLAlchemyMedicineRepository(session).inventory_page(
+        user.pharmacy_id, search.strip(), view, offset, limit, field, sort,
+        include_inactive="inventory_manage" in user.permissions,
     )
-    return {"summary": dict(summary), "count": count, "items": [MedicineRead.model_validate(m) for m in medicines]}
+    return {"summary": summary, "counts": counts, "count": counts[view],
+            "items": [MedicineRead.model_validate(m) for m in medicines]}
 
 
 @router.get("", response_model=list[MedicineRead])

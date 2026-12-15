@@ -1,3 +1,4 @@
+import { englishDigits } from "../digits";
 import { useEffect, useRef, useState } from "react";
 import { listMedicines } from "../api";
 import { bi } from "../preferences";
@@ -35,7 +36,7 @@ export function ProductPicker({ value, name, onChange }: { value: string; name: 
   }
   return <div className="purchase-product-picker">
     <label>{bi("Find product by name or barcode", "ابحث باسم الصنف أو الباركود")}
-      <input ref={searchField} type="search" maxLength={120} value={query} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void pickScan(); } }} onChange={e => { setQuery(e.target.value); setMatches([]); onChange(); }} />
+      <input ref={searchField} type="search" maxLength={120} value={query} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void pickScan(); } }} onChange={e => { setQuery(englishDigits(e.target.value)); setMatches([]); onChange(); }} />
     </label>
     <label>{bi("Product", "المنتج")}
       <select required value={value} onChange={e => onChange(matches.find(m => String(m.id) === e.target.value))}>

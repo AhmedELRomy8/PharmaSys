@@ -1,3 +1,4 @@
+import { englishDigits } from "../digits";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ClipboardCheck } from "lucide-react";
 import { request } from "../api";
@@ -110,11 +111,11 @@ export function StocktakePage({ onBack }: { onBack: () => void }) {
         </select></label>
         <ProductPicker key={sequence} value={product ? String(product.id) : ""} name={product?.name ?? ""} onChange={selectProduct}/>
         {place && product && <label>{bi("Warehouse lot", "تشغيلة المخزن")}<select required value={lotKey} disabled={!lots} onChange={e => { setLotKey(e.target.value); setCount(""); setExpiry(""); setBatch(""); setCost(""); }}>
-          <option value="">{bi("Select a lot", "اختر التشغيلة")}</option>{lots?.map(l => <option value={l.id} key={l.id}>{l.batch} · {l.expires} · {l.remaining}{l.reference ? " · " + l.reference : ""}</option>)}
+          <option value="">{bi("Select a lot", "اختر التشغيلة")}</option>{lots?.map(l => <option value={l.id} key={l.id}>{englishDigits(l.batch)} · {l.expires} · {l.remaining}{l.reference ? " · " + englishDigits(l.reference) : ""}</option>)}
           <option value="new">{bi("New opening lot", "تشغيلة افتتاحية جديدة")}</option>
         </select></label>}
         {ready && <><div className="station-fields">
-          {newLot && <label>{bi("Batch on pack", "رقم التشغيلة على العبوة")}<input required maxLength={100} value={batch} onChange={e => setBatch(e.target.value)}/></label>}
+          {newLot && <label>{bi("Batch on pack", "رقم التشغيلة على العبوة")}<input required maxLength={100} value={batch} onChange={e => setBatch(englishDigits(e.target.value))}/></label>}
           {!place && packSize(product)>1 && <label>{bi("Counted loose units", "عدد الوحدات المفردة الفعلي")} · {unitLabel(pieceLabel(product))}
             <input type="number" required min="0" max={packSize(product)-1} value={loose} onChange={e=>setLoose(Number(e.target.value))}/></label>}
           <label>{bi("Counted packs", "عدد العبوات الفعلي")}<input required type="number" min={newLot ? 1 : 0} max="1000000000" step="1" value={count} onChange={e => setCount(e.target.value)}/></label>
@@ -133,7 +134,7 @@ export function StocktakePage({ onBack }: { onBack: () => void }) {
     </form>
     <section className="station-panel"><h2>{bi("Count history", "سجل الجرد")}</h2>
       {entries.length ? <div className="station-scroll"><table><thead><tr>{[bi("Product / lot", "الصنف / التشغيلة"),bi("Location", "المكان"),bi("Before", "قبل"),bi("Counted", "الفعلي"),bi("Difference", "الفرق"),bi("Recorded by", "سجّل الجرد"),bi("Date", "التاريخ"),bi("Note", "ملاحظة")].map(h => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{entries.map(e => <tr key={e.id}><td>{e.name}<small>{[e.batch,e.expires].filter(Boolean).join(" · ")}</small></td><td>{e.warehouse ?? counter}</td><td>{e.before}{!!e.loose_before && " + "+e.loose_before+" "+unitLabel(e.loose_label)}</td><td>{e.counted}{!!e.loose_counted && " + "+e.loose_counted+" "+unitLabel(e.loose_label)}</td><td><bdi>{e.counted > e.before ? "+" : ""}{e.counted - e.before}{e.loose_counted!==e.loose_before && " / "+(e.loose_counted-e.loose_before)+" "+unitLabel(e.loose_label)}</bdi></td><td>{e.operator}</td><td>{formatDateTime(e.created_at)}</td><td>{e.note}</td></tr>)}</tbody>
+        <tbody>{entries.map(e => <tr key={e.id}><td>{e.name}<small>{[englishDigits(e.batch ?? ""),e.expires].filter(Boolean).join(" · ")}</small></td><td>{e.warehouse ?? counter}</td><td>{e.before}{!!e.loose_before && " + "+e.loose_before+" "+unitLabel(e.loose_label)}</td><td>{e.counted}{!!e.loose_counted && " + "+e.loose_counted+" "+unitLabel(e.loose_label)}</td><td><bdi>{e.counted > e.before ? "+" : ""}{e.counted - e.before}{e.loose_counted!==e.loose_before && " / "+(e.loose_counted-e.loose_before)+" "+unitLabel(e.loose_label)}</bdi></td><td>{e.operator}</td><td>{formatDateTime(e.created_at)}</td><td>{e.note}</td></tr>)}</tbody>
       </table></div> : <p>{bi("No counts recorded yet.", "لم يُسجّل جرد بعد.")}</p>}
       {more && <button className="button button-secondary" disabled={loadingOlder} onClick={() => void older()}>{bi("Show older counts", "عرض الجرد الأقدم")}</button>}
     </section>

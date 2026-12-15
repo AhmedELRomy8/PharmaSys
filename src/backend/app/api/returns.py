@@ -10,14 +10,23 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import CurrentUser
-from app.api.operations import DB
+from app.api.operations import DB, lock_directory
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.models import Medicine, Sale, SaleItem, Shift, User
-from app.operations_models import AccountCash, CounterTransfer, InvoiceReturn, InvoiceReturnLine, Purchase, PurchaseLot, Supplier
+from app.operations_models import (
+    AccountCash,
+    CounterTransfer,
+    InvoiceReturn,
+    InvoiceReturnLine,
+    Purchase,
+    PurchaseLot,
+    Supplier,
+    SupplierEntry,
+)
 from app.services.account_cash import post_account_cash
-from app.services.sale_service import money
 from app.services.package_units import available_pieces, pack_size, sale_unit
+from app.services.sale_service import money
 
 router = APIRouter(prefix="/returns", tags=["Invoice returns"])
 Kind = Literal["sales", "purchases"]
@@ -45,6 +54,7 @@ class ReturnRequest(BaseModel):
     lines: list[Selection] = Field(min_length=1, max_length=1000)
     reason: str = Field(max_length=200, default="")
     expected_total: Decimal | None = Field(default=None, ge=0)
+    supplier_method: Literal["CASH", "CARD", "ACCOUNT"] | None = None
     expected_cash: Decimal | None = Field(default=None, ge=0)
 
 
@@ -58,13 +68,16 @@ def source(kind):
 async def search(kind: Kind, user: Operator, db: DB, q: Annotated[str, Query(max_length=120)] = "",
                  before: Annotated[int | None, Query(gt=0)] = None):
     model, reference, _, _ = source(kind)
-    party = Sale.customer_name if kind == "sales" else Supplier.name
+    party = Sale.customer_name if kind == "sales" else func.coalesce(Purchase.supplier_name, Supplier.name)
     query = select(model.id, reference.label("reference"), model.created_at, model.total, party.label("party"))
     if kind == "purchases":
         query = query.join(Supplier, Supplier.id == Purchase.supplier_id)
     query = query.where(model.pharmacy_id == user.pharmacy_id)
     if q.strip():
-        query = query.where(reference.contains(q.strip(), autoescape=True) | party.contains(q.strip(), autoescape=True))
+        match = reference.contains(q.strip(), autoescape=True) | party.contains(q.strip(), autoescape=True)
+        if kind == "purchases":
+            match = match | Supplier.name.contains(q.strip(), autoescape=True)
+        query = query.where(match)
     if before:
         query = query.where(model.id < before)
     return (await db.execute(query.order_by(model.id.desc()).limit(30))).mappings().all()
@@ -92,13 +105,14 @@ async def invoice_lines(db, kind, invoice, lock=False):
         eligible_counter = 0
         if kind == "purchases" and med.expiry_date == item.expires:
             eligible_counter = min(med.stock_quantity, max(0, moved.get(item.id, 0) - from_counter))
-        lines.append((item, med, dict(id=item.id, name=item.medicine_name if kind == "sales" else med.name,
-            unit_label=item.unit_label if kind == "sales" else med.package_unit,
-            unit_price=item.unit_price if kind == "sales" else item.cost, quantity=item.quantity,
-            returned=returned, remaining=remaining, counter=eligible_counter,
-            warehouse=item.remaining if kind == "purchases" else 0,
-            batch=item.batch if kind == "purchases" else None,
-            expires=item.sold_expiry if kind == "sales" else item.expires)))
+        lines.append((item, med, {"id": item.id, "name": item.medicine_name if kind == "sales" else item.invoice_name or med.name,
+            "medicine_id": med.id, "counter_stock": med.stock_quantity if kind == "purchases" else 0,
+            "unit_label": item.unit_label if kind == "sales" else med.package_unit,
+            "unit_price": item.unit_price if kind == "sales" else item.cost, "quantity": item.quantity,
+            "returned": returned, "remaining": remaining, "counter": eligible_counter,
+            "warehouse": item.remaining if kind == "purchases" else 0,
+            "batch": item.batch if kind == "purchases" else None,
+            "expires": item.sold_expiry if kind == "sales" else item.expires}))
     return lines
 
 
@@ -115,7 +129,7 @@ async def load_invoice(db, kind, invoice_id, pharmacy, lock=False):
 
 
 async def voucher(db, record):
-    rows = await db.execute(select(InvoiceReturnLine, func.coalesce(SaleItem.medicine_name, Medicine.name), func.coalesce(SaleItem.unit_label, Medicine.package_unit))
+    rows = await db.execute(select(InvoiceReturnLine, func.coalesce(SaleItem.medicine_name, PurchaseLot.invoice_name, Medicine.name), func.coalesce(SaleItem.unit_label, Medicine.package_unit), PurchaseLot.batch)
         .outerjoin(SaleItem, SaleItem.id == InvoiceReturnLine.sale_item_id)
         .outerjoin(PurchaseLot, PurchaseLot.id == InvoiceReturnLine.lot_id)
         .outerjoin(Medicine, Medicine.id == PurchaseLot.medicine_id)
@@ -123,9 +137,11 @@ async def voucher(db, record):
     cash = None
     if record.method == "CREDIT":
         cash = -(await db.scalar(select(AccountCash.amount).where(AccountCash.return_id == record.id)) or Decimal(0))
-    return dict(id=record.id, number=f"RET-{record.id:06d}", total=record.total, net=record.net, method=record.method, cash_refund=cash,
-                created_at=record.created_at, reason=record.reason, operator=await db.scalar(select(User.full_name).where(User.id == record.user_id)),
-                lines=[dict(name=name, unit_label=label, quantity=line.quantity, counter_quantity=line.counter_quantity, amount=line.amount) for line, name, label in rows])
+    return {"id": record.id, "number": f"RET-{record.id:06d}", "total": record.total, "net": record.net, "method": record.method, "cash_refund": cash,
+                "created_at": record.created_at, "reason": record.reason, "operator": await db.scalar(select(User.full_name).where(User.id == record.user_id)),
+                "lines": [{"name": name, "batch": batch, "unit_label": label, "quantity": line.quantity,
+                            "counter_quantity": line.counter_quantity, "amount": line.amount}
+                       for line, name, label, batch in rows]}
 
 
 @router.get("/{kind}/{invoice_id}")
@@ -133,10 +149,10 @@ async def detail(kind: Kind, invoice_id: int, user: Operator, db: DB):
     invoice = await load_invoice(db, kind, invoice_id, user.pharmacy_id)
     _, _, parent, _ = source(kind)
     history = await db.scalars(select(InvoiceReturn).where(parent == invoice_id).order_by(InvoiceReturn.id.desc()))
-    return dict(reference=invoice.invoice_number if kind == "sales" else invoice.reference,
-        method=invoice.payment_method if kind == "sales" else invoice.method, total=invoice.total,
-        lines=[line for _, _, line in await invoice_lines(db, kind, invoice)],
-        history=[await voucher(db, record) for record in history])
+    return {"reference": invoice.invoice_number if kind == "sales" else invoice.reference,
+        "method": invoice.payment_method if kind == "sales" else invoice.method, "total": invoice.total,
+        "lines": [line for _, _, line in await invoice_lines(db, kind, invoice)],
+        "history": [await voucher(db, record) for record in history]}
 
 
 def allocation(target, subtotal, start, end):
@@ -148,7 +164,7 @@ def allocation(target, subtotal, start, end):
 async def process(kind: Kind, invoice_id: int, action: Literal["preview", "post"], data: ReturnRequest, user: Operator, db: DB):
     posting = action == "post"
     invoice = await load_invoice(db, kind, invoice_id, user.pharmacy_id, posting)
-    payload = data.model_dump_json(exclude={"expected_cash"} if data.expected_cash is None else set())
+    payload = data.model_dump_json(exclude={key for key in ("supplier_method", "expected_cash") if getattr(data, key) is None})
     digest = sha256(f"{kind}/{invoice_id}/{payload}".encode()).hexdigest()
     if posting:
         previous = await db.scalar(select(InvoiceReturn).where(InvoiceReturn.request_id == str(data.request_id)))
@@ -156,6 +172,8 @@ async def process(kind: Kind, invoice_id: int, action: Literal["preview", "post"
             if previous.user_id == user.id and previous.fingerprint == digest:
                 return await voucher(db, previous)
             raise DomainError(409, "This return reference was already used.")
+    if kind == "purchases" and posting:
+        await lock_directory(db, Supplier, user.pharmacy_id, invoice.supplier_id)
     selections = {r.line_id: r for r in data.lines}
     if len(selections) != len(data.lines):
         raise DomainError(422, "Select each invoice line once.")
@@ -218,6 +236,8 @@ async def process(kind: Kind, invoice_id: int, action: Literal["preview", "post"
     if selections:
         raise DomainError(422, "Choose only lines from this invoice.")
     method = invoice.payment_method if kind == "sales" else invoice.method
+    if kind == "purchases":
+        method = data.supplier_method or ("ACCOUNT" if invoice.paid is not None and invoice.paid < invoice.total else invoice.method)
     cash_refund = max(Decimal(0), total - invoice.balance_due) if method == "CREDIT" else None
     if not posting:
         return {"total": total, "net": net, "cash_refund": cash_refund}
@@ -244,6 +264,11 @@ async def process(kind: Kind, invoice_id: int, action: Literal["preview", "post"
         invoice.balance_due -= total - cash_refund
         if cash_refund:
             await post_account_cash(db, invoice, user.id, -cash_refund, return_id=record.id)
+    if kind == "purchases":
+        db.add(SupplierEntry(pharmacy_id=user.pharmacy_id, supplier_id=invoice.supplier_id, user_id=user.id,
+                             purchase_id=invoice.id, change=-total if method == "ACCOUNT" else Decimal(0),
+                             kind="RETURN", method=method, reference=f"RET-{record.id:06d} · {invoice.reference}",
+                             return_total=total))
     db.add_all(records)
     await db.commit()
     await db.refresh(record)

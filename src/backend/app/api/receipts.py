@@ -44,6 +44,13 @@ async def read_layout(user: ReceiptReader, db: DB):
     return layout.config if layout else Layout()
 
 
+@router.get("/label")
+async def label_header(user: Annotated[User, Depends(require_access("inventory"))], db: DB) -> dict[str, str]:
+    """Inventory-only users need the pharmacy name without access to other receipt settings."""
+    layout = await db.get(ReceiptLayout, user.pharmacy_id)
+    return {"name": layout.config.get("name", "") if layout else Layout().name}
+
+
 @router.put("", response_model=Layout)
 async def save_layout(data: Layout, user: SettingsAdmin, db: DB):
     from sqlalchemy.dialects.sqlite import insert as sqlite_insert
