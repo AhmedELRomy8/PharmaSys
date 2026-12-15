@@ -45,7 +45,7 @@ async def checkout(
             raise DomainError(422, "Select a customer for this account transaction.")
         # Serialize checkouts for one account before reading stock or allocating a new invoice.
         locked = await session.scalar(update(Customer).where(Customer.id == request.customer_id,
-            Customer.pharmacy_id == user.pharmacy_id).values(name=Customer.name).returning(Customer.id))
+            Customer.pharmacy_id == user.pharmacy_id, Customer.active.is_(True)).values(name=Customer.name).returning(Customer.id))
         if locked is None:
             raise DomainError(404, "Customer was not found.")
         # Preserve pre-upgrade account retries, whose lines contained only ID and quantity.

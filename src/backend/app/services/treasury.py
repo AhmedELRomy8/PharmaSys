@@ -1,3 +1,4 @@
+from datetime import UTC
 from decimal import Decimal
 
 from sqlalchemy import exists, func, or_, select
@@ -5,7 +6,15 @@ from sqlalchemy.orm import aliased
 
 from app.core.clock import pharmacy_day_bounds_utc
 from app.models import Sale, Shift, User
-from app.operations_models import AccountCash, HandoverReview, InvoiceReturn, Purchase, Supplier, TreasuryEntry
+from app.operations_models import (
+    AccountCash,
+    HandoverReview,
+    InvoiceReturn,
+    Purchase,
+    Supplier,
+    SupplierEntry,
+    TreasuryEntry,
+)
 
 
 def drawer_refunds():
@@ -22,7 +31,7 @@ async def movement_report(db, pharmacy, start, end):
     lo, hi = pharmacy_day_bounds_utc(start, end)
     ledger = []
     handovers = []
-    zero = Decimal("0")
+    zero = Decimal(0)
     on_shift = exists().where(
         Shift.user_id == Sale.cashier_id,
         Shift.pharmacy_id == Sale.pharmacy_id,
@@ -43,7 +52,9 @@ async def movement_report(db, pharmacy, start, end):
     opening = (
         await prior(TreasuryEntry, TreasuryEntry.amount, TreasuryEntry.created_at)
         + await prior(AccountCash, AccountCash.amount, AccountCash.created_at, AccountCash.shift_id.is_(None))
-        - await prior(Purchase, Purchase.total, Purchase.created_at, Purchase.method == "CASH")
+        + await prior(SupplierEntry, SupplierEntry.change, SupplierEntry.created_at,
+                      SupplierEntry.kind.in_(("PAY", "COLLECT")), SupplierEntry.method == "CASH")
+        - await prior(Purchase, func.coalesce(Purchase.paid, Purchase.total), Purchase.created_at, Purchase.method == "CASH")
         + await prior(InvoiceReturn, InvoiceReturn.total, InvoiceReturn.created_at, InvoiceReturn.purchase_id.is_not(None), InvoiceReturn.method == "CASH")
         - await prior(InvoiceReturn, InvoiceReturn.total, InvoiceReturn.created_at, InvoiceReturn.sale_id.is_not(None), InvoiceReturn.method == "CASH", InvoiceReturn.shift_id.is_(None))
         - await prior(Shift, Shift.opening_cash, Shift.started_at)
@@ -51,11 +62,34 @@ async def movement_report(db, pharmacy, start, end):
         + await prior(Sale, Sale.total, Sale.created_at, Sale.payment_method == "CASH", ~on_shift)
     )
 
+    # Only drawers still open at the start of the period carry cash into it.
+    open_at_start = (
+        Shift.pharmacy_id == pharmacy, Shift.started_at < lo,
+        or_(Shift.ended_at.is_(None), Shift.ended_at >= lo),
+    )
+    drawer_opening = await db.scalar(
+        select(func.sum(Shift.opening_cash)).where(*open_at_start)
+    ) or zero
+    drawer_opening += await db.scalar(
+        select(func.sum(Sale.total)).select_from(Shift)
+        .join(Sale, (Sale.cashier_id == Shift.user_id) & (Sale.pharmacy_id == pharmacy))
+        .where(*open_at_start, Sale.created_at >= Shift.started_at, Sale.created_at < lo,
+               Sale.payment_method == "CASH")
+    ) or zero
+    for model, amount in [(AccountCash, AccountCash.amount), (InvoiceReturn, -InvoiceReturn.total)]:
+        drawer_opening += await db.scalar(
+            select(func.sum(amount)).select_from(Shift).join(model, model.shift_id == Shift.id)
+            .where(*open_at_start, model.created_at < lo, model.pharmacy_id == pharmacy)
+        ) or zero
+
     def post(stamp, kind, ref, actor, safe=zero, drawer=zero, card=zero):
+        # SQLite can return naive UTC while an in-session shift still has an offset.
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=UTC)
         ledger.append(
-            dict(
-                at=stamp, kind=kind, reference=ref, actor=actor, safe=safe, drawer=drawer, card=card
-            )
+            {
+                "at": stamp, "kind": kind, "reference": ref, "actor": actor, "safe": safe, "drawer": drawer, "card": card
+            }
         )
 
     def within(model, stamp):
@@ -84,20 +118,33 @@ async def movement_report(db, pharmacy, start, end):
         .join(User, User.id == Purchase.user_id)
         .where(*within(Purchase, Purchase.created_at))
     ):
+        paid = bill.total if bill.paid is None else bill.paid
+        if not paid:
+            continue
         post(
             bill.created_at,
             "Purchase",
-            f"{supplier} · {bill.reference}",
+            f"{bill.supplier_name or supplier} · {bill.reference}",
             actor,
-            safe=-bill.total if bill.method == "CASH" else zero,
-            card=-bill.total if bill.method == "CARD" else zero,
+            safe=-paid if bill.method == "CASH" else zero,
+            card=-paid if bill.method == "CARD" else zero,
         )
+    for entry, supplier, actor in await db.execute(
+        select(SupplierEntry, Supplier.name, User.full_name)
+        .join(Supplier, Supplier.id == SupplierEntry.supplier_id)
+        .join(User, User.id == SupplierEntry.user_id)
+        .where(*within(SupplierEntry, SupplierEntry.created_at), SupplierEntry.kind.in_(("PAY", "COLLECT")))
+    ):
+        post(entry.created_at, "Supplier payment" if entry.kind == "PAY" else "Supplier collection",
+             f"{supplier} · {entry.reference or entry.id}", actor,
+             safe=entry.change if entry.method == "CASH" else zero,
+             card=entry.change if entry.method == "CARD" else zero)
     for credit, actor, sale_ref, purchase_ref in await db.execute(
         select(InvoiceReturn, User.full_name, Sale.invoice_number, Purchase.reference)
         .join(User, User.id == InvoiceReturn.user_id).outerjoin(Sale, Sale.id == InvoiceReturn.sale_id)
         .outerjoin(Purchase, Purchase.id == InvoiceReturn.purchase_id).where(*within(InvoiceReturn, InvoiceReturn.created_at))
     ):
-        if credit.method == "CREDIT":
+        if credit.method in ("CREDIT", "ACCOUNT"):
             continue
         amount = -credit.total if credit.sale_id else credit.total
         cash = credit.method == "CASH"
@@ -168,20 +215,24 @@ async def movement_report(db, pharmacy, start, end):
             drawer=-shift.closing_cash,
         )
         handovers.append(
-            dict(
-                id=shift.id,
-                actor=actor,
-                expected=expected,
-                counted=shift.closing_cash,
-                variance=variance,
-                note=note,
-                reviewer=reviewed_by,
-            )
+            {
+                "id": shift.id,
+                "actor": actor,
+                "ended_at": shift.ended_at,
+                "opening": shift.opening_cash,
+                "cash_sales": cash_sales,
+                "expected": expected,
+                "counted": shift.closing_cash,
+                "variance": variance,
+                "note": note,
+                "reviewer": reviewed_by,
+            }
         )
     ledger.sort(key=lambda row: row["at"])
-    return dict(
-        opening=opening,
-        closing=opening + sum(row["safe"] for row in ledger),
-        rows=ledger,
-        handovers=handovers,
-    )
+    return {
+        "opening": opening,
+        "drawer_opening": drawer_opening,
+        "closing": opening + sum(row["safe"] for row in ledger),
+        "rows": ledger,
+        "handovers": handovers,
+    }

@@ -1,6 +1,5 @@
-from collections.abc import AsyncIterator
-
 import re
+from collections.abc import AsyncIterator
 
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Connection
@@ -33,8 +32,55 @@ async def create_schema() -> None:
         await connection.run_sync(_add_cost_snapshot_columns)
         await connection.run_sync(_allow_unreceived_products)
         await connection.run_sync(_add_lot_retail_price)
+        await connection.run_sync(_add_purchase_details)
+        await connection.run_sync(_supplier_accounts)
         await connection.run_sync(_allow_opening_lots)
         await connection.run_sync(_add_pack_units)
+
+
+def _add_purchase_details(connection: Connection) -> None:
+    active = {"active": "BOOLEAN NOT NULL DEFAULT TRUE"}
+    directory = {**active, "contact": "VARCHAR(100)", "address": "VARCHAR(200)"}
+    for table, fields in {
+        "suppliers": directory,
+        "warehouses": directory,
+        "purchases": {"invoice_date": "DATE", "paid": "NUMERIC(14,2)", "prior_balance": "NUMERIC(18,2)",
+                      "supplier_name": "VARCHAR(100)", "supplier_contact": "VARCHAR(100)", "warehouse_name": "VARCHAR(100)"},
+        "purchase_lots": {"invoice_name": "VARCHAR(500)", "invoice_barcode": "VARCHAR(120)"},
+    }.items():
+        existing = {c["name"] for c in inspect(connection).get_columns(table)}
+        for name, definition in fields.items():
+            if name not in existing:
+                connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+
+
+def _supplier_accounts(connection: Connection) -> None:
+    if "active" not in {c["name"] for c in inspect(connection).get_columns("customers")}:
+        connection.exec_driver_sql("ALTER TABLE customers ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE")
+    # Before credit was supported, purchases and their refunds were always settled
+    # in full. Preserve both in chronological order without posting any new cash.
+    # The same transaction marks these rows migrated by populating paid below.
+    connection.exec_driver_sql("""
+        INSERT INTO supplier_entries
+           (pharmacy_id, supplier_id, user_id, purchase_id, kind, method, reference,
+            change, return_total, created_at)
+        SELECT p.pharmacy_id, p.supplier_id, p.user_id, p.id, 'INVOICE', p.method,
+               p.reference, 0, NULL, p.created_at
+        FROM purchases p WHERE p.paid IS NULL
+        UNION ALL
+        SELECT p.pharmacy_id, p.supplier_id, r.user_id, p.id, 'RETURN', r.method,
+               'RET-' || CAST(r.id AS VARCHAR(20)) || ' · ' || p.reference, 0, r.total, r.created_at
+        FROM purchases p JOIN invoice_returns r ON r.purchase_id=p.id AND r.pharmacy_id=p.pharmacy_id
+        WHERE p.paid IS NULL
+        ORDER BY 10, 4, 5
+    """)
+    connection.exec_driver_sql("""
+        UPDATE purchases SET paid=total, prior_balance=0,
+            supplier_name=(SELECT name FROM suppliers WHERE id=purchases.supplier_id),
+            supplier_contact=(SELECT contact FROM suppliers WHERE id=purchases.supplier_id),
+            warehouse_name=(SELECT name FROM warehouses WHERE id=purchases.warehouse_id)
+        WHERE paid IS NULL
+    """)
 
 
 def _add_pack_units(connection: Connection) -> None:
@@ -136,6 +182,7 @@ def _migrate_usernames(connection: Connection) -> None:
 
 def _allow_opening_lots(connection: Connection) -> None:
     from sqlalchemy.schema import CreateTable
+
     from app.operations_models import PurchaseLot
 
     table = PurchaseLot.__table__

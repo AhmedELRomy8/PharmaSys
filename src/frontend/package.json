@@ -39,7 +39,7 @@
     "appId": "com.pharmasys.desktop",
     "productName": "PharmaSys",
     "directories": {
-      "output": "release"
+      "output": "../../release"
     },
     "files": [
       "dist/**/*",
