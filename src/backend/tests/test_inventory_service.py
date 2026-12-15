@@ -5,6 +5,8 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app import operations_models  # noqa: F401 - register tables referenced by Sale
+from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.models import Base, Medicine, Sale, SaleItem, User
 from app.repositories.medicine_repository import SQLAlchemyMedicineRepository
@@ -70,6 +72,69 @@ def sample_medicine() -> Medicine:
         is_active=True,
         **medicine_details(date.today() + timedelta(days=120)).model_dump(),
     )
+
+
+@pytest.mark.asyncio
+async def test_inventory_table_counts_filtering_and_global_sort():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    today = pharmacy_today()
+
+    def product(code, name, quantity, price, days, **values):
+        return Medicine(
+            pharmacy_id=values.pop("pharmacy_id", "local"), barcode=code, name=name,
+            manufacturer="Lab_A", generic_name="Sample", unit_price=price,
+            expiry_date=today + timedelta(days=days) if days is not None else None,
+            stock_quantity=quantity, min_stock=2, **values,
+        )
+
+    async with async_sessionmaker(engine)() as session:
+        session.add_all([
+            product("101", "A · جيم", 0, 0, None),
+            product("102", "B · باء", 2, 90, 90),
+            product("103", "C · ألف", 2, 20, 91, loose_units=1, pieces_per_strip=10),
+            product("104", "D", 0, 5, 10, loose_units=1, pieces_per_strip=10),
+            product("105", "E", 0, 10, 20),
+            product("106", "F", 1, 15, 0),
+            product("107", "G", 1, 20, 10, pharmacy_id="other"),
+            product("108", "H", 1, 20, 10, is_active=False),
+        ])
+        await session.commit()
+        repository = SQLAlchemyMedicineRepository(session)
+
+        async def page(view="all", field="all", search="", sort="default", offset=0, limit=100):
+            summary, counts, items = await repository.inventory_page(
+                "local", search, view, offset, limit, field, sort
+            )
+            assert summary["total"] == 6 and summary["today"] == today
+            return counts, [m.barcode for m in items]
+
+        counts, codes = await page()
+        assert (counts["all"], counts["low"], counts["out"], counts["expiring"]) == (6, 2, 2, 2)
+        assert codes[-2:] == ["101", "105"]
+        assert (await page("low"))[1] == ["102", "104"]
+        assert (await page("expiring", sort="expiry"))[1] == ["104", "102"]
+        assert (await page("out", "barcode", "105"))[1] == ["105"]
+        assert (await page(field="name", search="باء"))[1] == ["102"]
+        assert (await page(field="ingredient", search="sample"))[0] == counts
+        assert (await page(field="company", search="_A"))[0] == counts
+        assert (await page(field="company", search="%"))[0]["all"] == 0
+        assert (await page(field="barcode", search="101"))[0]["low"] == 0
+        assert (await page(search=" · ", sort="name_ar"))[1] == ["103", "102", "101"]
+        assert (await page(sort="name"))[1][0] == "101"
+        assert (await page(sort="stock", offset=2, limit=1))[1] == ["104"]
+        assert (await page(sort="price", offset=4, limit=2))[1] == ["102", "101"]
+        assert (await page(sort="expiry"))[1][-1] == "101"
+        assert "inactive" not in counts
+        with pytest.raises(DomainError) as denied:
+            await page("inactive")
+        assert denied.value.status_code == 403
+        _, counts, stopped = await repository.inventory_page(
+            "local", "", "inactive", 0, 10, include_inactive=True
+        )
+        assert counts["inactive"] == 1 and [m.barcode for m in stopped] == ["108"]
+    await engine.dispose()
 
 
 @pytest.mark.asyncio
