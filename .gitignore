@@ -26,6 +26,16 @@ secret.key
 *.pharmalic
 *.dpapi
 
+# Google desktop credentials and pharmacy backup files
+client_secret*.json
+PharmaSys-Drive-Desktop*.json
+drive-desktop.json
+drive-access.bin
+*.psbackup
+
+# Locally generated reports may contain pharmacy records.
+/output/pdf/PharmaSys-Report-*.pdf
+
 # ---- Node ----
 node_modules/
 npm-debug.log*

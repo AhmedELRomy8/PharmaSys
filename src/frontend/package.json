@@ -38,16 +38,19 @@
   "build": {
     "appId": "com.pharmasys.desktop",
     "productName": "PharmaSys",
+    "electronLanguages": ["ar", "en-US", "en-GB"],
     "directories": {
       "output": "../../release"
     },
     "files": [
       "dist/**/*",
       "desktop/main.cjs",
+      "desktop/station-link.cjs",
       "desktop/preload.cjs",
       "package.json"
     ],
     "extraResources": [
+      { "from": "build/drive-desktop.json", "to": "drive-desktop.json" },
       {
         "from": "build/StationSetup.exe",
         "to": "StationSetup.exe"
@@ -71,6 +74,9 @@
     },
     "nsis": {
       "include": "desktop/installer.nsh",
+      "multiLanguageInstaller": false,
+      "installerLanguages": ["en_US"],
+      "language": "1033",
       "oneClick": false,
       "perMachine": true,
       "allowElevation": true,

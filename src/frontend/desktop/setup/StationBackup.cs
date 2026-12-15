@@ -10,6 +10,10 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 
 internal sealed class BackupState {
+    public int driveCode {get;set;}
+    public string driveUploaded {get;set;}
+    public string lastOffline {get;set;}
+    public string offlineLocation {get;set;}
     public DateTime lastSuccessUtc {get;set;}
     public string location {get;set;}
     public string error {get;set;}
@@ -71,7 +75,7 @@ internal static class StationBackup {
         Application.EnableVisualStyles();
         using(var src=new OpenFileDialog {Filter="Encrypted PharmaSys backup|*.psbackup"})
         using(var dst=new SaveFileDialog {Filter="Recovered SQLite database|*.sqlite3",FileName="recovered.sqlite3"})
-        using(var form=new Form { Text="Recovery password / كلمة الاسترجاع",ClientSize=new Size(380,90),StartPosition=FormStartPosition.CenterScreen }){
+        using(var form=new Form { Text="Recovery password",ClientSize=new Size(380,90),StartPosition=FormStartPosition.CenterScreen }){
             if(src.ShowDialog()!=DialogResult.OK)return;
             var password=new TextBox {UseSystemPasswordChar=true,Width=342,Left=15,Top=10};
             var submit=new Button {Text="Restore",DialogResult=DialogResult.OK,Left=273,Top=45};
@@ -81,13 +85,42 @@ internal static class StationBackup {
             Decrypt(src.FileName,dst.FileName,password.Text);MessageBox.Show("Recovered database: "+dst.FileName,"PharmaSys");
         }
     }
-    internal static int Run(string userDir) {
+    // Copy within the destination filesystem so readers only see complete snapshots.
+    static void Publish(string source,string target,bool replace) {
+        string tmp=target+"."+Guid.NewGuid().ToString("N")+".partial";
+        try {
+            File.Copy(source,tmp);
+            if(replace && File.Exists(target))File.Replace(tmp,target,null);
+            else File.Move(tmp,target);
+        } finally {if(File.Exists(tmp))File.Delete(tmp);}
+    }
+    static void ExpireHistory(string folder,string latest,int days) {
+        foreach(var f in Directory.EnumerateFiles(folder,"snapshot-*")){
+            var name=Path.GetFileName(f);DateTime created;
+            if(f!=latest && SnapshotName.IsMatch(name) && Path.GetExtension(f)==Path.GetExtension(latest)
+              && DateTime.TryParseExact(name.Substring(9,19),"yyyyMMdd'T'HHmmssfff'Z'",CultureInfo.InvariantCulture,
+                  DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out created)
+              && created<DateTime.UtcNow.AddDays(-days))File.Delete(f);
+        }
+    }
+    static int Upload(string data,string source,string identity,string stamp,int days) {
+        if(!File.Exists(Path.Combine(data,"drive-access.bin")))return 11;
+        var args=String.Format(CultureInfo.InvariantCulture,"--drive upload \"{0}\" \"{1}\" {2} {3} {4}",data,source,identity,stamp,days);
+        var psi=new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"backend","PharmaSysBackend.exe"),args)
+            {UseShellExecute=false,CreateNoWindow=true};
+        using(var process=Process.Start(psi)){
+            if(!process.WaitForExit(900000)){process.Kill();process.WaitForExit();return 15;}
+            return process.ExitCode;
+        }
+    }
+    internal static int Run(string userDir,bool force=false) {
         var cfg=StationSetup.ReadPolicy(StationSetup.Installed);
+        if(cfg.station=="client")return 0;
         string data=Path.GetFullPath(userDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"PharmaSys"));
         string db=Path.Combine(data,"pharmasys.db");if(!File.Exists(db))return 0;
         string stateFile=Path.Combine(data,"backup-status.json");
         FileStream lease;
-        try {lease=new FileStream(Path.Combine(data,"backup.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}catch(IOException){return 0;}
+        try {lease=new FileStream(Path.Combine(data,"backup.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}catch(IOException){return force?2:0;}
         using(lease){
             var state=new BackupState();
             try{
@@ -95,34 +128,74 @@ internal static class StationBackup {
                 string policyId;
                 using(var hash=SHA256.Create())
                     policyId=Convert.ToBase64String(hash.ComputeHash(File.ReadAllBytes(StationSetup.Installed)));
-                if(state.policyId==policyId && state.lastSuccessUtc.ToUniversalTime()>DateTime.UtcNow.AddHours(-cfg.hours) && state.lastSuccessUtc.ToUniversalTime()<=DateTime.UtcNow)return 0;
+                var started=DateTime.UtcNow;
+                bool direct=cfg.mode=="drive";
+                if(!direct){state.driveCode=0;state.driveUploaded=null;}
+                bool connected=File.Exists(Path.Combine(data,"drive-access.bin"));
+                bool pending=direct && connected && ((state.driveCode!=0 && state.driveCode!=16) ||
+                    String.IsNullOrEmpty(state.driveUploaded) || File.GetLastWriteTimeUtc(Path.Combine(data,"drive-access.bin"))>state.lastSuccessUtc.ToUniversalTime());
+                if(!force && !pending && String.IsNullOrEmpty(state.error) && state.policyId==policyId &&
+                    state.lastSuccessUtc.ToUniversalTime()>started.AddHours(-cfg.hours).AddMinutes(2) &&
+                    state.lastSuccessUtc.ToUniversalTime()<=started)return 0;
+                bool cloud=cfg.mode=="cloud" || direct;
+                bool emergency=!String.IsNullOrWhiteSpace(cfg.offlineFolder);
                 string root=String.IsNullOrEmpty(cfg.folder)?Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments):cfg.folder;
-                if(cfg.mode=="cloud" && !Directory.Exists(root))throw new DirectoryNotFoundException("The configured sync folder is unavailable.");
                 string identity;
                 using(var hash=SHA256.Create())identity=BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(StationSetup.Device()+data.ToUpperInvariant()))).Replace("-","").Substring(0,20);
-                string folder=Path.Combine(root,"PharmaSys Backups",identity);Directory.CreateDirectory(folder);
                 string stamp=DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmssfff'Z'",CultureInfo.InvariantCulture);
-                string final=Path.Combine(folder,"snapshot-"+stamp+(cfg.mode=="cloud"?".psbackup":".sqlite3"));
-                string tmp=final+"."+Guid.NewGuid().ToString("N")+".partial";
-                string snapshot=cfg.mode=="cloud"?Path.Combine(data,"backup-"+Guid.NewGuid().ToString("N")+".tmp"):tmp;
+                string ext=cloud?".psbackup":".sqlite3";
+                string snapshot=Path.Combine(data,"backup-"+Guid.NewGuid().ToString("N")+".tmp");
+                string payload=cloud?snapshot+".encrypted":snapshot;
+                if(state.policyId!=policyId) state=new BackupState();
                 try{
                     var psi=new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"backend","PharmaSysBackend.exe"),
                         "--snapshot \""+db+"\" \""+snapshot+"\""){UseShellExecute=false,CreateNoWindow=true};
                     using(var proc=Process.Start(psi)){proc.WaitForExit();if(proc.ExitCode!=0)throw new IOException("SQLite snapshot verification failed.");}
-                    if(cfg.mode=="cloud"){
+                    if(cloud){
                         var password=Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(cfg.protectedKey),null,DataProtectionScope.LocalMachine));
-                        Encrypt(snapshot,tmp,password);
+                        Encrypt(snapshot,payload,password);
                     }
-                    File.Move(tmp,final);
-                    state.lastSuccessUtc=DateTime.UtcNow;state.location=final;state.error=null;state.policyId=policyId;
-                    foreach(var f in Directory.EnumerateFiles(folder,"snapshot-*")){
-                        var match=SnapshotName.Match(Path.GetFileName(f));DateTime created;
-                        if(f!=final && match.Success && DateTime.TryParseExact(Path.GetFileName(f).Substring(9,19),"yyyyMMdd'T'HHmmssfff'Z'",CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out created)
-                                && created<DateTime.UtcNow.AddDays(-cfg.days)) File.Delete(f);
+                    string failure=null;
+                    if(emergency){
+                        try {
+                            if(!Directory.Exists(cfg.offlineFolder))throw new IOException("Offline folder unavailable.");
+                            string local=Path.Combine(cfg.offlineFolder,"PharmaSys Backups",identity);
+                            Directory.CreateDirectory(local);
+                            string latest=Path.Combine(local,"latest"+ext);
+                            Publish(payload,latest,true);
+                            state.offlineLocation=latest;
+                            state.lastOffline=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture);
+                            if(!cloud)state.location=latest;
+                        } catch(Exception e) {failure="Offline copy: "+e.Message;}
                     }
-                } finally {if(File.Exists(tmp))File.Delete(tmp);if(File.Exists(snapshot))File.Delete(snapshot);}
+                    // Older policies without an emergency folder retain their existing schedule and history.
+                    if(direct) {
+                        state.driveCode=Upload(data,payload,identity,stamp,cfg.days);
+                        if(state.driveCode==0 || state.driveCode==16) {
+                            state.driveUploaded=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture);
+                            state.location="PharmaSys Backups - "+identity+"/snapshot-"+stamp+".psbackup";
+                        }
+                    } else if(cloud || !emergency){
+                        try {
+                            if(cloud && !Directory.Exists(root))throw new DirectoryNotFoundException("Sync folder unavailable.");
+                            string folder=Path.Combine(root,"PharmaSys Backups",identity);
+                            Directory.CreateDirectory(folder);
+                            string final=Path.Combine(folder,"snapshot-"+stamp+ext);
+                            Publish(payload,final,false);
+                            state.location=final;
+                            ExpireHistory(folder,final,cfg.days);
+                        } catch(Exception e) {failure=(failure==null?"":failure+" ")+(cloud?"Sync folder: ":"Local backup: ")+e.Message;}
+                    }
+                    state.policyId=policyId;
+                    if(failure!=null)throw new IOException(failure);
+                    state.lastSuccessUtc=started;state.error=null;
+                } finally {
+                    if(File.Exists(snapshot))File.Delete(snapshot);
+                    if(cloud && File.Exists(payload))File.Delete(payload);
+                }
             }catch(Exception e){state.error=e.Message;}
-            StationSetup.WriteAtomic(stateFile,StationSetup.Json.Serialize(state));return state.error==null?0:1;
+            StationSetup.WriteAtomic(stateFile,StationSetup.Json.Serialize(state));
+            return state.error==null && (state.driveCode==0 || state.driveCode==16 || state.driveCode==11)?0:1;
         }
     }
 }
