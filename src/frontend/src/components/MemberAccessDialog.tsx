@@ -61,10 +61,10 @@ export function MemberAccessDialog({ member, ownAccount, onClose, onSaved }: Pro
       <fieldset disabled={saving}>
         <legend>{bi("Screens this member can open", "الشاشات اللي يقدر العضو يفتحها")}</legend>
         <div className="access-options">
-          {navigationItems.map(({id, icon: Icon}) => <label key={id}>
+          {navigationItems.filter(item => item.id !== "customers").map(({id, icon: Icon}) => <label key={id}>
             <input type="checkbox" checked={selected.includes(id)} disabled={ownAccount && id === "staff"}
               onChange={e => toggle(id, e.target.checked)} />
-            <Icon size={16} aria-hidden="true"/><span>{t(pageLabel(id, member.role))}</span>
+            <Icon size={16} aria-hidden="true"/><span>{t(pageLabel(id, member.role))}{id === "pos" && bi(" & customers", " والعملاء")}</span>
           </label>)}
         </div>
         {actions.filter(action => selected.includes(action.parent)).map(action => <label key={action.key} className="stock-access-option">

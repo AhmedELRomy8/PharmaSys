@@ -1,7 +1,7 @@
 {
   "name": "pharmasys-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.9",
   "description": "Pharmacy checkout, inventory, reporting, and desktop workspace.",
   "author": "PharmaSys Team",
   "type": "module",
@@ -17,7 +17,6 @@
     "desktop:installer": "npm run build && npm run desktop:setup && npm run desktop:backend && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
-    "@fontsource-variable/noto-sans-arabic": "5.3.1",
     "@tanstack/react-virtual": "3.14.32",
     "jsbarcode": "^3.12.3",
     "lucide-react": "^1.88.0",
@@ -46,10 +45,12 @@
       "dist/**/*",
       "desktop/main.cjs",
       "desktop/station-link.cjs",
+      "desktop/tray.cjs",
       "desktop/preload.cjs",
       "package.json"
     ],
     "extraResources": [
+      { "from": "desktop/assets/pharmasys.ico", "to": "pharmasys.ico" },
       { "from": "build/drive-desktop.json", "to": "drive-desktop.json" },
       {
         "from": "build/StationSetup.exe",
@@ -74,6 +75,8 @@
     },
     "nsis": {
       "include": "desktop/installer.nsh",
+      "installerIcon": "desktop/assets/pharmasys.ico",
+      "uninstallerIcon": "desktop/assets/pharmasys.ico",
       "multiLanguageInstaller": false,
       "installerLanguages": ["en_US"],
       "language": "1033",

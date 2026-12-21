@@ -35,6 +35,8 @@ export async function printDocument(
   const style = document.createElement("style");
   document.head.append(style);
   document.body.append(job);
+  // Measure after the Arabic font is ready so the first thermal receipt fits its paper.
+  await document.fonts.ready;
   const measured =
     Math.ceil((job.getBoundingClientRect().height * 25.4) / 96) + 6;
   const paperHeight = height || Math.max(45, measured);
@@ -58,7 +60,6 @@ export async function printDocument(
     }` : "@media print { @page { size: " + width + "mm " + paperHeight + "mm; margin:0 } }";
   document.body.classList.add("has-print-job");
   try {
-    if (kind === "report") await document.fonts.ready;
     if (window.pharmasys?.print) {
       const deviceName =
         kind === "label"

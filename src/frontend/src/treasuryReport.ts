@@ -50,6 +50,7 @@ export function accountLedger(report: TreasuryReport, account: Account) {
 export const movementLabels: Record<string, string> = {
   Sale: "بيع",
   "Account payment": "تحصيل حساب عميل",
+  "Opening debt payment": "تحصيل رصيد سابق لعميل",
   "Account refund": "رد نقدي لعميل آجل",
   "Customer return": "مرتجع بيع",
   "Supplier return": "مرتجع مورد",

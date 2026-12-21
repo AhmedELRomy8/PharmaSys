@@ -1,4 +1,5 @@
 import { englishDigits } from "../digits";
+import { displayExpiry } from "../purchasePricing";
 import { useState, type FormEvent } from "react";
 import { Printer } from "lucide-react";
 import { formatDate } from "../format";
@@ -56,7 +57,7 @@ export function WarehouseBalances({
         <thead>
           <tr>
             {[
-              bi("Product / batch", "الصنف والتشغيلة"),
+              bi("Product", "الصنف"),
               bi("Warehouse", "المخزن"),
               bi("Supplier / invoice", "المورد والفاتورة"),
               bi("Expiry", "الصلاحية"),
@@ -76,7 +77,7 @@ export function WarehouseBalances({
               <td>
                 <bdi>{r.name}</bdi>
                 <small>
-                  <bdi>{englishDigits(r.batch)}</bdi> · <bdi>{r.barcode}</bdi>
+                  {r.batch && <><bdi>{englishDigits(r.batch)}</bdi> · </>}<bdi>{r.barcode}</bdi>
                 </small>
               </td>
               <td>{r.warehouse}</td>
@@ -87,7 +88,7 @@ export function WarehouseBalances({
                 </small>
               </td>
               <td className={r.expires <= day ? "ops-negative" : ""}>
-                <bdi>{r.expires}</bdi>
+                <bdi>{r.batch ? r.expires : displayExpiry(r.expires)}</bdi>
                 {r.expires <= day && <small>{bi("Expired", "منتهي")}</small>}
               </td>
               <td>

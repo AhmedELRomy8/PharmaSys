@@ -9,6 +9,7 @@ from app.core.errors import DomainError
 from app.models import User
 from app.repositories.contracts import ReportingRepository, SalesReportRow
 from app.schemas import DailySalesReport, SalesReportRead, WeeklySalesReport
+from app.services.sale_service import allocation
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -22,13 +23,13 @@ class _Totals:
     invoice_count: int = 0
     cash_revenue: Decimal = ZERO
     card_revenue: Decimal = ZERO
-    known_refunds: int = 0
+    has_partial_profit: bool = False
     gross_profit: Decimal = ZERO
     costed_invoice_count: int = 0
     uncosted_invoice_count: int = 0
 
     def add(self, other: "_Totals") -> None:
-        self.known_refunds += other.known_refunds
+        self.has_partial_profit |= other.has_partial_profit
         self.total_revenue += other.total_revenue
         self.invoice_count += other.invoice_count
         self.cash_revenue += other.cash_revenue
@@ -36,6 +37,10 @@ class _Totals:
         self.gross_profit += other.gross_profit
         self.costed_invoice_count += other.costed_invoice_count
         self.uncosted_invoice_count += other.uncosted_invoice_count
+
+    @property
+    def reported_profit(self) -> float | None:
+        return float(self.gross_profit) if self.costed_invoice_count or self.has_partial_profit else None
 
 
 @dataclass
@@ -49,12 +54,20 @@ class _SaleAccumulator:
     cost_of_goods: Decimal = ZERO
     has_items: bool = False
     has_complete_cost: bool = True
+    offset: Decimal = ZERO
+    manual_profit: Decimal | None = None
 
     def add(self, row: SalesReportRow) -> None:
         if row.quantity is None:
             self.has_complete_cost = False
             return
         self.has_items = True
+        end = self.offset + (row.line_total or ZERO)
+        if row.sale_unit == "cash":
+            self.manual_profit = (self.manual_profit or ZERO) + allocation(
+                self.subtotal - self.discount, self.subtotal, self.offset, end
+            )
+        self.offset = end
         if row.unit_cost is None:
             self.has_complete_cost = False
             return
@@ -98,6 +111,9 @@ class SalesReportService:
                 totals_for_day.costed_invoice_count += 1
             else:
                 totals_for_day.uncosted_invoice_count += 1
+                if sale.manual_profit is not None:
+                    totals_for_day.gross_profit += sale.manual_profit
+                    totals_for_day.has_partial_profit = True
 
         async for row in self.reports.iter_sale_rows(admin.pharmacy_id, start_at, end_at):
             if current_sale is None or row.sale_id != current_sale.sale_id:
@@ -121,9 +137,12 @@ class SalesReportService:
                 day.cash_revenue -= refund.total
             elif refund.method == "CARD":
                 day.card_revenue -= refund.total
-            if refund.cost_recovered is not None:
+            if refund.manual_profit_reversal is not None:
+                day.gross_profit -= refund.manual_profit_reversal
+                day.has_partial_profit = True
+            elif refund.cost_recovered is not None:
                 day.gross_profit -= refund.net - refund.cost_recovered
-                day.known_refunds += 1
+                day.has_partial_profit = True
 
         totals = _Totals()
         for day_totals in daily_totals.values():
@@ -161,7 +180,7 @@ class SalesReportService:
             average_invoice=float(_money(totals.total_revenue / totals.invoice_count)) if totals.invoice_count else 0.0,
             cash_revenue=float(totals.cash_revenue),
             card_revenue=float(totals.card_revenue),
-            gross_profit=float(totals.gross_profit) if totals.costed_invoice_count or totals.known_refunds else None,
+            gross_profit=totals.reported_profit,
             costed_invoice_count=totals.costed_invoice_count,
             uncosted_invoice_count=totals.uncosted_invoice_count,
             profit_coverage_percent=_coverage_percent(totals),
@@ -253,7 +272,7 @@ def _daily_read(report_date: date, totals: _Totals) -> DailySalesReport:
         invoice_count=totals.invoice_count,
         cash_revenue=float(totals.cash_revenue),
         card_revenue=float(totals.card_revenue),
-        gross_profit=float(totals.gross_profit) if totals.costed_invoice_count or totals.known_refunds else None,
+        gross_profit=totals.reported_profit,
         costed_invoice_count=totals.costed_invoice_count,
         uncosted_invoice_count=totals.uncosted_invoice_count,
         profit_coverage_percent=_coverage_percent(totals),
@@ -274,7 +293,7 @@ def _weekly_read(
         invoice_count=totals.invoice_count,
         cash_revenue=float(totals.cash_revenue),
         card_revenue=float(totals.card_revenue),
-        gross_profit=float(totals.gross_profit) if totals.costed_invoice_count or totals.known_refunds else None,
+        gross_profit=totals.reported_profit,
         costed_invoice_count=totals.costed_invoice_count,
         uncosted_invoice_count=totals.uncosted_invoice_count,
         profit_coverage_percent=_coverage_percent(totals),

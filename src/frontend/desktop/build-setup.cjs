@@ -25,6 +25,7 @@ execFileSync(compiler, [
   "/reference:System.Security.dll", "/reference:System.Web.Extensions.dll",
   "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
   "/resource:" + (process.argv[2] ? path.resolve(process.argv[2]) : path.join(source,"publisher.xml")) + ",publisher.xml",
+  "/win32icon:" + path.join(__dirname, "assets", "pharmasys.ico"),
   "/out:" + path.join(destination,"StationSetup.exe"),
   "/reference:Microsoft.CSharp.dll",
   path.join(source,"StationSetup.cs"), path.join(source,"StationBackup.cs"), path.join(source,"BackupSchedule.cs"), path.join(source,"DriveSetup.cs"),

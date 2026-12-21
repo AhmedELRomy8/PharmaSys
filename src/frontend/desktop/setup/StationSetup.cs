@@ -131,7 +131,7 @@ internal static class StationSetup {
     }
     static Label Note(TableLayoutPanel grid,string value) {
         var note=new Label {Text=value,AutoSize=true,MaximumSize=new Size(650,0),
-            ForeColor=Color.DimGray,Margin=new Padding(3,6,3,14)};
+            ForeColor=Color.FromArgb(0x52,0x64,0x88),Margin=new Padding(3,6,3,14)};
         grid.Controls.Add(note,0,grid.RowCount++);
         grid.SetColumnSpan(note,3);
         return note;
@@ -149,12 +149,16 @@ internal static class StationSetup {
     static bool Edit(Policy cfg, string nearbyLicense) {
         using (var form=new Form {Text="PharmaSys Setup", StartPosition=FormStartPosition.CenterScreen,
             AutoScaleMode=AutoScaleMode.Dpi, ClientSize=new Size(790,385), MinimumSize=new Size(630,315),
-            BackColor=Color.White,Font=new Font("Segoe UI",10), ShowInTaskbar=true}) {
+            Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath),
+            ForeColor=Color.FromArgb(0x18,0x25,0x4B),BackColor=Color.White,Font=new Font("Segoe UI",10), ShowInTaskbar=true}) {
             var title=new Label {Dock=DockStyle.Top,Height=56,Padding=new Padding(22,16,0,0),
-                Font=new Font("Segoe UI",15,FontStyle.Bold),Text="1 of 2    Activate PharmaSys"};
+                ForeColor=Color.FromArgb(0x23,0x4F,0xBE),Font=new Font("Segoe UI",15,FontStyle.Bold),Text="1 of 2    Activate PharmaSys"};
             var actions=new FlowLayoutPanel {Dock=DockStyle.Bottom,Height=62,FlowDirection=FlowDirection.RightToLeft,
-                Padding=new Padding(15,10,15,10),BackColor=Color.WhiteSmoke};
-            var next=new Button {Text="Next", Width=104, Height=32};
+                Padding=new Padding(15,10,15,10),BackColor=Color.FromArgb(0xEE,0xF2,0xFB)};
+            var next=new Button {Text="Next", Width=104, Height=32, FlatStyle=FlatStyle.Flat,
+                BackColor=Color.FromArgb(0x26,0x58,0xD6), ForeColor=Color.White};
+            next.FlatAppearance.BorderSize=0;
+            next.FlatAppearance.MouseOverBackColor=title.ForeColor;
             var back=new Button {Text="Back",Width=94,Height=32,Visible=false};
             var cancel=new Button {Text="Cancel",Width=94,Height=32,DialogResult=DialogResult.Cancel};
             actions.Controls.AddRange(new Control[]{next,back,cancel});

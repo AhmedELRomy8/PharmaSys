@@ -1,4 +1,5 @@
 import { englishDigits } from "../digits";
+import { displayExpiry } from "../purchasePricing";
 import { useEffect, useState, type FormEvent } from "react";
 import { request } from "../api";
 import { formatCurrency, formatDateTime } from "../format";
@@ -10,9 +11,9 @@ import { Modal, cents, currency } from "../components/OperationsUI";
 import { invoiceDate, payment, type Stock } from "../purchasing";
 import { ArrowRight, Check, ListChecks, Printer, RefreshCw } from "lucide-react";
 
-type ReturnProps = { onBack: () => void } & (
-  | { kind: "sales"; stock?: never; initialId?: never; onSaved?: never }
-  | { kind: "purchases"; stock: Stock; initialId: string; onSaved: () => void }
+type ReturnProps = (
+  | { kind: "sales"; onBusyChange: (busy:boolean)=>void; onBack?: never; stock?: never; initialId?: never; onSaved?: never }
+  | { kind: "purchases"; onBusyChange?: never; onBack: () => void; stock: Stock; initialId: string; onSaved: () => void }
 );
 type Summary = { id: number; reference: string; party: string | null; created_at: string; total: number };
 type Line = {
@@ -23,7 +24,7 @@ type Line = {
   quantity: number;
   returned: number;
   remaining: number;
-  medicine_id: number;
+  medicine_id: number | null;
   counter_stock: number;
   counter: number;
   warehouse: number;
@@ -46,14 +47,15 @@ export type Voucher = {
     name: string;
     quantity: number;
     counter_quantity: number;
+    non_stock?: boolean;
     amount: number;
   }[];
 };
-type Invoice = { reference: string; total: number; method: string; lines: Line[]; history: Voucher[] };
+type Invoice = { reference: string; total: number; delivery_fee?: number; method: string; lines: Line[]; history: Voucher[] };
 type Pick = { quantity: number; counter_quantity: number; expires: string };
 const empty: Pick = { quantity: 0, counter_quantity: 0, expires: "" };
 
-export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: ReturnProps) {
+export function ReturnsPage({ kind, onBusyChange, onBack, stock, initialId = "", onSaved }: ReturnProps) {
   const sales = kind === "sales";
   const base = "/returns/" + kind;
   const [query, setQuery] = useState("");
@@ -66,7 +68,11 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
   const [refund,setRefund]=useState("");
   const [quote, setQuote] = useState<{ total: number; id: string; cash_refund?: number | null } | null>(null);
   const [printed, setPrinted] = useState<Voucher | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setWorking] = useState(false);
+  function setBusy(value: boolean) {
+    setWorking(value);
+    onBusyChange?.(value);
+  }
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -127,7 +133,7 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
     if (!invoice) return;
     setQuote(null);
     setError("");
-    const reserved = new Map<number, number>();
+    const reserved = new Map<number | null, number>();
     setPicks(
       Object.fromEntries(
         invoice.lines.map((l) => {
@@ -215,7 +221,7 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
     const rows = invoice?.lines ?? [];
     const selectedRows = rows.filter((r) => picks[r.id]?.quantity > 0);
     const estimate = selectedRows.reduce((sum, r) => sum + cents(r.unit_price) * picks[r.id].quantity, 0) / 100;
-    const used = new Map<number, number>();
+    const used = new Map<number | null, number>();
     for (const r of selectedRows) used.set(r.medicine_id, (used.get(r.medicine_id) ?? 0) + picks[r.id].counter_quantity);
     function limit(r: Line) {
       const other = (used.get(r.medicine_id) ?? 0) - (picks[r.id]?.counter_quantity ?? 0);
@@ -349,7 +355,7 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
                         <td>
                           <bdi>{r.name}</bdi>
                           <small>
-                            <bdi>{englishDigits(r.batch ?? "")}</bdi> · <bdi>{r.expires}</bdi> · {currency(Number(r.unit_price))}
+                            {r.batch && <><bdi>{englishDigits(r.batch)}</bdi> · </>}<bdi>{r.batch ? r.expires : displayExpiry(r.expires || "")}</bdi> · {currency(Number(r.unit_price))}
                           </small>
                         </td>
                         <td>{r.quantity}</td>
@@ -396,8 +402,8 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
               {selectedRows.some((r) => picks[r.id].counter_quantity > 0) && (
                 <p className="station-notice">
                   {bi(
-                    "Check the batch on the counter packs. The counter tracks expiry per product.",
-                    "طابق رقم التشغيلة على عبوات الكاونتر قبل التأكيد. الكاونتر يسجّل الصلاحية لكل صنف.",
+                    "Check that the counter packs match the expiry on the invoice.",
+                    "طابق صلاحية عبوات الكاونتر مع الصلاحية في الفاتورة قبل التأكيد.",
                   )}
                 </p>
               )}
@@ -473,7 +479,7 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
                   {selectedRows.map((r) => (
                     <tr key={r.id}>
                       <td>
-                        {r.name} · {englishDigits(r.batch ?? "")}
+                        {r.name} · <bdi>{r.batch ? englishDigits(r.batch) : displayExpiry(r.expires || "")}</bdi>
                       </td>
                       <td>{picks[r.id].quantity - picks[r.id].counter_quantity}</td>
                       <td>{picks[r.id].counter_quantity}</td>
@@ -510,17 +516,12 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
   }
   return (
     <section className="station-page returns-page">
-      <header className="page-heading">
-        <h1>{bi("Customer returns", "مرتجعات البيع")}</h1>
-        <button className="button button-secondary" disabled={busy} onClick={onBack}>
-          {bi("Back to checkout", "العودة لنقطة البيع")}
-        </button>
-      </header>
       <section className="station-panel">
         <div className="station-fields">
           <label>
             {bi("Find an invoice", "ابحث برقم الفاتورة أو الاسم")}
             <input
+              autoFocus
               type="search"
               value={query}
               disabled={busy}
@@ -577,6 +578,9 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
             <div className="station-actions">
               <h2>
                 {englishDigits(invoice.reference)} · {formatCurrency(Number(invoice.total))}
+                {Number(invoice.delivery_fee) > 0 && <small className="pos-refund-fee">
+                  {bi("Delivery fee excluded from item refunds", "رسوم التوصيل خارج مرتجع الأصناف")} · {formatCurrency(Number(invoice.delivery_fee))}
+                </small>}
               </h2>
               <button
                 type="button"
@@ -655,7 +659,7 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
                             }}
                           />
                         </td>
-                        <td>
+                        {l.medicine_id === null ? <td>{bi("Refund only", "رد مبلغ فقط")}</td> : <td>
                           <input
                             aria-label={bi("Counter quantity", "كمية الكاونتر") + " " + l.name}
                             type="number"
@@ -677,19 +681,19 @@ export function ReturnsPage({ kind, onBack, stock, initialId = "", onSaved }: Re
                               />
                             </label>
                           )}
-                        </td>
+                        </td>}
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
-            <p>
+            {invoice.lines.some((line) => line.medicine_id !== null) && <p>
               {bi(
-                "Units excluded from counter stock are recorded as quarantined.",
-                "أي عبوات لا ترجع للكاونتر تُسجَّل كمرتجع معزول عن البيع.",
+                "Stock items not returned to the counter are quarantined.",
+                "العبوات اللي مش هترجع للكاونتر بتتسجّل كمرتجع معزول عن البيع.",
               )}
-            </p>
+            </p>}
             <label>
               {bi("Reason (optional)", "سبب الإرجاع (اختياري)")}
               <input

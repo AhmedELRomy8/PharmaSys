@@ -1,11 +1,13 @@
 import { t } from "./i18n";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { bi, prefs, subscribePrefs } from "./preferences";
 import { SettingsPage } from "./pages/SettingsPage";
 import { PurchasingPage } from "./pages/PurchasingPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
 import { currentUser, getToken, saveToken, setupStatus } from "./api";
-import AppShell, { navigationItems } from "./components/AppShell";
+import AppShell, { canOpenPage, navigationItems } from "./components/AppShell";
+import { CustomerAccounts } from "./components/CustomerAccounts";
+import { LoginShiftPrompt } from "./components/LoginShiftPrompt";
 import LoginPage from "./components/LoginPage";
 import SetupPage from "./components/SetupPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -22,6 +24,15 @@ export default function App() {
   const [setupRequired, setSetupRequired] = useState(false);
   const [requestedPage, setPage] = useState<PageKey>("pos");
   const [ready, setReady] = useState(false);
+  const [askShift, setAskShift] = useState(false);
+  const closeShiftPrompt = useCallback(() => setAskShift(false), []);
+
+  function handleSignIn(account: User) {
+    setSetupRequired(false);
+    setPage("pos");
+    setAskShift(canOpenPage(account, "shifts"));
+    setUser(account);
+  }
 
   useEffect(() => {
     if (!getToken()) {
@@ -67,6 +78,7 @@ export default function App() {
 
   function handleLogout() {
     saveToken(null);
+    setAskShift(false);
     setUser(null);
     setPage("pos");
   }
@@ -74,7 +86,7 @@ export default function App() {
   if (!ready) {
     return (
       <main className="loading-screen" aria-live="polite">
-        <span className="brand-mark"><span /></span>
+        <img src="/pharmasys.svg" width="64" height="64" alt="PharmaSys" />
         <p>{t("Opening your pharmacy workspace…")}</p>
       </main>
     );
@@ -82,13 +94,17 @@ export default function App() {
 
   if (!user) {
     return <div className="auth-workspace">
-      {setupRequired ? <SetupPage onSignedIn={admin => { setSetupRequired(false); setUser(admin); }} /> :
-        <LoginPage onSignedIn={signedInUser => { setUser(signedInUser); setPage("pos"); }} />}
+      {setupRequired ? <SetupPage onSignedIn={handleSignIn} /> :
+        <LoginPage onSignedIn={handleSignIn} />}
     </div>;
   }
 
-  const page = user.permissions.includes(requestedPage) ? requestedPage
-    : navigationItems.find(item => user.permissions.includes(item.id))?.id;
+  if (askShift && canOpenPage(user, "shifts")) {
+    return <LoginShiftPrompt user={user} onDone={closeShiftPrompt} />;
+  }
+
+  const page = canOpenPage(user, requestedPage) ? requestedPage
+    : navigationItems.find(item => canOpenPage(user, item.id))?.id;
   return (
     <AppShell user={user} page={page} onPageChange={setPage} onLogout={handleLogout}>
       {!page && <section className="panel empty-state" role="status">
@@ -96,10 +112,12 @@ export default function App() {
         <span>{bi("Ask your administrator to assign screen access.", "اطلب من المدير تحديد الشاشات المتاحة لك من إدارة الفريق.")}</span>
       </section>}
       {page === "settings" && <SettingsPage admin={user.role === "ADMIN"} />}
-      {page === "purchasing" && <PurchasingPage canReturn={user.permissions.includes("purchase_returns")} />}
+      {page === "purchasing" && <PurchasingPage canReturn={user.permissions.includes("purchase_returns")}
+        canManagePacks={user.permissions.includes("inventory_manage")} />}
       {page === "treasury" && <TreasuryPage />}
       {page === "staff" && <StaffPage user={user} />}
       {page === "pos" && <PointOfSalePage user={user} />}
+      {page === "customers" && <CustomerAccounts />}
       {page === "inventory" && <InventoryPage canManage={user.permissions.includes("inventory_manage")} />}
       {page === "dashboard" && <DashboardPage canOpenInventory={user.permissions.includes("inventory")} onOpenInventory={() => setPage("inventory")} />}
       {page === "shifts" && <ShiftPage user={user} />}

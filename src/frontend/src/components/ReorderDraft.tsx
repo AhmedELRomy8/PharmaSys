@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { downloadFile, request } from "../api";
 import { bi } from "../preferences";
-import type { Item } from "../purchasing";
+import { draftPack, type Item, type PackSource } from "../purchasing";
+import { initialPrices } from "../purchasePricing";
 
-type Suggestion = {
+type Suggestion = PackSource & {
   unit_price: number;
   unit_cost: number | null;
   id: number;
@@ -95,13 +96,12 @@ export function ReorderDraft({
           .map((row) => ({
             key: crypto.randomUUID(),
             medicine_id: row.id,
+            pack: draftPack(row),
             name: row.name,
             barcode: row.barcode,
-            batch: "",
             expires: "",
             quantity: quantity(row),
-            cost: row.unit_cost == null ? "" : String(row.unit_cost),
-            retail_price: Number(row.unit_price) > 0 ? String(row.unit_price) : "",
+            ...initialPrices(row.unit_price, row.unit_cost),
           })),
       );
       return;

@@ -181,6 +181,7 @@ export function createSale(
   customerPhone: string,
   customerId?: number,
   checkoutKey?: string,
+  delivery?: { address: string; fee: number },
 ): Promise<Sale> {
   return request<Sale>("/sales", {
     method: "POST",
@@ -193,6 +194,8 @@ export function createSale(
       customer_phone: customerPhone || null,
       customer_id: customerId,
       checkout_key: checkoutKey,
+      delivery_address: delivery?.address,
+      delivery_fee: delivery?.fee,
     }),
   });
 }
@@ -241,8 +244,8 @@ export function checkoutSettings(): Promise<CheckoutSettings> {
   return request<CheckoutSettings>("/sales/settings");
 }
 
-export function currentShift(): Promise<ShiftRecord | null> {
-  return request<ShiftRecord | null>("/shifts/current");
+export function currentShift(signal?: AbortSignal): Promise<ShiftRecord | null> {
+  return request<ShiftRecord | null>("/shifts/current", {signal});
 }
 
 export function staffWorkedHours(): Promise<StaffWorkingTime[]> {

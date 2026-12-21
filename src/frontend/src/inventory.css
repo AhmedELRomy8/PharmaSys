@@ -68,9 +68,9 @@
   background: var(--canvas);
   font-size: 12px;
 }
-.stock-filters [role=group] button[aria-pressed=true] { color: var(--primary-dark); border-color: var(--primary); }
+.stock-filters [role=group] button[aria-pressed=true] { color: var(--primary); border-color: var(--primary); }
 .stock-filters button[aria-pressed=true] span, .stock-filters button[aria-expanded=true] {
-  color: var(--primary-dark);
+  color: var(--primary);
   background: var(--primary-soft);
 }
 .stock-options { border-top: 1px solid var(--line); padding-block: 9px; gap: 8px 22px; }
@@ -87,7 +87,7 @@
 .inventory-table :is(td, th):first-child { padding-inline-start: 16px; }
 .inventory-table :is(td, th):last-child { padding-inline-end: 16px; }
 .inventory-panel .inventory-table th {
-  background: var(--canvas);
+  background: var(--raised);
   color: var(--ink-soft);
   font-size: 12px;
   font-weight: 650;
@@ -99,7 +99,7 @@
 .inventory-table .col-balance { width: 10%; }
 .inventory-table .col-price { width: 10%; }
 .inventory-table .col-expiry { width: 108px; }
-.inventory-table .col-status { width: 114px; }
+.inventory-table .col-status { width: 130px; }
 .inventory-table .col-tools { width: 100px; }
 .inventory-table .stock-entry td { border-bottom: 1px solid var(--line); height: 53px; }
 .stock-entry:hover { background: color-mix(in srgb, var(--primary-soft) 45%, var(--surface)); }
@@ -109,13 +109,15 @@
 .stock-entry button { cursor: pointer; }
 .stock-name button, .stock-ingredient button { display: block; max-width: 100%; text-align: start; overflow-wrap: anywhere; }
 .stock-name button { font-size: 14px; font-weight: 690; }
-.stock-name button:hover, .stock-ingredient button:hover { text-decoration: underline; color: var(--primary-dark); }
+.stock-name button:hover, .stock-ingredient button:hover { text-decoration: underline; color: var(--primary); }
 .stock-ingredient button, .stock-company { color: var(--ink-soft); }
 .stock-ingredient button { text-wrap: balance; }
 .stock-company small { font-family: "Segoe UI", sans-serif; letter-spacing: .2px; }
 .stock-tags { display: flex; flex-wrap: wrap; gap: 3px; }
 .stock-tag {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   font-weight: 650;
   border-radius: 6px;
@@ -123,20 +125,13 @@
   color: var(--ink-soft);
   background: var(--canvas);
 }
-.stock-tag.is-good { color: light-dark(#176749, var(--green)); background: var(--green-soft); }
-.stock-tag.is-out { color: light-dark(#a6313f, var(--red)); background: var(--red-soft); }
-.stock-tag.is-low { color: light-dark(#88520a, var(--amber)); background: var(--amber-soft); }
-.stock-tag.is-soon { color: light-dark(#6a4897, var(--violet)); background: var(--violet-soft); }
+.stock-tag.is-good { color: var(--green); background: var(--green-soft); }
+.stock-tag.is-out { color: var(--red); background: var(--red-soft); }
+.stock-tag.is-low { color: var(--low); background: var(--low-soft); }
+.stock-tag.is-soon { color: var(--amber); background: var(--amber-soft); }
 .stock-tag svg { display: none; }
-html[data-theme=dark] .stock-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0;
-  background: none;
-  color: var(--ink);
-}
-html[data-theme=dark] .stock-tag svg { display: block; flex: none; width: 15px; height: 15px; }
+html[data-theme=dark] .stock-tag { padding-inline: 4px; }
+html[data-theme=dark] .stock-tag svg { display: block; flex: none; width: 14px; height: 14px; }
 .stock-tools { display: flex; gap: 2px; align-items: center; }
 .stock-tools button {
   display: grid;
@@ -147,7 +142,7 @@ html[data-theme=dark] .stock-tag svg { display: block; flex: none; width: 15px; 
   color: var(--ink-soft);
 }
 .stock-tools button:hover, .stock-tools button[aria-expanded=true] {
-  color: var(--primary-dark);
+  color: var(--primary);
   background: var(--primary-soft);
   box-shadow: inset 0 0 0 1px var(--primary);
 }
