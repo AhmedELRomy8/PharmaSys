@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 256 256" width="256" height="256">
+ <title>PharmaSys</title>
+ <defs>
+ <g id="tile"><rect x="7" y="7" width="242" height="242" rx="57"/></g>
+ <linearGradient id="base" x1=".15" x2=".82" y2="1"><stop offset="0%" stop-color="#233e6b"/><stop offset="33%" stop-color="#11274e"/><stop offset="67%" stop-color="#091732"/><stop offset="100%" stop-color="#05112a"/></linearGradient>
+ <linearGradient id="shine" x1="0" x2=".2" y2="1"><stop stop-color="#7aa4d9" stop-opacity=".45"/><stop offset=".54" stop-color="#233e6b" stop-opacity=".1"/><stop offset="1" stop-color="#091732" stop-opacity="0"/></linearGradient>
+ <linearGradient id="edge" x1=".25" x2=".7" y2="1"><stop stop-color="#fff" stop-opacity=".55"/><stop offset=".4" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/></linearGradient>
+ <linearGradient id="bowl" x1=".3" x2=".55" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="50%" stop-color="#f0fbff"/><stop offset="100%" stop-color="#c7ecff"/></linearGradient>
+ <linearGradient id="aqua" x1=".5" x2=".5" y2="1"><stop offset="0%" stop-color="#87ffdb"/><stop offset="50%" stop-color="#32f4c8"/><stop offset="100%" stop-color="#0aafa9"/></linearGradient>
+ 
+ 
+ 
+ <mask id="space" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="white"/><path d="M100 91 C98 83 105 64 119 59 C125 57 130 58 137 53 C171 26 215 46 219 90 C223 131 191 155 145 168 C122 174 94 174 85 183 C82 187 85 191 91 194 C70 194 60 181 71 169 C84 155 117 154 149 142 C177 132 196 113 193 91 C191 70 170 60 149 72 C143 76 141 81 134 85 C124 92 104 96 100 91Z" stroke="black" fill="black" stroke-width="8.5" stroke-linejoin="round"/></mask>
+ </defs>
+ <use xlink:href="#tile" fill="url(#base)"/>
+ <use xlink:href="#tile" fill="url(#shine)"/>
+ <use xlink:href="#tile" fill="none" stroke="url(#edge)" stroke-width="2.5" transform="translate(2 2) scale(.984375)"/>
+ <g transform="translate(-2 -3) scale(1.015)">
+ <g mask="url(#space)">
+ <path fill="url(#bowl)" d="M40 107 H185 C182 132 157 148 135 153 C126 155 123 159 123 167 V187 Q123 198 143 201 L154 203 Q161 204 161 211 H64 Q64 204 71 203 L82 201 Q102 198 102 187 V167 C102 159 99 155 90 153 C64 147 44 130 40 107Z"/>
+ <path d="M42 108H183" stroke="white" stroke-width="6" stroke-linecap="round"/>
+ </g>
+ <path fill="url(#aqua)" d="M100 91 C98 83 105 64 119 59 C125 57 130 58 137 53 C171 26 215 46 219 90 C223 131 191 155 145 168 C122 174 94 174 85 183 C82 187 85 191 91 194 C70 194 60 181 71 169 C84 155 117 154 149 142 C177 132 196 113 193 91 C191 70 170 60 149 72 C143 76 141 81 134 85 C124 92 104 96 100 91Z"/>
+ <path fill="#0b2640" d="M111 80 Q115 70 125 70 Q122 80 111 80Z"/>
+ <path d="M102 90L95 100" stroke="#80ffdc" stroke-width="3.7" stroke-linecap="round"/>
+ </g>
+ </svg>

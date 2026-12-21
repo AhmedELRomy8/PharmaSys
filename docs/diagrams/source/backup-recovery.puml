@@ -1,0 +1,79 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam defaultFontColor #173248
+skinparam titleFontSize 20
+skinparam titleFontColor #12374D
+skinparam arrowColor #3B6175
+skinparam arrowFontColor #234860
+skinparam arrowFontSize 13
+skinparam roundcorner 12
+skinparam dpi 128
+skinparam padding 4
+skinparam packageStyle rectangle
+skinparam packageBorderColor #AAC1CC
+skinparam packageBackgroundColor #F7FAFC
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F1F9FC
+skinparam classBorderColor #376981
+skinparam classHeaderBackgroundColor #D6EEF0
+skinparam componentBackgroundColor #E4F4F2
+skinparam componentBorderColor #307573
+skinparam usecaseBackgroundColor #EAF4F9
+skinparam usecaseBorderColor #4B8098
+skinparam stateBackgroundColor #EAF4F9
+skinparam stateBorderColor #4B8098
+skinparam activityBackgroundColor #EBF7F5
+skinparam activityBorderColor #307573
+skinparam participantBackgroundColor #E4F4F2
+skinparam participantBorderColor #307573
+skinparam sequenceLifeLineBorderColor #779DAB
+skinparam sequenceGroupBodyBackgroundColor #FFFFFF
+skinparam sequenceGroupBackgroundColor #D9EBF3
+skinparam noteBackgroundColor #FFF5DC
+skinparam noteBorderColor #DCB760
+title PharmaSys   /   Backup and recovery paths
+
+start
+if (Connected computer?) then (yes)
+  :Use the main computer for backups;
+  stop
+endif
+:Check scheduled policy or request backup now;
+:Acquire backup lock and create SQLite snapshot;
+if (Snapshot passes checks?) then (yes)
+  if (Direct Google Drive?) then (yes)
+    :Encrypt snapshot as .psbackup;
+    :Keep latest encrypted emergency copy;
+    if (Authorized and connected?) then (yes)
+      :Upload and verify size and SHA-256;
+      if (Upload confirmed?) then (yes)
+        :Update upload status and apply retention;
+      else (no)
+        :Show failure and check local copy;
+      endif
+    else (no)
+      :Connect or retry later;
+    endif
+  else (offline only)
+    :Keep latest.sqlite3 in the chosen folder;
+  endif
+else (no)
+  :Report backup failure;
+  stop
+endif
+:For a recovery drill select a saved copy;
+if (Encrypted file?) then (yes)
+  if (Valid password and file integrity?) then (yes)
+    :Decrypt to a new SQLite file;
+  else (no)
+    :Stop without replacing working data;
+    stop
+  endif
+endif
+:Test on isolated data and verify invoices and stock;
+:Close app and preserve current data before replacement;
+stop
+@enduml

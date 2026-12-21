@@ -1,13 +1,13 @@
 # PharmaSys — Team Plan & Working Agreement
 
-> One team, one product, ten labs. This file is our single source of truth for **who does what, when, and how it shows on GitHub**.
+> The team agreement and sprint targets below record the original plan. [Release requirements](../requirements.md), [implementation evidence](../traceability.md) and the [report](../FINAL-REPORT.md) describe the current delivery.
 > See the [team roster](../../TEAM.md) for members and the [oral practice guide](ORAL-PRACTICE.md) for demonstrations.
 
 ---
 
 ## 1. The product in one paragraph
 
-The course plan covers barcode checkout, inventory, invoicing, shifts and reporting for the Damanhour University Hospital pharmacy scenario. The [delivered Windows workstation](../../README.md) runs offline with a local SQLite database. Hosted multi-workstation service and PostgreSQL deployment are longer-term design goals.
+The course plan covers barcode checkout, inventory, invoicing, shifts and reporting for the Damanhour University Hospital pharmacy scenario. The [Windows workstation](../../README.md) runs offline on one computer. Additional counters can share a main computer’s SQLite database over the LAN. Hosted multi-workstation service and PostgreSQL deployment are longer-term design goals.
 
 The React and TypeScript interface calls a FastAPI backend. Electron and PyInstaller package both for Windows. The [course report](../FINAL-REPORT.md) records the delivered scope and open acceptance checks.
 
@@ -19,7 +19,7 @@ The React and TypeScript interface calls a FastAPI backend. Electron and PyInsta
 | Ali Mahmoud | @AliMahmoud25845 | QA Lead | test strategy, pytest infrastructure, coverage, CI quality gates |
 | Abdelrahman Mahmoud | @AbdelrahmanMahmoud312005 | Architect | diagrams, ADRs, package structure, design consistency |
 
-Doc Lead rotates per sprint (see §6). With 3 people and 5 lab roles, some members hold two roles — that is expected.
+Doc Lead rotates per sprint (see section 6). With 3 people and 5 lab roles, some members hold two roles — that is expected.
 
 ## 3. Ground rules (non-negotiable)
 
@@ -40,7 +40,7 @@ Doc Lead rotates per sprint (see §6). With 3 people and 5 lab roles, some membe
 9. **Honesty rule:** if you cannot finish your story in a sprint, say it in the weekly meeting and re-assign it visibly in this file. Silently dropping work breaks the team grade, not just yours.
 10. **Shared-computer collaboration:** all three members may develop and publish from the same computer and environment. Each member uses their own authorized GitHub identity for their actual commits and PRs; never fabricate authorship, timestamps, reviews, or contributions. AI assistance must be disclosed where required, and every author must be able to explain and change their contribution.
 
-## 4. Story ownership — 27 user stories, 9 per member
+## 4. Story ownership · 27 original stories and six extensions
 
 The owner coordinates requirements, design, implementation, tests and documentation for the story. Rotate implementation and review across layers using the [team practice guide](ORAL-PRACTICE.md). These assignments describe planned responsibilities. Actual work is recorded in commits, review notes and demonstrations.
 
@@ -50,7 +50,7 @@ The owner coordinates requirements, design, implementation, tests and documentat
 | US-02 Role-based access control | [#2](https://github.com/AhmedELRomy8/PharmaSys/issues/2) | Must | Ali | S3 |
 | US-03 Add medicines | [#3](https://github.com/AhmedELRomy8/PharmaSys/issues/3) | Must | Abdelrahman | S3 |
 | US-04 Update medicines | [#4](https://github.com/AhmedELRomy8/PharmaSys/issues/4) | Should | Ahmed | S5 |
-| US-05 Delete medicines (admin only) | [#5](https://github.com/AhmedELRomy8/PharmaSys/issues/5) | Should | Ali | S4 |
+| US-05 Discontinue and restore medicines (stock editor) | [#5](https://github.com/AhmedELRomy8/PharmaSys/issues/5) | Should | Ali | S4 |
 | US-06 Search medicines | [#6](https://github.com/AhmedELRomy8/PharmaSys/issues/6) | Must | Abdelrahman | S3 |
 | US-07 Scan barcodes → POS cart | [#7](https://github.com/AhmedELRomy8/PharmaSys/issues/7) | Must | Ahmed | S3 |
 | US-08 Calculate bills | [#8](https://github.com/AhmedELRomy8/PharmaSys/issues/8) | Must | Ali | S3 |
@@ -61,12 +61,12 @@ The owner coordinates requirements, design, implementation, tests and documentat
 | US-13 Generate sales reports | [#13](https://github.com/AhmedELRomy8/PharmaSys/issues/13) | Should | Ahmed | S5 |
 | US-14 View staff working hours | [#14](https://github.com/AhmedELRomy8/PharmaSys/issues/14) | Should | Ali | S5 |
 | US-15 Manage staff accounts | [#26](https://github.com/AhmedELRomy8/PharmaSys/issues/26) | Should | Ahmed | S5 |
-| US-16 Admin dashboard | [#28](https://github.com/AhmedELRomy8/PharmaSys/issues/28) | Should | Abdelrahman | S5 |
+| US-16 Dashboard access | [#28](https://github.com/AhmedELRomy8/PharmaSys/issues/28) | Should | Abdelrahman | S5 |
 | US-17 Camera barcode scanning | [#31](https://github.com/AhmedELRomy8/PharmaSys/issues/31) | Could | Abdelrahman | S6 |
 | US-18 Sales refund | [#27](https://github.com/AhmedELRomy8/PharmaSys/issues/27) | Could | Ali | S6 |
 | US-19 Generate & print barcode labels | [#29](https://github.com/AhmedELRomy8/PharmaSys/issues/29) | Should | Ahmed | S6 |
-| US-20 Device hub (scanner & printer auto-detection) | [#30](https://github.com/AhmedELRomy8/PharmaSys/issues/30) | Could | Ali | S7 |
-| US-21 Desktop installer (setup.exe) | [#34](https://github.com/AhmedELRomy8/PharmaSys/issues/34) | Should | Abdelrahman | S7–S8 |
+| US-20 Device selection and discovery target | [#30](https://github.com/AhmedELRomy8/PharmaSys/issues/30) | Could | Ali | S7 |
+| US-21 Desktop installer (PharmaSys-Setup.exe) | [#34](https://github.com/AhmedELRomy8/PharmaSys/issues/34) | Should | Abdelrahman | S7–S8 |
 | US-22 Interaction warnings | [#33](https://github.com/AhmedELRomy8/PharmaSys/issues/33) | Could | Ali | S6 |
 | US-23 Generic alternatives | [#37](https://github.com/AhmedELRomy8/PharmaSys/issues/37) | Could | Abdelrahman | S6 |
 | US-24 Digital receipts | [#32](https://github.com/AhmedELRomy8/PharmaSys/issues/32) | Could | Ahmed | S7 |
@@ -89,9 +89,13 @@ The six additional stories cover pharmacy workflows added during implementation.
 | US-32 | [#52 Forecast stock depletion from counter withdrawals](https://github.com/AhmedELRomy8/PharmaSys/issues/52) | Ali |
 | US-33 | [#53 Print treasury movements and itemized operating reports](https://github.com/AhmedELRomy8/PharmaSys/issues/53) | Ali |
 
+### Additional documented scope
+
+Each member has nine original assignments and two extensions. [US-34 through US-38](../requirements.md#us-34) document LAN pairing, supplier settlements, shared receipts, safe movements and direct Drive backups. These five entries are local documentation and carry no new team assignments.
+
 ## 5. Docs, diagrams, ADRs, tests and CI — who authors what
 
-Authorship of documentation is contribution too — it rotates.
+The table records the planned rotation. ADR-001 and ADR-002 are the recorded decisions. ADR-003 through ADR-006 and the v1.0.0 tag remain planning entries. The current delivery is v0.2.9. The [Windows workflow](../../.github/workflows/windows.yml) runs on pushes to main and abdo or by manual dispatch.
 
 | Deliverable | Author | Reviewer(s) | Sprint |
 |---|---|---|---|
@@ -101,12 +105,12 @@ Authorship of documentation is contribution too — it rotates.
 | Labels + assignees on the existing 14 issues | issue owner | — | S0 |
 | `docs/requirements.md` | Ahmed | Ali **and** Abdelrahman (2 approvals) | S1 |
 | Gherkin comments on the top-5 stories (US-01, 03, 07, 08, 10) | story owners | — | S1 |
-| `docs/use-cases/UC-login.md` / `UC-add-medicine.md` / `UC-calculate-bill.md` | Ahmed / Abdelrahman / Ali | rotation | S1 |
-| `docs/diagrams/use-case.puml` (assembled) | Abdelrahman | Ahmed | S1 |
-| `docs/diagrams/class.puml` | Abdelrahman | Ahmed | S2 |
-| `docs/diagrams/sequence-sale.puml` + `state-sale.puml` | Ahmed | Ali | S2 |
-| `docs/diagrams/sequence-add-medicine.puml` | Abdelrahman | Ali | S2 |
-| `docs/diagrams/component.puml` | Abdelrahman | Ali | S2 |
+| [Use-case catalog](../use-cases.md) · login, product registration and billing | Ahmed / Abdelrahman / Ali | rotation | S1 |
+| [Use cases](../diagrams/source/use-case.puml) | Abdelrahman | Ahmed | S1 |
+| [Domain classes](../diagrams/source/domain-classes.puml) | Abdelrahman | Ahmed | S2 |
+| [Sale sequence](../diagrams/source/sequence-sale.puml) and [lifecycle](../diagrams/source/state-sale.puml) | Ahmed | Ali | S2 |
+| [Add product](../diagrams/source/sequence-add-medicine.puml) | Abdelrahman | Ali | S2 |
+| [Components](../diagrams/source/component-architecture.puml) | Abdelrahman | Ali | S2 |
 | ADR-001 Layered architecture | Abdelrahman | Ahmed | S2 |
 | ADR-002 Technology stack | Ali | Ahmed | S2 |
 | ADR-003 Authentication strategy (JWT + bcrypt + roles) | Ahmed | Ali | S3 |
@@ -117,7 +121,7 @@ Authorship of documentation is contribution too — it rotates.
 | pytest infrastructure (conftest, fixtures, coverage config) | Ali | Ahmed | S5 |
 | Tests for each story's Gherkin scenarios | story owner | rotation | S5–S6 |
 | Seed script — realistic demo data (Egyptian medicines) | Ahmed | Ali | S4 |
-| CI workflow (ruff lint + pytest on every PR) | Ali | Ahmed | S7 |
+| CI workflow (original lint and PR test target) | Ali | Ahmed | S7 |
 | ADR-005 Device access strategy (WebHID / WebUSB + keyboard fallback) | Ali | Abdelrahman | S7 |
 | ADR-006 Desktop packaging (Electron + PyInstaller vs alternatives) | Abdelrahman | Ahmed | S7 |
 | Desktop build + installer (US-21) | Abdelrahman | Ahmed | S7–S8 |
@@ -126,7 +130,7 @@ Authorship of documentation is contribution too — it rotates.
 
 ## 6. Sprint calendar
 
-Dates are approximate — adjust together when the real lab schedule differs, but never let this table go stale.
+The dates below are planning estimates. Consult the linked issues and release evidence for completion.
 
 | Sprint | Dates (approx) | Lab focus | Milestones |
 |---|---|---|---|
@@ -144,13 +148,13 @@ Dates are approximate — adjust together when the real lab schedule differs, bu
 
 The lab grades 20% on **individual git history + oral questions**. The TA reads these signals on GitHub:
 
-| Signal on GitHub | How this plan guarantees it |
+| Signal on GitHub | Planned evidence |
 |---|---|
 | Commits per account (Insights → Contributors) | every member publishes meaningful work from their own authorized GitHub identity; the whole team may use the same computer and development environment |
 | PRs opened & merged | ~13–14 merged PRs per member across the semester |
 | Reviews given (approvals) | the rotation gives every member roughly one review per week |
 | Issues authored / assigned / commented | the original 14 are already split 5/5/4 by author; the new 7 are created by their owners; Gherkin comments come from owners |
 | Project board activity | each member moves their own cards through the columns |
-| Balanced authorship | 7 stories each, plus rotating docs/diagram/ADR/test/CI authorship (§5) |
+| Balanced authorship | 9 original stories and 2 extensions each, plus rotating docs/diagram/ADR/test/CI authorship (section 5) |
 
 **About AI tools:** the course allows them, but every member must understand every line they merge — the instructors may ask for line-by-line explanation, live refactoring, or re-creation of deleted code. That is why rule 5 forces a verbal walkthrough on every PR, and why each personal playbook ends with oral-exam prep questions. **If you cannot explain it, do not merge it.**

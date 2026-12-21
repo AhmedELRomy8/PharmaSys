@@ -1,103 +1,239 @@
-# Use Case Specifications — PharmaSys
+# Use cases · PharmaSys
 
-**Course:** Software Engineering — Practical Lab 03: Modelling I  
-**Faculty:** Faculty of Computers and Information, Damanhour University  
-**Supervisor:** Prof. Dr. Amr Abohany  
-**Author:** Abdelrahman Mahmoud Ali (@AbdelrahmanMahmoud312005) — System Architect  
-**Project:** PharmaSys — SaaS Pharmacy Management Platform  
+The actors are the people who perform each task. Permissions determine which tasks a signed-in user can perform. The [use-case diagram](diagrams/exports/use-case.png) groups the delivered tasks by workspace. The [traceability matrix](traceability.md) links each requirement to code and verification.
 
----
+## UC-03 at the counter
 
-## 1. Overview of System Use Cases
+**Goal** · Complete a sale and give the customer an itemized receipt. The primary actor is an operator with POS access. A customer account is required for credit. An administrator can apply a fixed discount.
 
-The use case model captures the interactions between hospital actors and **PharmaSys**. The system prioritizes the **POS Counter Checkout** as the default operational workflow.
+**Starting conditions** · The operator has signed in and can reach the API. A keyboard or scanner is sufficient. An open shift determines where cash is recorded. A printer is optional.
 
-### Visual Model
-The complete Use Case Diagram is maintained as code in [`docs/diagrams/source/use-case.puml`](diagrams/source/use-case.puml) and exported as [`docs/diagrams/exports/use-case.png`](diagrams/exports/use-case.png).
+1. Search by name or submit a barcode (UC-02). Select a selling unit for a divisible pack.
+2. The interface checks expiry and the remaining balance across all cart lines (UC-04). Repeating the same product and unit increases that line.
+3. Optionally select an account or enter walk-in details. The cart shows the subtotal, administrator discount (UC-06), configured tax and amount due.
+4. Keep the walk-in account or pick a customer. Enter the amount received in the payment panel. Press F10 to submit. An in-store account can carry any shortfall.
+5. Confirm. The API verifies the customer, prices, pack factors, expiry, quantities and tender. It saves the invoice, line snapshots, stock changes and any initial credit collection in one transaction (UC-05).
+6. The client receives the saved invoice, clears the cart and opens the receipt. It prints automatically if enabled or on request (UC-08).
 
-![PharmaSys Use Case Diagram](diagrams/exports/use-case.png)
+**Result** · The sale has an invoice number. Reports use the saved values. A cash sale goes to the operator’s active drawer or directly to the safe outside a shift. A card transaction is recorded separately. An account sale carries the outstanding balance.
 
----
+| Alternative | Expected result |
+| --- | --- |
+| Multiple matches or unknown barcode | Choose a result or retry the search. No arbitrary product is added. |
+| Expired or depleted item | Leave it out of the cart. Offer matching inventory for review where available (UC-29). |
+| Cash shortfall | Keep cash confirmation disabled. A direct underpayment request returns 422. Pick a registered account to defer payment in store. |
+| Price or pack changed | Reject stale expectations with 409. Select the product again. |
+| Stock changes during save | Roll back all stock updates and invoice writes. The cart remains available for correction. |
+| Connection lost after submitting | Check the original invoice before repeating a walk-in sale. Matching account checkouts can reuse a checkout key. |
+| Printer fails after commit | Keep the saved invoice. Retry printing without submitting another sale. |
+| Customer returns later | Preview a new voucher against the original lines (UC-17). An already closed shift remains closed. |
 
-## 2. Fully-Dressed Use Case: UC-03 Process Sale at POS
+[Sale sequence](diagrams/exports/sequence-sale.png) · [Checkout states](diagrams/exports/state-sale.png) · [Return sequence](diagrams/exports/sequence-return.png)
 
-| Field | Specification Details |
-|:---|:---|
-| **Use Case ID** | **UC-03** (Traceable to **US-07**, **US-08**, **US-10**) |
-| **Use Case Name** | **Process Sale at POS (Counter Checkout & Invoicing)** |
-| **Scope** | PharmaSys Application — Damanhour University Hospital Pharmacy Counter |
-| **Level** | User-Goal Level (Primary Business Transaction) |
-| **Primary Actor** | **Staff / Cashier (Counter Pharmacist)** |
-| **Supporting Actors** | **Pharmacy Admin** (authorization on discounts), **Hardware Devices** (Barcode Scanner & Thermal Printer) |
-| **Stakeholders & Interests** | 1. **Patient / Customer:** Wants rapid counter service, verified unexpired medications, and an itemized printed invoice for medical insurance.<br>2. **Cashier / Pharmacist:** Wants an auto-focused barcode input, automatic total calculation, and zero manual math errors.<br>3. **Pharmacy Admin:** Wants guaranteed atomic stock decrements, cash drawer auditing, and accurate revenue logs. |
-| **Preconditions** | 1. Cashier is successfully authenticated with role `STAFF` or `ADMIN`.<br>2. An active `Shift` is open with logged starting cash.<br>3. Hardware USB barcode scanner is connected and recognized (keyboard emulation or WebHID).<br>4. POS screen is loaded with the barcode input field automatically focused. |
-| **Postconditions** | 1. A new `Sale` record is created in the database with status `PAID`.<br>2. `SaleItem` records are generated linking each medicine, sold quantity, and snapshotted unit price.<br>3. `Medicine.stockQuantity` for each sold item decrements atomically.<br>4. A unique, sequentially generated invoice number (e.g., `INV-2026-00042`) is issued.<br>5. A formatted receipt is dispatched to the thermal printer (80mm) or A4 print modal.<br>6. Shift cash balance is incremented by the net sale amount. |
-| **Trigger** | Cashier scans the barcode of the first medicine presented by the customer, or types a search query. |
+## Receiving and replenishment
 
----
+**UC-18 and UC-19** · An operator with purchasing access chooses an active supplier and warehouse. The optional draft (UC-24) suggests whole-pack shortfalls. The operator enters the supplier reference, invoice date, quantities, pharmacy price or discount, per-pack VAT, retail price, expiry month and actual payment.
 
-### Main Success Scenario (Basic Flow)
+Confirming the purchase creates the invoice, supplier entry and reserve lots together. A repeated supplier reference is rejected. Moving stock to the counter is a separate transaction. The system rejects expired lots, over-transfers and conflicting counter expiries. The original reserve balance remains available if a transfer fails. See [purchase activity](diagrams/exports/activity-purchase.png).
 
-1. **Scan Medicine:** The cashier scans the manufacturer barcode on the medicine package using the USB scanner.
-2. **Catalog Validation (`<<include>> UC-04`):** The system queries the catalog by barcode, retrieves medicine details, verifies that `stockQuantity > 0`, and confirms `expiryDate > today`.
-3. **Cart Addition:** The system adds the item to the active cart with quantity `1`, computes `lineTotal = quantity * unitPrice`, sounds an affirmative beep, and re-focuses the barcode input.
-4. **Repeat for Items:** The cashier repeats Step 1 for all customer medications. If a barcode is scanned again, the system increments the existing line's quantity.
-5. **Review Bill:** The cashier reviews the cart summary. The system automatically computes `subtotal`, applicable taxes, and `netTotal`.
-6. **Customer Linking (Optional):** The cashier inputs the customer's name and mobile number for prescription tracking.
-7. **Payment Selection:** The cashier selects the payment method (Cash or Card). For cash payments, the cashier inputs the amount tendered; the system computes and displays the required change.
-8. **Finalize Sale (`<<include>> UC-05`):** The cashier confirms the sale (or presses shortcut `F2`). The system starts an atomic database transaction:
-   - Sets sale status to `PAID`.
-   - Decrements `Medicine.stockQuantity` for all items.
-   - Commits the transaction.
-9. **Receipt Dispatch:** The system opens the printable invoice modal and dispatches ESC/POS print commands to the 80mm thermal receipt printer.
-10. **Cart Reset:** The system clears the cart and returns the cursor to the auto-focused barcode input, ready for the next patient.
+## Returns and balances
 
----
+**UC-17** · The operator needs POS and customer-return access, or purchasing and supplier-return access. Select the original invoice and remaining quantities. Preview the total before confirmation. For a sale, identify stock actually returned to the counter. For a supplier return, identify eligible warehouse and matching counter quantities.
 
-### Extensions (Alternative & Exception Flows)
+The system checks the amounts again and records a voucher and its lines. A credit return first reduces the original invoice debt and refunds excess cash. A supplier return can reduce the supplier account or record cash or card reimbursement. Repeating a matching request ID returns the existing voucher. Changed details with the same ID are rejected.
 
-* **2a. Unrecognized Barcode Scanned:**
-  - 1. System detects the barcode is not in the database.
-  - 2. System flashes a red warning banner: *"Medicine not registered in catalog"*.
-  - 3. Cart remains unaltered; cashier can perform a manual text search or register the medicine.
+## Catalog and reverse lookup
 
-* **2b. Expired Medicine Detected:**
-  - 1. System determines `expiryDate <= today`.
-  - 2. System immediately blocks addition, displays a critical red alert: *"BLOCKED: Medication is expired (Expiry Date: YYYY-MM-DD)"*, and sounds a warning tone.
-  - 3. Item is excluded from the cart to protect patient health.
+Each ID below has a stable link. UC-07, UC-14, UC-30 and UC-31 describe proposed workflows. UC-14 belongs only to the original hosted design. UC-32 has partial hardware coverage.
 
-* **2c. Out-of-Stock Medicine Scanned:**
-  - 1. System determines `stockQuantity == 0`.
-  - 2. System rejects addition and alerts: *"BLOCKED: Zero stock available"*.
-  - 3. System offers a quick action: *"Find Generic Alternative"* (Extension to UC-02).
+### UC-01
 
-* **4a. Quantity Adjustment:**
-  - 1. Cashier manually edits the quantity field on a cart line or clicks `+` / `-`.
-  - 2. If requested quantity exceeds `stockQuantity`, system sets quantity to available stock and alerts the cashier.
+**Sign in and check access** · [US-01](requirements.md#us-01) · [US-02](requirements.md#us-02)
 
-* **5a. Manager Discount Requested (`<<extend>> UC-06`):**
-  - 1. Cashier attempts to apply a special discount percentage.
-  - 2. System prompts for Admin credentials.
-  - 3. Admin enters password/PIN; system validates `ADMIN` permissions.
-  - 4. Discount amount is subtracted, and `netTotal` recalculates.
+Enter credentials, reload the current account and choose the first permitted workspace.
 
-* **5b. Drug-to-Drug Interaction Flagged (`<<extend>> UC-07`):**
-  - 1. System cross-references active ingredients of cart items and detects a severe interaction.
-  - 2. System renders an emergency alert banner displaying the risk (e.g., *"Warfarin + Aspirin: High bleeding risk"*).
-  - 3. Cashier must check *"Acknowledge & Proceed"* before payment button is enabled.
+### UC-02
 
-* **7a. Insufficient Cash Tendered:**
-  - 1. Cashier enters an amount less than `netTotal`.
-  - 2. System keeps the "Confirm Sale" button disabled and displays remaining balance needed.
+**Find a product** · [US-06](requirements.md#us-06) · [US-07](requirements.md#us-07)
 
-* **8a. Database Transaction / Printer Hardware Failure:**
-  - 1. If power drops or database connection fails during commit, the transaction is rolled back completely (`ROLLBACK`).
-  - 2. Stock levels remain untouched.
-  - 3. System logs the error and displays an error dialog: *"Transaction failed — no stock was decremented"*.
+Use the active catalog, barcode, supplier lookup or reference search in the appropriate screen.
 
----
+### UC-03
 
-### Special Requirements & Quality Attributes
-1. **Ergonomic Speed:** Barcode lookup and cart line insertion must complete in **$\le 500 \text{ ms}$**.
-2. **Zero-Mouse Checkout:** The entire checkout process (Scan $\to$ F2 Payment $\to$ Enter Confirm $\to$ Print) can be operated exclusively via keyboard shortcuts.
-3. **Audit Trail:** Every completed sale records the exact timestamp, `cashier_id`, and `shift_id`.
+**Complete a sale** · [US-07](requirements.md#us-07) · [US-08](requirements.md#us-08) · [US-09](requirements.md#us-09) · [US-10](requirements.md#us-10)
+
+Build a local cart, collect payment or record credit and display the saved invoice.
+
+### UC-04
+
+**Validate availability** · [US-07](requirements.md#us-07) · [US-10](requirements.md#us-10)
+
+Check activity, price, units, expiry and the total quantity across lines.
+
+### UC-05
+
+**Save sale and reduce stock** · [US-10](requirements.md#us-10)
+
+Recheck the balances and commit all lines with their stock changes.
+
+### UC-06
+
+**Apply an admin discount** · [US-08](requirements.md#us-08)
+
+Deduct an EGP amount before configured tax.
+
+### UC-07
+
+**Interaction warning** · [US-22](requirements.md#us-22)
+
+Planned clinical review and acknowledgment flow.
+
+### UC-08
+
+**Print receipts and labels** · [US-10](requirements.md#us-10) · [US-19](requirements.md#us-19) · [US-36](requirements.md#us-36)
+
+Preview a receipt or generate Code 128 product labels on a sheet or roll.
+
+### UC-09
+
+**Work a shift** · [US-11](requirements.md#us-11) · [US-14](requirements.md#us-14) · [US-25](requirements.md#us-25)
+
+Start with a float, count and close, inspect elapsed or cumulative time.
+
+### UC-10
+
+**Maintain inventory** · [US-03](requirements.md#us-03) · [US-04](requirements.md#us-04) · [US-05](requirements.md#us-05)
+
+Create, edit, discontinue and restore products with inventory management permission.
+
+### UC-11
+
+**Review inventory alerts** · [US-12](requirements.md#us-12) · [US-16](requirements.md#us-16)
+
+Inspect stock, expiry and low-stock indicators.
+
+### UC-12
+
+**Report on operations** · [US-13](requirements.md#us-13) · [US-33](requirements.md#us-33)
+
+Filter by local dates, print authorized tables or export sales CSV.
+
+### UC-13
+
+**Manage the team** · [US-02](requirements.md#us-02) · [US-15](requirements.md#us-15)
+
+List accounts, change access or disable an account without removing history.
+
+### UC-14
+
+**Manage tenants** · [Hosted proposal](requirements-lab02.md)
+
+Hosted administration was proposed in Lab 02 and remains outside desktop scope.
+
+### UC-15
+
+**Install and initialize** · [US-21](requirements.md#us-21) · [US-31](requirements.md#us-31)
+
+Verify device activation, choose station role and bootstrap an empty database.
+
+### UC-16
+
+**Review today's overview** · [US-16](requirements.md#us-16)
+
+Inspect net revenue, alerts, recent invoices and the top five products.
+
+### UC-17
+
+**Return a sale or purchase** · [US-18](requirements.md#us-18) · [US-28](requirements.md#us-28)
+
+Preview and post a full or partial voucher tied to the original invoice.
+
+### UC-18
+
+**Receive a purchase** · [US-28](requirements.md#us-28)
+
+Choose supplier and warehouse, enter lot details and post the actual amount paid.
+
+### UC-19
+
+**Replenish the counter** · [US-28](requirements.md#us-28)
+
+Move available whole packs while retaining a single counter expiry.
+
+### UC-20
+
+**Count stock** · [US-29](requirements.md#us-29)
+
+Compare counter or warehouse counts against the expected balance and log adjustments.
+
+### UC-21
+
+**Manage customer credit** · [US-09](requirements.md#us-09) · [US-30](requirements.md#us-30)
+
+Capture walk-in details or select an account, collect against an invoice and review balances.
+
+### UC-22
+
+**Back up and recover** · [US-31](requirements.md#us-31) · [US-38](requirements.md#us-38)
+
+Create, verify and recover a local snapshot or an encrypted Drive copy.
+
+### UC-23
+
+**Estimate stock depletion** · [US-32](requirements.md#us-32)
+
+Estimate counter demand from complete trading days and show insufficient history.
+
+### UC-24
+
+**Draft a purchase order** · [US-26](requirements.md#us-26)
+
+Review shortages, edit quantities, export CSV and transfer selected lines to an invoice.
+
+### UC-25
+
+**Reconcile the treasury** · [US-25](requirements.md#us-25) · [US-33](requirements.md#us-33) · [US-37](requirements.md#us-37)
+
+Record safe movements, inspect drawer differences and review a closed handover.
+
+### UC-26
+
+**Pair a workstation** · [US-34](requirements.md#us-34)
+
+Export a connection file on the host and import it on a connected computer.
+
+### UC-27
+
+**Settle a supplier account** · [US-35](requirements.md#us-35)
+
+Post an opening amount, pay a debt or collect a credit and check the statement.
+
+### UC-28
+
+**Configure the workstation** · [US-27](requirements.md#us-27) · [US-36](requirements.md#us-36)
+
+Choose local preferences and, as an administrator, edit the shared receipt template.
+
+### UC-29
+
+**Review available alternatives** · [US-07](requirements.md#us-07) · [US-23](requirements.md#us-23)
+
+Compare the full recorded composition and inspect missing formulation details.
+
+### UC-30
+
+**Scan with a camera** · [US-17](requirements.md#us-17)
+
+Planned alternative to the keyboard scanner.
+
+### UC-31
+
+**Deliver an e-receipt** · [US-24](requirements.md#us-24)
+
+Planned customer-facing receipt delivery.
+
+### UC-32
+
+**Select devices** · [US-19](requirements.md#us-19) · [US-20](requirements.md#us-20)
+
+Choose installed printer queues and use keyboard input. App-wide WebHID pairing is pending.

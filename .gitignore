@@ -46,3 +46,17 @@ yarn-debug.log*
 .idea/
 Thumbs.db
 .DS_Store
+
+# The publisher keeps the issuer, vouchers and signing material offline.
+/tools/licensing/*
+!/tools/licensing/test_backups.py
+*KeyGen*.exe
+*.pfx
+*.p12
+*.key
+*.pem
+workstation.json
+*.sqlite
+*.db-wal
+*.db-shm
+!/tools/licensing/test-installer.ps1

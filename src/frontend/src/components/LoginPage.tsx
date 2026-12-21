@@ -1,6 +1,7 @@
+import { AuthBrand } from "./AuthBrand";
 import { t } from "../i18n";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Eye, EyeOff, ShieldCheck, Stethoscope } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { login, saveToken } from "../api";
 import type { User } from "../types";
 
@@ -34,24 +35,11 @@ export default function LoginPage({ onSignedIn }: LoginPageProps) {
   return (
     <main className="login-page">
       <section className="login-card" aria-labelledby="login-title">
-        <div className="login-brand">
-          <div className="brand-lockup">
-            <span className="brand-mark" aria-hidden="true"><span /></span>
-            <span>PharmaSys</span>
-          </div>
-          <div className="login-illustration" aria-hidden="true">
-            <div className="illustration-cross"><span /></div>
-            <div className="illustration-line line-one" />
-            <div className="illustration-line line-two" />
-            <div className="illustration-line line-three" />
-            <div className="illustration-chip"><Stethoscope size={18} /> {t("Hospital pharmacy")}</div>
-          </div>
-          <div className="login-brand-copy">
-            <p className="eyebrow">{t("Damanhour University Hospital")}</p>
-            <h1>{t("Care starts with a smoother counter.")}</h1>
-            <p>{t("One clear workspace for safe checkout, trusted stock, and the people who care for patients.")}</p>
-          </div>
-        </div>
+        <AuthBrand>
+          <p className="eyebrow">{t("Damanhour University Hospital")}</p>
+          <h1>{t("Care starts with a smoother counter.")}</h1>
+          <p>{t("One clear workspace for safe checkout, trusted stock, and the people who care for patients.")}</p>
+        </AuthBrand>
 
         <div className="login-form-wrap">
           <div className="login-form-heading">

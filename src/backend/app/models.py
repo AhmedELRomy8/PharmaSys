@@ -72,6 +72,8 @@ class Sale(Base):
     customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), index=True)
     balance_due: Mapped[Decimal] = mapped_column(Numeric(12, 2), server_default="0")
     customer_phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    delivery_address: Mapped[str | None] = mapped_column(String(300))
+    delivery_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), server_default="0")
     payment_method: Mapped[str] = mapped_column(String(20))
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     tax: Mapped[Decimal] = mapped_column(Numeric(12, 2))
@@ -124,7 +126,7 @@ class SaleItem(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"), index=True)
-    medicine_id: Mapped[int] = mapped_column(ForeignKey("medicines.id"))
+    medicine_id: Mapped[int | None] = mapped_column(ForeignKey("medicines.id"))
     medicine_name: Mapped[str] = mapped_column(String(180))
     barcode: Mapped[str] = mapped_column(String(80))
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))

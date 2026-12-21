@@ -1,17 +1,20 @@
-# تدريب الفريق على المناقشة
+# Project discussion guide
 
-التدريب ده يتعمل على قاعدة بيانات تجريبية. كل واحد من أحمد وعلي وعبد الرحمن يمرّ بالمحطات التلاتة. في كل محطة واحد ينفّذ، واحد يتتبّع الطلب من الشاشة لقاعدة البيانات، وواحد يختبر حالة فشل. بدّلوا الأدوار بعد كل محطة. الأسماء هنا توزيع مقترح للتدريب، وكل واحد يسجّل التغيير أو المراجعة اللي عملها بنفسه.
+Use an isolated database. Begin with the [five-step sale](../../README.md#try-a-sale), then follow the same invoice through stock, account and treasury records. Each presenter should be able to identify the relevant file and explain one failure case.
 
-| المحطة | ينفّذ | يتتبّع | يختبر |
-|---|---|---|---|
-| إنشاء حساب وتسجيل الدخول وصلاحيات الموظف | أحمد | علي | عبد الرحمن |
-| وردية وبيع وتحصيل الكاش | علي | عبد الرحمن | أحمد |
-| إضافة صنف وطباعة باركود ومراجعة التقرير | عبد الرحمن | أحمد | علي |
+| Question | Demonstration and reasoning |
+| --- | --- |
+| Why separate warehouse stock and counter stock? | Receive ten packs into a warehouse. Transfer two. Eight remain in reserve. Only the two at the counter can be sold. A transfer changes location without creating supplier debt. |
+| How can one pack support three selling units? | A pack with two strips of ten represents twenty pieces. Selling one strip and one piece leaves nine. Show the conversion in [package units](../../src/backend/app/services/package_units.py). |
+| What if two cashiers sell the last box? | Walk through the transaction in [SaleRepository](../../src/backend/app/repositories/sale_repository.py). The write checks stock again. Explain why an earlier search result is insufficient. |
+| Why can an invoice total differ from cash received? | Show the EGP 100 sale with 30 paid. Show the remaining 70 in Customers, collect 20, then verify 50 is still owed. |
+| What if the receipt printer fails? | Reprint the committed invoice and verify the stock did not decrease twice. |
+| What if the customer returns an unpaid item? | Review the original invoice and prior return quantities. Show how a return reduces debt before any cash refund. |
+| What is a shift? | Start with 20, receive 50 for a 42 sale and give 8 change. The expected drawer contains 62. Count 60 to demonstrate a variance of minus 2. |
+| Why can the installer verify a license offline? | Explain the [publisher and verifier roles](../../README.md#how-the-key-generator-works). Show the verification call and product/device checks. Keep all private material off screen. |
+| What is the difference between pairing and Drive? | Two counters share the host's live database. An encrypted snapshot supports later recovery. A disconnected host prevents new shared sales. |
+| What remains unverified? | Read the [acceptance checklist](../FINAL-REPORT.md#manual-acceptance-checklist) and distinguish software tests, real hardware trials and stakeholder acceptance. |
 
-**الحساب.** ابدأ من شاشة الإعداد، وافتح طلب `POST /api/setup/admin`. ورّي صاحبك فين كلمة السر بتتحوّل لـhash وفين الخادم بيرفض إنشاء أول مدير مرة تانية. اعمل تسجيل خروج وادخل كموظف. جرّب تشرح إزاي الخادم بيتأكد من الصلاحية حتى لو حد استدعى مسار الإدارة مباشرة. اختار اختبار من [اختبارات الدخول](../../src/backend/tests/test_auth_service.py) وغيّر شرط الحساب الموقوف محليًا، ثم رجّعه بعد ما تشوف أثره.
+## Evidence to have open
 
-**البيع.** افتح وردية برصيد 20، وبيع صنف سعره 5 واقبض 10. قبل ما تبص على الشاشة، احسب الباقي ورصيد الدرج. تتبّع `POST /api/sales`، واشرح ليه الخادم بيقرأ السعر من الكتالوج وليه خصم المخزون وحفظ الفاتورة لازم ينجحوا سوا. جرّب تطلب أكتر من الرصيد وراجع المخزون. افتح [كود حفظ البيع](../../src/backend/app/repositories/sale_repository.py) واشرح شرط تحديث الرصيد سطر بسطر.
-
-**المخزون والتقرير.** أضف صنف من غير باركود بتكلفة 2 وسعر 5. اقرأ الباركود من معاينة الملصق وابحث بيه في نقطة البيع. بيع وحدة وبعدها عدّل تكلفة الصنف إلى 4. فسّر ليه ربح الفاتورة الأولى يفضل 3. حدّد العمود اللي حافظ تكلفة وقت البيع في [رسم قاعدة البيانات](../diagrams/database.md)، وبعدها جرّب نفس السيناريو بتكلفة غير مسجلة واشرح رقم تغطية الربح في التقرير.
-
-في الجولة التانية، كل عضو يختار محطة بدأها زميله. يكتب تعديل صغير من الشاشة للـAPI، يختار اختبار يثبت السلوك قبل وبعد التعديل، ويشرح القرار في الـPR. [دليل تشغيل التطبيق ومسارات الطلبات](../APP-WALKTHROUGH.md)
+[UML gallery](../diagrams/README.md) · [Schema](../diagrams/database.md) · [API](../api.md) · [Traceability](../traceability.md) · [Windows CI](https://github.com/AhmedELRomy8/PharmaSys/actions/runs/50877899996) · [Release](https://github.com/AhmedELRomy8/PharmaSys/releases/tag/v0.2.9)

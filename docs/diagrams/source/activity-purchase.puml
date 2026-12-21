@@ -1,0 +1,68 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam defaultFontColor #173248
+skinparam titleFontSize 20
+skinparam titleFontColor #12374D
+skinparam arrowColor #3B6175
+skinparam arrowFontColor #234860
+skinparam arrowFontSize 13
+skinparam roundcorner 12
+skinparam dpi 128
+skinparam padding 4
+skinparam packageStyle rectangle
+skinparam packageBorderColor #AAC1CC
+skinparam packageBackgroundColor #F7FAFC
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F1F9FC
+skinparam classBorderColor #376981
+skinparam classHeaderBackgroundColor #D6EEF0
+skinparam componentBackgroundColor #E4F4F2
+skinparam componentBorderColor #307573
+skinparam usecaseBackgroundColor #EAF4F9
+skinparam usecaseBorderColor #4B8098
+skinparam stateBackgroundColor #EAF4F9
+skinparam stateBorderColor #4B8098
+skinparam activityBackgroundColor #EBF7F5
+skinparam activityBorderColor #307573
+skinparam participantBackgroundColor #E4F4F2
+skinparam participantBorderColor #307573
+skinparam sequenceLifeLineBorderColor #779DAB
+skinparam sequenceGroupBodyBackgroundColor #FFFFFF
+skinparam sequenceGroupBackgroundColor #D9EBF3
+skinparam noteBackgroundColor #FFF5DC
+skinparam noteBorderColor #DCB760
+title PharmaSys   /   Receive, store and replenish
+
+start
+if (Start with a draft?) then (yes)
+  :Compare whole valid packs across locations\nwith minimum stock;
+  :Select supplier and edit suggested quantities;
+  if (Export only?) then (yes)
+    :Download CSV without changing stock;
+    stop
+  else (receive)
+    :Copy positive lines to the invoice;
+  endif
+endif
+:Enter supplier, warehouse, reference and date;
+:Record batch, expiry, packs, cost,\nretail price and actual payment;
+if (Valid invoice and current balance?) then (yes)
+  :Save purchase, supplier entry and lots\nin one transaction;
+else (no)
+  :Reject and preserve previous balances;
+  stop
+endif
+:Store remaining packs in the warehouse;
+if (Replenish now?) then (yes)
+  :Choose a lot and whole-pack quantity;
+  if (Enough unexpired packs and compatible counter expiry?) then (yes)
+    :Reduce reserve, update cost and counter stock,\nrecord transfer and commit together;
+  else (no)
+    :Reject transfer and keep the lot balance;
+  endif
+endif
+stop
+@enduml

@@ -1,10 +1,8 @@
 # Team — PharmaSys
 
-Three members, one product, ten labs. The working agreement — ground rules, story ownership, docs rotation, sprint calendar — lives in [`docs/team/TEAM-PLAN.md`](docs/team/TEAM-PLAN.md).
+The [working agreement](docs/team/TEAM-PLAN.md) records story ownership, review rotation and the original sprint plan. See the [Lab 01 report](docs/lab01/Lab01_Report.md) for the first pull requests and the [course report](docs/FINAL-REPORT.md) for the delivered features and verification results.
 
-Each member adds their own row to the table below through their **first pull request**. The three PRs all touched this file: that was part of our Lab 1 workflow, and each PR description documents how the changes were reviewed and integrated.
-
-## Team Members & Lab Roles
+## Team members and lab roles
 
 | Name | GitHub | Role | Responsibility |
 |:---|:---|:---|:---|

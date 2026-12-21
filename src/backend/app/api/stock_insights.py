@@ -64,7 +64,7 @@ async def stock_forecast(user: InventoryUser, db: DB, medicine_id: Annotated[int
     # Keep history and available stock in equivalent packs across all selling units.
     pack_share = SaleItem.unit_factor * 1.0 / SaleItem.pack_factor
     sales = select(SaleItem.medicine_id, Sale.created_at, SaleItem.quantity * pack_share).join(Sale).where(
-        Sale.pharmacy_id == user.pharmacy_id, Sale.created_at >= lo, Sale.created_at < hi)
+        SaleItem.medicine_id.is_not(None), Sale.pharmacy_id == user.pharmacy_id, Sale.created_at >= lo, Sale.created_at < hi)
     restocks = select(SaleItem.medicine_id, InvoiceReturn.created_at, -InvoiceReturnLine.counter_quantity * pack_share).select_from(
         InvoiceReturnLine).join(SaleItem, SaleItem.id == InvoiceReturnLine.sale_item_id).join(
         InvoiceReturn, InvoiceReturn.id == InvoiceReturnLine.return_id).where(InvoiceReturn.pharmacy_id == user.pharmacy_id,

@@ -2,9 +2,11 @@ import type { Medicine, SaleUnit } from "./types";
 import { prefs } from "./preferences";
 
 const ar: Record<string, string> = { Pack:"عبوة", Box:"علبة", Bottle:"زجاجة", Tube:"أنبوبة", Strip:"شريط",
-  Tablet:"حباية", Capsule:"كبسولة", Sachet:"كيس", Ampoule:"أمبول", Vial:"فيال", Suppository:"لبوسة", Piece:"وحدة" };
+  Tablet:"قرص", Capsule:"كبسولة", Sachet:"كيس", Ampoule:"أمبول", Vial:"فيال", Suppository:"لبوسة", Piece:"وحدة" };
 export function unitLabel(label: string, language = prefs.language) {
-  return language === "ar" ? ar[label] ?? label : label;
+  if (language !== "ar") return label;
+  if (/^box of \d+$/i.test(label)) return ar.Box;
+  return ar[label] ?? label;
 }
 type Package = Pick<Medicine, "strips_per_pack" | "pieces_per_strip" | "dosage_form" | "package_unit">;
 export function packSize(m: Package) { return m.strips_per_pack * m.pieces_per_strip; }
@@ -19,7 +21,7 @@ export function balanceText(m: Medicine, pieces = stockPieces(m)) {
   if (rest) parts.push(rest + " " + unitLabel(pieceLabel(m)));
   return parts.join(" + ");
 }
-export function sellingUnits(m: Medicine) {
+export function sellingUnits(m: Package & Pick<Medicine, "unit_price">) {
   const units: { kind: SaleUnit; label: string; factor: number }[] = [
     {kind:"pack", label:m.package_unit || "Pack", factor:packSize(m)}];
   if (m.strips_per_pack > 1) units.push({kind:"strip",label:"Strip",factor:m.pieces_per_strip});

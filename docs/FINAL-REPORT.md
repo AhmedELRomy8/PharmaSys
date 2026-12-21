@@ -1,51 +1,74 @@
-# PharmaSys — course project report
+# PharmaSys course project report
 
-## Problem and scope
+**Damanhour University · Faculty of Computers and Information · Software Engineering · 2026/2027**
 
-A hospital pharmacy cashier needs to find a package, check that it can be sold, take payment and record the sale before serving the next person. A manager needs the same transaction to update stock, shift totals and sales reports. PharmaSys connects these tasks in a single workspace for the Damanhour University Hospital pharmacy scenario.
+[Product overview](../README.md) · [Desktop demonstration](#desktop-demonstration) · [Evidence](#verification-and-open-work) · [Team](../TEAM.md)
 
-The reviewed implementation is an educational MVP with a React web client and a Windows desktop package. The desktop can complete checkout locally. Staff have access to sales, their shifts and inventory lookup. Administrators also manage staff and stock and review reports.
+## Problem and delivered scope
+
+In the Damanhour University Hospital pharmacy scenario, a cashier must find a product, check that it can be sold, take payment and issue a receipt. The manager must be able to explain the resulting stock, customer debt and cash movements. A supplier invoice introduces another distinction. Receiving a carton into a warehouse increases reserve stock, while transferring packs makes them available for sale.
+
+PharmaSys v0.2.9 connects these workflows in Arabic and English. A standalone Windows computer works offline. A main computer can also serve other counters on the local network. Each paired counter uses the main database and depends on the host being online. The web development interface shares the API. Hosted pharmacy administration remains a design goal.
+
+This is an educational implementation using synthetic demonstration data. Stakeholder interviews, clinical validation and hospital acceptance remain open.
 
 ## Development evidence
 
-| Phase | Evidence | What to inspect |
-|---|---|---|
-| Requirements and scope | [SRS](requirements.md), [use cases](use-cases.md) | Actors, 27 prioritized stories, acceptance criteria and measurable quality targets |
-| Design | [UML diagrams](diagrams/exports), [database ERD](diagrams/database.md), [architecture decisions](adr) | Follow the sale, warehouse and treasury relationships in the implemented schema |
-| Implementation | [Application walkthrough](APP-WALKTHROUGH.md), [backend](../src/backend/app), [frontend](../src/frontend/src) | Follow checkout from a screen through a router, service and repository |
-| Verification | [Backend tests](../src/backend/tests), [Windows build workflow](../.github/workflows/windows.yml) | Run service and database tests, package the application and exercise it with a disposable database |
-| Delivery and learning | [Windows release](https://github.com/AhmedELRomy8/PharmaSys/releases/latest), [operator guide](PHARMACY-OPERATIONS-AR.md), [team practice](team/ORAL-PRACTICE.md), [working agreement](team/TEAM-PLAN.md) | Install, demonstrate a sale, rotate roles and practice a live change |
+| Question | Evidence |
+| --- | --- |
+| What was proposed and what exists now? | [Lab 02 baseline](requirements-lab02.md), [release requirements](requirements.md), [32 use cases](use-cases.md) and [traceability](traceability.md) |
+| How does the design work? | [UML gallery](diagrams/README.md), [database relationships](diagrams/database.md), [layering](adr/ADR-001-layered-architecture.md) and [technology choices](adr/ADR-002-technology-stack.md) |
+| Where is each rule implemented? | [Walkthrough](APP-WALKTHROUGH.md), [HTTP API](api.md), [backend](../src/backend/app/) and [frontend](../src/frontend/src/) |
+| How can the results be reproduced? | [Build and tests](../release/README.md), [Windows workflow](../.github/workflows/windows.yml) and [operator guide](DEPLOYMENT.md) |
+| How did the team organize the work? | [Lab 01](lab01/Lab01_Report.md), [working agreement](team/TEAM-PLAN.md) and [oral practice](team/ORAL-PRACTICE.md) |
 
-The SRS records the team’s project assumptions. Stakeholder interviews, clinical validation and hospital acceptance are still open. The demonstration uses synthetic records.
+The original 27 stories grew to 33 tracked issues. Five additional specifications, US-34 through US-38, document the shipped LAN connection, supplier settlements, receipt customization, safe movements and direct Drive backup. They have no issue or assigned owner in this review. The [board](https://github.com/users/AhmedELRomy8/projects/1) recorded 25 Done, four In Progress and four Backlog on 15 December 2026. Implementation and acceptance are recorded separately in the requirements.
 
-## Demonstration
+## Desktop demonstration
 
-1. Activate the installer with the publisher's device-bound grant and select a backup policy. On first desktop launch create an administrator. In **Staff**, add a cashier. In **Inventory**, add a demonstration package priced at 5 with a unit cost of 2, three units in stock and a future expiry. Leave the barcode blank and open its generated label.
-2. Sign out and sign in as the cashier. Open a shift with 20 in the drawer. Scan or type the saved barcode into **Point of sale** and sell one package for 5. Enter 10 cash. The receipt shows change of 5.
-3. End the shift with 25. Expected cash is 25, so the variance is zero. Sign back in as the manager. Stock is now two. The period report includes one invoice, revenue of 5 and gross profit of 3 when the demo is the only sale in that period and tax is zero.
-4. Restart the desktop application and sign in again. The same local database supplies the saved stock, account and invoice.
+Use an isolated desktop database and synthetic data. Assume zero tax, no discount and no other transactions in the selected period. The [development demonstration](../README.md#try-a-sale) uses a different product from the seed.
+
+1. Install and activate the workstation with a valid device license. Select a standalone setup and backup policy. Create the initial administrator and a cashier.
+2. Add a demonstration product with three packs at the counter, a future expiry, a unit cost of EGP 2 and a selling price of EGP 5. Leave the barcode blank and read the generated code in label preview.
+3. Sign in as the cashier. Open a shift with EGP 20. Enter the code and sell one pack. Take EGP 10 in cash. The receipt should show EGP 5 change. Record the invoice number.
+4. Close the drawer with EGP 25. Expect zero variance. As manager, verify two remaining packs, one invoice, EGP 5 revenue and EGP 3 gross profit.
+5. Restart the application, sign in and find the invoice. Reprint it, then check that no second sale was recorded.
+6. For an extension, return the pack against the original invoice with restocking selected. Check the voucher, restored stock and net report. Explain where the refund was paid after the shift closed.
+
+[Sales report sample](assets/report-en.png) · [Live UI walkthrough](DESIGN.md) · [Credit example](../README.md#two-calculations-worth-demonstrating)
 
 ## Verification and open work
 
-The Windows workflow runs the backend suite and the TypeScript/Vite production build on the revision it packages. The packaged API checks also exercise mixed selling units, partial refunds, loose stock counts and backup restoration. The packaged API test created accounts, rejected repeated setup, posted a cash sale and a card sale, reconciled a shortage, checked profit and recovered stock from a backup. The native backup test verified concurrent runs, retention, authenticated decryption and rejection of damaged files. From the repository root run:
+The release review used isolated synthetic records. The packaged 0.2.9 application was subsequently installed as an upgrade. No pharmacy database or personal license is distributed with the release.
 
-```powershell
-src/backend/.venv/Scripts/python -m pytest -q
-cd src/frontend
-npm ci
-npm run desktop:installer
-cd ../..
-src/backend/.venv/Scripts/python src/backend/tests/smoke_packaged_api.py
-```
+| Check | Evidence | Scope |
+| --- | --- | --- |
+| Python suite | 84 passing tests | API, services, SQLAlchemy and domain rules |
+| Node suite | 7 passing tests | Cart, purchase prices, dates, languages, reports, station link and tray |
+| Build | TypeScript and Vite passed with a bundle-size advisory | Windows x64 setup is 142,511,798 bytes |
+| Packaged API | [Independent test](../src/backend/tests/smoke_packaged_api.py) passed | Sign-in, stock transfer, checkout, delivery, permissions, treasury and restore |
+| Windows automation | [Successful Windows build](https://github.com/AhmedELRomy8/PharmaSys/actions/runs/50877899996) | See [current installer checks](../tools/licensing/test-installer.ps1) |
+| Workstation upgrade | 0.2.8 to 0.2.9 | Program launched, activation verified and data integrity checks passed. Fourteen business tables matched the backup. |
+| Browser walkthrough | English light, Arabic light and Arabic dark | Login prompt, open shift, closing, scanner focus, switching tabs, invoice credit, collections and returns |
 
-The unsigned x64 installer met the SRS size limit of 150 MB on the development computer. The Windows workflow packages a fresh checkout and exercises silent installation, the installed backend and uninstallation on a Windows Server runner. Successful runs retain the tested installer as a CI artifact. The published installer is available on the [GitHub Releases page](https://github.com/AhmedELRomy8/PharmaSys/releases). A clean Windows 10/11 workstation rehearsal, actual printer alignment and hardware scanner checks remain open.
+The in-store credit test recorded EGP 30 against 100. The customer's EGP 50 opening debt brought the balance to 120. Two payments of 15 and 20 reduced it to 85. A subsequent unpaid 40 sale and return restored 85. These are reproducible demonstration values.
 
-The workstation extension adds local backup and recovery, an offline package index, supplier invoices, warehouse lots and transfers, treasury and handover reviews, printer selection, Arabic and dark mode (US-27). The packaged smoke test exercises a duplicate invoice, a rejected over-transfer, a shortage, card settlement and recovery in a separate installation directory. [Arabic operator walkthrough](PHARMACY-OPERATIONS-AR.md)
+### Manual acceptance checklist
 
-The counter supports partial and full customer refunds and supplier returns. It can sell individual tablets from configured packs, find available products with the same recorded ingredients, maintain customer credit balances and estimate depletion from recent withdrawals. The operator selects the product and selling unit. Inventory and purchase reports can be printed alongside financial reports.
+Use a test pharmacy and record the exact build, operating system and devices for each trial. Leave an item open until the expected result has been observed on that setup.
 
-Open work includes camera scanning, interaction alerts, customer receipt delivery over WhatsApp/SMS and draft purchase orders. Remaining acceptance checks include physical label scanning and a clean Windows 10/11 installation. The [project board](https://github.com/users/AhmedELRomy8/projects/1) records the status of each story and its outstanding checks. Hosted multi-workstation synchronization remains a design target.
+| Story | Trial | Evidence to capture |
+| --- | --- | --- |
+| [US-18](requirements.md#us-18) | Sell two units, refund both and restore one to the counter. Retry the same request. | Original invoice, one voucher, one restored unit and zero units left to refund. Record the outstanding original status requirement separately. |
+| [US-19](requirements.md#us-19) and [US-20](requirements.md#us-20) | Print an internal code on the selected sheet or roll, scan it into an empty cart and print the receipt on its own queue. | Printer and scanner models, paper dimensions, alignment, correct product and one added line. List any untested device features. |
+| [US-21](requirements.md#us-21) | Install on a clean Windows 10 and 11 PC, activate, create a test invoice, upgrade, reopen and uninstall. | Installer hash, retained invoice and preferences after upgrade, uninstall outcome and independent backup. |
+| [US-26](requirements.md#us-26) | In the packaged UI, modify a suggested quantity, export the order and copy it to a pending invoice. | Supplier, edited amount and unchanged physical balance before posting. |
+| [US-34](requirements.md#us-34) | Pair two machines. Sell from the second and refresh the main counter. Stop the host, check the client and reconnect. | Shared invoice number, one stock deduction and no independent checkout while the host is down. |
+| [US-38](requirements.md#us-38) | Back up a disposable installation, check the latest verified upload and recover it into an isolated location. | Timestamps, recovered invoice and stock. Record time to restore and verify a bad password leaves the original data intact. |
 
-The POS requests up to eight matches and looks up a scanned barcode across the pharmacy catalog. In one local test with 650 synthetic products, the packaged client added the 650th product in 241 ms, including automation overhead, under fourfold renderer CPU throttling. Private resident memory across application processes was approximately 259 MiB in that session. These are observations on the development machine. Minimum hardware specifications still need a physical low-end workstation trial.
+### Remaining acceptance work
 
-Local backups use SQLite's online backup API. Cloud mode encrypts each snapshot before placing it in a user-selected sync directory. The synchronization provider handles upload and reports its remote status. The Windows task runs under the signed-in user and acquires an exclusive lock before writing. [Activation, scheduling and recovery](ACTIVATION-AND-BACKUPS-AR.md)
+- **Returns and devices** · US-18 uses separate return vouchers. The original refunded status flag remains absent. US-19 and US-20 need physical alignment, scan-back and scanner checks. Printer selection uses Windows queues and the scanner behaves as a keyboard.
+- **Windows and recovery** · US-21 still needs clean Windows 10 and 11 installation, upgrade and removal trials. Rehearse with two physical PCs and restore a verified backup in isolation. Measure recovery time and the interval of possible data loss.
+- **Availability** · The main computer holds the shared records. Offline-only backup keeps a local SQLite copy. Direct Drive mode encrypts a snapshot and verifies the upload. The six-hour schedule depends on the signed-in Windows session. Review the [backup procedure](DEPLOYMENT.md) and [quality targets](requirements.md#quality-requirements).
+- **Planned capabilities** · Camera scanning (US-17), clinical interaction checking (US-22) and customer delivery over WhatsApp or SMS (US-24) remain open. Ingredient lookup alone cannot establish clinical suitability.

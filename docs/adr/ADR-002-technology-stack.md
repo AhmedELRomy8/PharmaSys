@@ -6,6 +6,19 @@
 
 ---
 
+## Implementation review · v0.2.0 · 15 December 2026
+
+The [web project](../../src/frontend/package.json) uses React 19, TypeScript, Vite 8, Tailwind integration and CSS. [Windows CI](../../.github/workflows/windows.yml) uses Python 3.13 and Node.js 24 on Windows Server 2022. FastAPI accesses SQLite through async SQLAlchemy and aiosqlite.
+
+Electron and PyInstaller package the application. Native C# helpers handle device activation and scheduled backup. The NSIS installer targets Windows x64. Scanners use keyboard input and printers use Windows queues. Paired counters forward requests over HTTPS to the main computer. The released workflow includes direct Google Drive backup.
+
+The hosted PostgreSQL service, direct WebHID or WebUSB device integration and the original timing targets below remain proposals or acceptance targets. See the [performance evidence](../FINAL-REPORT.md#verification-and-open-work) for the available measurement.
+
+[Current component diagram](../diagrams/exports/component-architecture.png) · [Deployment diagram](../diagrams/exports/deployment.png) · [Walkthrough](../APP-WALKTHROUGH.md)
+
+<details>
+<summary>Original decision, rationale and trade-offs · 30 October 2026</summary>
+
 ## 1. Context
 
 PharmaSys requires an end-to-end technology stack that satisfies stringent operational constraints:
@@ -59,3 +72,5 @@ We choose the following unified technology stack:
 ### Negative & Trade-offs (Accepted Costs):
 * **Asynchronous SQLAlchemy Learning Curve:** Requires explicit management of async sessions and transaction context managers (`async with session.begin()`).
 * **Packaging Size:** Bundling Python runtime and Chromium via Electron produces a larger setup file size (~80–120 MB) compared to a pure native C++ or C# application.
+
+</details>

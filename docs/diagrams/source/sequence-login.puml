@@ -1,89 +1,84 @@
 @startuml
-skinparam handwritten false
-skinparam monochrome false
+skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName Arial
-skinparam roundcorner 8
-skinparam BoxPadding 10
-skinparam ParticipantPadding 10
+skinparam defaultFontSize 14
+skinparam defaultFontColor #173248
+skinparam titleFontSize 20
+skinparam titleFontColor #12374D
+skinparam arrowColor #3B6175
+skinparam arrowFontColor #234860
+skinparam arrowFontSize 13
+skinparam roundcorner 12
+skinparam dpi 128
+skinparam padding 4
+skinparam packageStyle rectangle
+skinparam packageBorderColor #AAC1CC
+skinparam packageBackgroundColor #F7FAFC
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F1F9FC
+skinparam classBorderColor #376981
+skinparam classHeaderBackgroundColor #D6EEF0
+skinparam componentBackgroundColor #E4F4F2
+skinparam componentBorderColor #307573
+skinparam usecaseBackgroundColor #EAF4F9
+skinparam usecaseBorderColor #4B8098
+skinparam stateBackgroundColor #EAF4F9
+skinparam stateBorderColor #4B8098
+skinparam activityBackgroundColor #EBF7F5
+skinparam activityBorderColor #307573
+skinparam participantBackgroundColor #E4F4F2
+skinparam participantBorderColor #307573
+skinparam sequenceLifeLineBorderColor #779DAB
+skinparam sequenceGroupBodyBackgroundColor #FFFFFF
+skinparam sequenceGroupBackgroundColor #D9EBF3
+skinparam noteBackgroundColor #FFF5DC
+skinparam noteBorderColor #DCB760
+title PharmaSys   /   Sign-in and access checks
 
-skinparam sequence {
-    ArrowColor #2C3E50
-    ActorBorderColor #2C3E50
-    LifeLineBorderColor #7F8C8D
-    LifeLineBackgroundColor #ECF0F1
-    ParticipantBorderColor #34495E
-    ParticipantBackgroundColor #EBF5FB
-    ParticipantFontName Arial
-    ParticipantFontSize 12
-}
-
-autonumber "<b>[00]</b>"
-
-title Sequence Diagram: User Authentication & Role-Based Authorization (UC-01 / US-01, US-02)
-
-actor "Staff / Pharmacist / Admin" as User #E8F8F5
-boundary "Web / Desktop Client" as Client #EBF5FB
-control "AuthRouter\n(FastAPI API Layer)" as AuthRouter #FCF3CF
-control "AuthService\n(Business Logic)" as AuthService #FCF3CF
-control "PasswordHasher\n(Argon2 / Bcrypt)" as Hasher #FCF3CF
-entity "UserRepo\n(Data Access Layer)" as UserRepo #D5F5E3
-control "TokenProvider\n(JWT Service)" as TokenService #FCF3CF
-
-== User Login Flow ==
-
-User -> Client : enterCredentials(username: "staff", password: "***")
-activate Client
-
-Client -> AuthRouter : POST /api/v1/auth/login\n{username, password}
-activate AuthRouter
-
-AuthRouter -> AuthService : authenticate(username, plainPassword)
-activate AuthService
-
-AuthService -> UserRepo : findByLogin(username)
-activate UserRepo
-UserRepo --> AuthService : userEntity (or null)
-deactivate UserRepo
-
-alt#LightPink #LightPink User Not Found OR Password Invalid [Failure Path 1]
-    AuthService -> Hasher : verify(plainPassword, passwordHash)
-    activate Hasher
-    Hasher --> AuthService : isValid: false
-    deactivate Hasher
-
-    AuthService --> AuthRouter : raise InvalidCredentialsException("Invalid username or password")
-    AuthRouter --> Client : 401 Unauthorized\n{"error": "INVALID_CREDENTIALS"}
-    Client --> User : Display "Invalid username or password" error banner
-else #LightCyan Credentials Matched [Password Valid]
-    AuthService -> Hasher : verify(plainPassword, userEntity.passwordHash)
-    activate Hasher
-    Hasher --> AuthService : isValid: true
-    deactivate Hasher
-
-    alt#LightPink #LightPink Account Deactivated [Failure Path 2]
-        AuthService --> AuthRouter : raise AccountInactiveException("Account is disabled by Admin")
-        AuthRouter --> Client : 403 Forbidden\n{"error": "ACCOUNT_DISABLED"}
-        Client --> User : Display "Account deactivated. Contact Hospital Admin"
-    else #LightCyan Account Active [Success Path]
-        AuthService -> TokenService : generateTokens(userId, role, permissions)
-        activate TokenService
-        TokenService --> AuthService : {accessToken: "jwt.token...", refreshToken: "..."}
-        deactivate TokenService
-
-        AuthService --> AuthRouter : AuthSuccessDTO(userProfile, accessToken, role)
-        AuthRouter --> Client : 200 OK\n{"accessToken": "...", "user": {"role": "STAFF", "name": "Dr. Sarah"}}
-        
-        alt User Role == STAFF
-            Client --> User : Redirect to POS Counter Screen (Default)
-        else User Role == ADMIN
-            Client --> User : Redirect to Hospital Admin Dashboard
-        end
-    end
+hide footbox
+autonumber
+actor Operator
+boundary "React client" as UI
+control "Auth router" as API
+control AuthService as Auth
+entity "User repository" as Repo
+participant "bcrypt / JWT" as Sec
+Operator -> UI : Username and password
+UI -> API : POST /api/auth/login
+API -> Auth : login(username, password)
+Auth -> Repo : by_login(username)
+Repo --> Auth : Account or none
+opt Account exists
+  Auth -> Sec : Verify bcrypt hash
+  Sec --> Auth : Match result
 end
-
-deactivate AuthService
-deactivate AuthRouter
-deactivate Client
-
+alt #FEECE9 Unknown login or incorrect password
+  Auth --> API : DomainError(401)
+  API --> UI : 401 · detail
+else #FFF5DC Correct password, inactive account
+  Auth --> API : DomainError(403)
+  API --> UI : 403 · detail
+else #E5F6EF Active account
+  Auth -> Sec : Sign sub and exp with HS256
+  Sec --> Auth : Access token
+  Auth --> API : Token and user
+  API --> UI : 200 · access_token, token_type, user
+  UI -> UI : Save in sessionStorage
+  UI --> Operator : POS if allowed, first allowed screen,\nor no screens assigned
+end
+== Recheck an existing session ==
+UI -> API : GET /api/auth/me · Bearer token
+API -> Auth : current_user(token)
+Auth -> Sec : Verify signature and expiry
+opt Valid token
+  Auth -> Repo : Reload account by ID
+  Repo --> Auth : Account and current permissions
+end
+Auth --> API : Active account or 401
+API --> UI : Profile or expired session
+note over UI,API
+  Protected operations check permissions separately.
+  A valid login can still receive 403 for an action.
+end note
 @enduml

@@ -3,7 +3,9 @@ import { Boxes, Check, ClipboardList, FilePlus2, Files, RefreshCw, Truck, Undo2,
 import { request } from "../api";
 import { bi } from "../preferences";
 import {
+  pricesForPurchase,
   blankDraft,
+  purchaseLine,
   savedInvoice,
   terms,
   type Bill,
@@ -25,7 +27,7 @@ type Tab = "receipt" | "register" | "returns" | "stock" | Directory | "order";
 type Preview = { type: "draft" | "review" } | { type: "saved" | "posted"; bill: Bill };
 const emptyStock: Stock = { suppliers: [], warehouses: [], lots: [], purchases: [] };
 
-export function PurchasingPage({ canReturn }: { canReturn: boolean }) {
+export function PurchasingPage({ canReturn, canManagePacks }: { canReturn: boolean; canManagePacks: boolean }) {
   const [tab, setTab] = useState<Tab>("receipt");
   const [stock, setStock] = useState<Stock>(emptyStock);
   const [draft, setDraft] = useState<Draft>(blankDraft);
@@ -126,14 +128,7 @@ export function PurchasingPage({ canReturn }: { canReturn: boolean }) {
             supplier_id:draft.supplier_id,warehouse_id:draft.warehouse_id,
             reference:draft.reference,invoice_date:draft.invoice_date,method:draft.method,
             paid:terms(draft,stock).paid.toFixed(2), expected_balance:terms(draft,stock).prior.toFixed(2),
-            lines: draft.lines.map(({ medicine_id, batch, quantity, cost, retail_price, expires }) => ({
-              medicine_id,
-              batch,
-              quantity,
-              cost,
-              retail_price,
-              expires,
-            })),
+            lines: draft.lines.map(purchaseLine),
           }),
         });
         id = bill.id;
@@ -185,7 +180,12 @@ export function PurchasingPage({ canReturn }: { canReturn: boolean }) {
       );
       return;
     }
-    setDraft({ ...draft, supplier_id: supplier, lines: [...draft.lines, ...lines] });
+    const incoming = lines.map((line) => ({
+      ...line,
+      ...pricesForPurchase(stock,draft,line.medicine_id,Number(line.retail_price),Number(line.cost)),
+      pack: draft.lines.find((r) => r.medicine_id === line.medicine_id)?.pack ?? line.pack,
+    }));
+    setDraft({ ...draft, supplier_id: supplier, lines: [...draft.lines, ...incoming] });
     navigate("receipt");
   }
 
@@ -244,6 +244,7 @@ export function PurchasingPage({ canReturn }: { canReturn: boolean }) {
       <ReorderDraft active={tab === "order"} suppliers={stock.suppliers} onReceive={addOrder} />
       {tab === "receipt" && (
         <PurchaseEditor
+          canManagePacks={canManagePacks}
           draft={draft}
           stock={stock}
           change={setDraft}

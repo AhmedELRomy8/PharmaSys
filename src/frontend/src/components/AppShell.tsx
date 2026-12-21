@@ -4,6 +4,7 @@ import {
   Boxes,
   ChartColumnIncreasing,
   Clock3,
+  ContactRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -27,6 +28,7 @@ interface AppShellProps {
 export const navigationItems = [
   { id: "dashboard" as const, label: "Overview", icon: LayoutDashboard },
   { id: "pos" as const, label: "Point of sale", icon: ShoppingBasket },
+  { id: "customers" as const, label: "Customers", icon: ContactRound },
   { id: "inventory" as const, label: "Inventory", icon: Pill },
   { id: "staff" as const, label: "Staff", icon: Users },
   { id: "shifts" as const, label: "Shifts", icon: Clock3 },
@@ -36,6 +38,11 @@ export const navigationItems = [
   { id: "settings" as const, label: "Settings", icon: Settings },
 ];
 
+// The standalone directory and the checkout picker use the same POS access.
+export function canOpenPage(user: User, page: PageKey) {
+  return user.permissions.includes(page === "customers" ? "pos" : page);
+}
+
 export function pageLabel(id: PageKey, role: User["role"]) {
   if (id === "shifts" && role === "STAFF") return "My shift";
   return navigationItems.find(item => item.id === id)!.label;
@@ -43,7 +50,7 @@ export function pageLabel(id: PageKey, role: User["role"]) {
 
 export default function AppShell({ user, page, onPageChange, onLogout, children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const navigation = navigationItems.filter(item => user.permissions.includes(item.id));
+  const navigation = navigationItems.filter(item => canOpenPage(user, item.id));
   const initials = user.full_name
     .split(" ")
     .map((part) => part[0])
@@ -66,7 +73,7 @@ export default function AppShell({ user, page, onPageChange, onLogout, children 
     <div className="app-frame">
       <aside className={"sidebar" + (mobileOpen ? " sidebar-open" : "")} aria-label={t("Main navigation")}>
         <div className="sidebar-brand">
-          <span className="brand-mark" aria-hidden="true"><span /></span>
+          <img src="/pharmasys-small.svg" width="32" height="32" alt="" />
           <div>
             <strong>PharmaSys</strong>
             <span>{t("Hospital pharmacy")}</span>

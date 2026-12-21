@@ -69,7 +69,7 @@ export function ShiftPage({ user }: ShiftPageProps) {
     setNotice("");
     try {
       await startShift(amount);
-      setNotice("Your shift is open. Cash sales will be included in the drawer summary.");
+      setNotice(bi("Your shift is open. Cash sales will be included in the drawer summary.", "بدأت الوردية. المبيعات النقدية هتظهر في ملخص الدرج."));
       await refresh();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : t("Could not start this shift."));
@@ -92,7 +92,7 @@ export function ShiftPage({ user }: ShiftPageProps) {
     try {
       await endShift(active.id, amount);
       setCountedCash("");
-      setNotice("Your shift has ended. The cash difference is available in the shift log.");
+      setNotice(bi("Your shift has ended. The cash difference is available in the shift log.", "تم إنهاء الوردية. تقدر تراجع فرق الدرج في سجل الورديات."));
       await refresh();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : t("Could not end this shift."));
