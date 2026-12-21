@@ -1,65 +1,112 @@
 @startuml
-left to right direction
-skinparam packageStyle rectangle
-skinparam roundcorner 10
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
 skinparam defaultFontName Arial
-skinparam defaultFontSize 12
-skinparam sequenceArrowThickness 1.5
+skinparam defaultFontSize 14
+skinparam defaultFontColor #173248
+skinparam titleFontSize 20
+skinparam titleFontColor #12374D
+skinparam arrowColor #3B6175
+skinparam arrowFontColor #234860
+skinparam arrowFontSize 13
+skinparam roundcorner 12
+skinparam dpi 128
+skinparam padding 4
+skinparam packageStyle rectangle
+skinparam packageBorderColor #AAC1CC
+skinparam packageBackgroundColor #F7FAFC
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F1F9FC
+skinparam classBorderColor #376981
+skinparam classHeaderBackgroundColor #D6EEF0
+skinparam componentBackgroundColor #E4F4F2
+skinparam componentBorderColor #307573
+skinparam usecaseBackgroundColor #EAF4F9
+skinparam usecaseBorderColor #4B8098
+skinparam stateBackgroundColor #EAF4F9
+skinparam stateBorderColor #4B8098
+skinparam activityBackgroundColor #EBF7F5
+skinparam activityBorderColor #307573
+skinparam participantBackgroundColor #E4F4F2
+skinparam participantBorderColor #307573
+skinparam sequenceLifeLineBorderColor #779DAB
+skinparam sequenceGroupBodyBackgroundColor #FFFFFF
+skinparam sequenceGroupBackgroundColor #D9EBF3
+skinparam noteBackgroundColor #FFF5DC
+skinparam noteBorderColor #DCB760
+title PharmaSys   /   Delivered tasks by access
 
-skinparam actor {
-  BackgroundColor #E8F4F8
-  BorderColor #2B6CB0
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 50
+actor "Counter operator" as Counter
+actor "Inventory operator" as Inventory
+actor "Purchasing operator" as Buyer
+actor "Manager" as Manager
+actor "Workstation owner" as Owner
+rectangle "PharmaSys" {
+  usecase "UC-01  Sign in" as u1
+  usecase "UC-02  Find a product" as u2
+  usecase "UC-03  Complete a sale" as u3
+  usecase "UC-04  Validate stock" as u4
+  usecase "UC-05  Save sale atomically" as u5
+  usecase "UC-06  Apply admin discount" as u6
+  usecase "UC-08  Print receipts and labels" as u8
+  usecase "UC-09  Work a shift" as u9
+  usecase "UC-10  Maintain inventory" as u10
+  usecase "UC-11  Review alerts" as u11
+  usecase "UC-12  Report on operations" as u12
+  usecase "UC-13  Manage the team" as u13
+  usecase "UC-15  Install and initialize" as u15
+  usecase "UC-16  Review overview" as u16
+  usecase "UC-17  Return invoice items" as u17
+  usecase "UC-18  Receive a purchase" as u18
+  usecase "UC-19  Replenish the counter" as u19
+  usecase "UC-20  Count stock" as u20
+  usecase "UC-21  Manage customer credit" as u21
+  usecase "UC-22  Back up and recover" as u22
+  usecase "UC-23  Forecast depletion" as u23
+  usecase "UC-24  Draft a purchase order" as u24
+  usecase "UC-25  Reconcile the treasury" as u25
+  usecase "UC-26  Pair a workstation" as u26
+  usecase "UC-27  Settle supplier accounts" as u27
+  usecase "UC-28  Configure preferences" as u28
+  usecase "UC-29  Review alternatives" as u29
+  usecase "UC-32  Select devices" as u32
 }
-
-skinparam usecase {
-  BackgroundColor #F7FAFC
-  BorderColor #2D3748
-  ArrowColor #4A5568
-}
-
-actor "Staff / Cashier" as Staff
-actor "Pharmacy Admin" as Admin
-actor "Super Admin" as SuperAdmin
-
-Admin -|> Staff
-
-rectangle "PharmaSys — Damanhour University Hospital Pharmacy" {
-  usecase "UC-01: Authenticate & Log In" as UC01
-  usecase "UC-02: Search & Inspect Medicines" as UC02
-  usecase "UC-03: Process Sale at POS" as UC03
-  usecase "UC-04: Validate Stock & Expiry" as UC04
-  usecase "UC-05: Deduct Stock Atomically" as UC05
-  usecase "UC-06: Apply Manager Discount" as UC06
-  usecase "UC-07: Alert Drug-to-Drug Interaction" as UC07
-  usecase "UC-08: Print Invoices & Labels" as UC08
-  usecase "UC-09: Manage Staff Shift & Drawer" as UC09
-  usecase "UC-10: Manage Medicine Catalog" as UC10
-  usecase "UC-11: Monitor Inventory & Expiry Alerts" as UC11
-  usecase "UC-12: Generate Sales & Financial Reports" as UC12
-  usecase "UC-13: Manage Staff Accounts & RBAC" as UC13
-  usecase "UC-14: Manage Hospital Pharmacy Tenants" as UC14
-}
-
-' Staff interactions
-Staff --> UC01
-Staff --> UC02
-Staff --> UC03
-Staff --> UC08
-Staff --> UC09
-
-' Admin interactions
-Admin --> UC10
-Admin --> UC11
-Admin --> UC12
-Admin --> UC13
-
-' Super Admin interactions
-SuperAdmin --> UC14
-
-' Include & Extend relationships
-UC03 ..> UC04 : <<include>>
-UC03 ..> UC05 : <<include>>
-UC06 ..> UC03 : <<extend>>
-UC07 ..> UC03 : <<extend>>
-
+Counter -- u1
+Counter -- u2
+Counter -- u3
+u3 ..> u4 : <<include>>
+u3 ..> u5 : <<include>>
+Counter -- u6
+u6 ..> u3 : <<extend>>
+Counter -- u8
+Counter -- u9
+Counter -- u21
+Counter -- u29
+Inventory -- u8
+Inventory -- u10
+Inventory -- u11
+Inventory -- u20
+Inventory -- u23
+Buyer -- u17
+Buyer -- u18
+Buyer -- u19
+Buyer -- u24
+Buyer -- u27
+Counter -- u17
+Manager -- u12
+Manager -- u13
+Manager -- u16
+Manager -- u25
+Owner -- u15
+Owner -- u22
+Owner -- u26
+Owner -- u28
+Owner -- u32
+legend bottom
+  Actors describe tasks. ADMIN and STAFF are the two application roles.
+  See the permission table for individual grants and administrator checks.
+endlegend
 @enduml

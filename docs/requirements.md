@@ -1,437 +1,815 @@
-# Software Requirements Specification (SRS) — PharmaSys
-
-**Course:** Software Engineering — Practical Lab 02: Requirements Engineering  
-**Academic Year:** 3rd Year, Fall 2026 / 2027  
-**Faculty:** Faculty of Computers and Information, Damanhour University  
-**Supervisor:** Prof. Dr. Amr Abohany  
-**Project:** PharmaSys — Pharmacy Management System<br>
-**Target Organization:** Damanhour University Hospital Pharmacy  
-**Repository:** [https://github.com/AhmedELRomy8/PharmaSys](https://github.com/AhmedELRomy8/PharmaSys)  
-
----
-
-The original course specification describes both desktop delivery and proposed hosted features. For the implemented Windows workflows, acceptance revisions and remaining work, see the [application README](../README.md) and [story board](https://github.com/users/AhmedELRomy8/projects/1). Stories US-28 through US-33 track additional workflows introduced after the original 27-story backlog.
-
-## Team Members & Responsibilities
-
-| Member Name | GitHub Account | Course Roles | Story Ownership |
-|:---|:---|:---|:---:|
-| **Ahmed Tamer Elromy** | [@AhmedELRomy8](https://github.com/AhmedELRomy8) | Team Lead & Git Master | 9 Stories + Core Architecture |
-| **Ali Mahmoud Ali** | [@AliMahmoud25845](https://github.com/AliMahmoud25845) | QA Lead & Doc Lead | 9 Stories + Testing / CI |
-| **Abdelrahman Mahmoud Ali** | [@AbdelrahmanMahmoud312005](https://github.com/AbdelrahmanMahmoud312005) | System Architect | 9 Stories + Packaging / ADRs |
-
----
-
-## 1. Executive Overview & Stakeholder Roles
-
-### 1.1 Problem Statement & Solution
-Hospital pharmacies experience significant losses in time and revenue due to manual sales logs, dispensing expired or out-of-stock medications by error, lack of real-time inventory visibility, and adverse drug interaction risks during hurried emergency shifts.
-
-**PharmaSys** is an engineered SaaS platform built specifically for the **Damanhour University Hospital Pharmacy**. It prioritizes a barcode-driven **Point of Sale (POS) sales invoice as the default landing screen** upon authentication. A cashier scans a medicine barcode; the item, dosage form, and price drop into the cart instantly; the total is calculated; payment is processed; stock decrements atomically; and an itemized invoice (A4 / 80 mm thermal receipt) is printed.
-
-The design covers two deployment modes. The delivered installer implements the standalone mode and the web interface also runs against the local development API.
-1. **Multi-tenant Cloud Web Application (SaaS)** for centralized hospital management.
-2. **Standalone Windows Desktop Application (`PharmaSys-Setup.exe`)** with zero runtime prerequisites, running offline-ready at pharmacy checkout counters.
-
-### 1.2 User Roles & Personas
-To ensure comprehensive domain coverage, PharmaSys models three primary internal user roles and accounts for the customer beneficiary:
-
-1. **Super Admin (Hospital System Administrator):**
-   - Owns system-wide configurations, tenant onboarding, global security policies, and technical diagnostics.
-2. **Admin (Pharmacy Manager / Chief Pharmacist):**
-   - Manages medicine catalog, sets dosage forms and package units, reviews low-stock and expiry alerts, approves discounts, audits shift hours, and generates financial/sales reports.
-3. **Staff (Pharmacist / Cashier):**
-   - Operates the POS checkout counter, scans barcodes, inputs customer details, handles cash/card payments, prints sales receipts, and checks for drug interactions.
-4. **Customer / Patient (Beneficiary):**
-   - Receives itemized invoices with clear medicine names, dosage forms, batch numbers, and expiry dates, preventing billing disputes and counterfeit/expired medications.
-
----
-
-## 2. Product Backlog — 27 User Stories (INVEST & MoSCoW)
-
-Every user story strictly adheres to the standard agile template:
-$$\text{As a } \langle\text{role}\rangle, \text{ I want } \langle\text{goal}\rangle \text{ so that } \langle\text{benefit}\rangle$$
-
-All stories satisfy the **INVEST** criteria:
-- **Independent:** Can be developed and deployed in isolated vertical slices.
-- **Negotiable:** Implementation nuances are refined in sprint planning.
-- **Valuable:** Delivers measurable end-user value to hospital pharmacy staff.
-- **Estimable:** Scoped to fit within one member's sprint allocation.
-- **Small:** Concise functional units without hidden technical epics.
-- **Testable:** Accompanied by verifiable Gherkin acceptance criteria.
-
-| Story ID | User Role | User Story Statement | Priority (MoSCoW) | Owner | Target Sprint |
-|:---:|:---|:---|:---:|:---:|:---:|
-| **US-01** | Staff / Admin | **As a** staff member or admin, **I want to** authenticate with my username and password **so that** I can access the system securely based on my permissions. | **Must Have** | Ahmed | Sprint 2 |
-| **US-02** | Admin | **As an** admin, **I want to** enforce role-based access control (RBAC) **so that** staff members cannot access administrative settings, dashboards, or cost reports. | **Must Have** | Ali | Sprint 3 |
-| **US-03** | Admin | **As an** admin, **I want to** add new medicines specifying both dosage form and package unit **so that** medicines are accurately categorized and tracked in inventory. | **Must Have** | Abdelrahman | Sprint 3 |
-| **US-04** | Admin | **As an** admin, **I want to** update medicine details (price, dosage, min-stock threshold) **so that** catalog information remains accurate. | **Should Have** | Ahmed | Sprint 5 |
-| **US-05** | Admin | **As an** admin, **I want to** deactivate/soft-delete discontinued medicines **so that** they cannot be sold while historical invoices remain valid. | **Should Have** | Ali | Sprint 4 |
-| **US-06** | Staff | **As a** staff member, **I want to** search medicines by trade name, generic name, or barcode **so that** I can locate products quickly during customer consultations. | **Must Have** | Abdelrahman | Sprint 3 |
-| **US-07** | Staff | **As a** staff member, **I want to** scan medicine barcodes directly into the POS cart **so that** items are registered instantly with zero manual typing. | **Must Have** | Ahmed | Sprint 3 |
-| **US-08** | Staff | **As a** staff member, **I want** the cart to calculate item totals, taxes, discounts, and net bill automatically **so that** billing errors are eliminated. | **Must Have** | Ali | Sprint 3 |
-| **US-09** | Staff | **As a** staff member, **I want to** record patient/customer name and phone number on the sale **so that** prescriptions and hospital invoices are traceable. | **Should Have** | Abdelrahman | Sprint 4 |
-| **US-10** | Staff | **As a** staff member, **I want to** finalize a sale, decrement stock atomically, and generate an invoice **so that** the transaction is completed and receipt printed. | **Must Have** | Ahmed | Sprint 4 |
-| **US-11** | Staff | **As a** staff member, **I want to** start and end my work shift with a single click **so that** my attendance and active cash drawer are recorded. | **Should Have** | Ali | Sprint 4 |
-| **US-12** | Admin | **As an** admin, **I want to** monitor stock levels with color-coded expiry alerts **so that** expired drugs are removed before reaching patients. | **Should Have** | Abdelrahman | Sprint 4 |
-| **US-13** | Admin | **As an** admin, **I want to** generate sales and revenue reports filtered by date range **so that** I can analyze pharmacy turnover and profit. | **Should Have** | Ahmed | Sprint 5 |
-| **US-14** | Admin | **As an** admin, **I want to** view staff working hours and shift logs **so that** payroll and counter coverage can be audited. | **Should Have** | Ali | Sprint 5 |
-| **US-15** | Admin | **As an** admin, **I want to** create, edit, and deactivate staff member accounts **so that** only currently employed pharmacists access the hospital system. | **Should Have** | Ahmed | Sprint 5 |
-| **US-16** | Admin | **As an** admin, **I want** an executive dashboard displaying today's revenue, invoice count, and low-stock alerts **so that** I get an instant operational overview. | **Should Have** | Abdelrahman | Sprint 5 |
-| **US-17** | Staff | **As a** staff member, **I want to** scan barcodes using a web/tablet camera **so that** I have a working barcode reader if a hardware USB scanner is unavailable. | **Could Have** | Abdelrahman | Sprint 6 |
-| **US-18** | Admin | **As an** admin, **I want to** process refunds for returned items and restore stock safely **so that** customer returns are properly accounted for in revenue. | **Could Have** | Ali | Sprint 6 |
-| **US-19** | Staff | **As a** staff member, **I want to** generate and print barcode labels on adhesive sticker sheets **so that** unbarcoded medicines can be scanned at the POS. | **Should Have** | Ahmed | Sprint 6 |
-| **US-20** | Admin | **As an** admin, **I want** the system to detect connected USB barcode scanners and thermal receipt printers automatically **so that** setup requires zero driver installs. | **Could Have** | Ali | Sprint 7 |
-| **US-21** | Admin | **As an** admin, **I want** a standalone Windows installer (`PharmaSys-Setup.exe`) **so that** the software can be installed on any hospital PC with desktop shortcuts. | **Should Have** | Abdelrahman | Sprint 7–8 |
-| **US-22** | Staff | **As a** clinical pharmacist, **I want** the POS to display an immediate warning banner when two scanned medications have a known severe drug-to-drug interaction **so that** hazardous dispensing errors are prevented. | **Could Have** | Ali | Sprint 6 |
-| **US-23** | Staff | **As a** counter pharmacist, **I want to** click "Find Generic Alternative" on any out-of-stock medicine **so that** I can offer the patient an equivalent available medicine sharing the same active ingredient and dosage. | **Could Have** | Abdelrahman | Sprint 6 |
-| **US-24** | Customer / Staff | **As a** patient or cashier, **I want to** send an electronic sales invoice link to the patient's WhatsApp or SMS **so that** patients have a digital receipt for health insurance claims without relying on paper rolls. | **Could Have** | Ahmed | Sprint 7 |
-| **US-25** | Admin | **As a** shift supervisor, **I want to** perform cash drawer reconciliation at the end of each shift (expected cash vs actual physical cash counted) **so that** cash surpluses or deficits are audited and logged per cashier. | **Could Have** | Ali | Sprint 7 |
-| **US-26** | Admin | **As an** inventory manager, **I want** the system to generate an automated draft purchase order (PO) for medicines falling below their minimum stock thresholds **so that** restocking orders with pharmaceutical distributors can be placed in one click. | **Could Have** | Ahmed | Sprint 7 |
-| **US-27** | Staff | **As a** night-shift pharmacist, **I want to** toggle a high-contrast dark theme mode **so that** prolonged screen usage during 24-hour emergency hospital shifts reduces eye strain. | **Could Have** | Abdelrahman | Sprint 6 |
-
----
-
-## 3. Acceptance Criteria in Gherkin (`Given / When / Then`)
-
-In compliance with Lab 02 requirements, the **Top 5 Core Stories** contain formal Gherkin specifications including both **normal operational scenarios** and **explicit failure / edge-case scenarios**. Additionally, acceptance criteria are provided for the advanced hospital features.
-
----
-
-### US-01: User Login and Authentication
-```gherkin
-Feature: User Login and Authentication
-  As a staff member or admin
-  I want to log in with my credentials
-  So that I can access authorized pharmacy operations
-
-  Scenario: Successful login with valid credentials (Normal Flow)
-    Given an active user exists with username "pharmacist" and password "ValidPass123"
-    When the user submits username "pharmacist" and password "ValidPass123"
-    Then the system returns HTTP 200 OK
-    And a signed JWT access token valid for 8 hours is issued
-    And the user is redirected to the POS sales invoice screen
-
-  Scenario: Login attempt with invalid password (Failure Scenario)
-    Given an active user exists with username "pharmacist"
-    When the user submits username "pharmacist" and password "WrongPassword"
-    Then the system rejects the request with HTTP 401 Unauthorized
-    And an error message "Invalid username or password" is displayed
-    And no access token is issued
-
-  Scenario: Login attempt with deactivated account (Failure Scenario)
-    Given a user account with username "former_staff" is marked as deactivated
-    When the user attempts to log in with correct credentials
-    Then the system rejects the request with HTTP 403 Forbidden
-    And an error message "Account is deactivated. Contact pharmacy administrator." is displayed
-```
-
----
-
-### US-03: Add Medicine with Dosage Form and Package Unit
-```gherkin
-Feature: Add Medicines to Inventory
-  As a pharmacy admin
-  I want to register a medicine with dosage form and package unit
-  So that medicine catalog and stock records remain organized
-
-  Scenario: Admin successfully registers a new medicine (Normal Flow)
-    Given an authenticated user with role "admin"
-    And a medicine with barcode "6221234567890" does not exist in inventory
-    When the admin submits:
-      | Trade Name       | Panadol Extra Tablets |
-      | Generic Name     | Paracetamol + Caffeine |
-      | Dosage Form      | Tablet                |
-      | Package Unit     | Box (2 Strips)        |
-      | Barcode          | 6221234567890         |
-      | Selling Price    | 45.00 EGP             |
-      | Initial Quantity | 100                   |
-      | Expiry Date      | 2028-12-31            |
-      | Min Stock Alert  | 10                    |
-    Then the system returns HTTP 201 Created
-    And the medicine is stored in the database
-    And the inventory displays the new medicine as active
-
-  Scenario: Duplicate barcode submission is rejected (Failure Scenario)
-    Given a medicine with barcode "6221234567890" already exists in inventory
-    When the admin attempts to create another medicine with barcode "6221234567890"
-    Then the system rejects the creation with HTTP 409 Conflict
-    And an error envelope with code "DUPLICATE_BARCODE" is returned
-    And the existing record remains unaltered
-
-  Scenario: Past or expired date submission is rejected (Failure Scenario)
-    Given an authenticated user with role "admin"
-    When the admin submits a medicine with an expiry date in the past "2024-01-01"
-    Then the system rejects the creation with HTTP 422 Unprocessable Entity
-    And an error message "Expiry date must be in the future" is returned
-```
-
----
-
-### US-07: Scan Barcodes into POS Cart
-```gherkin
-Feature: Barcode Scanning into POS Cart
-  As a counter cashier
-  I want to scan barcodes using a hardware scanner
-  So that items are immediately added to the active sales cart
-
-  Scenario: Active in-stock medicine barcode scanned (Normal Flow)
-    Given the POS screen is active and the barcode input is auto-focused
-    And an in-stock medicine "Cataflam 50mg" with barcode "6229988776655", price 35.00 EGP, and stock 50 exists
-    When the cashier scans barcode "6229988776655"
-    Then "Cataflam 50mg" is appended to the cart with quantity 1 and line total 35.00 EGP
-    And a visual confirmation flash and audio beep are triggered
-    And the barcode input is cleared and refocused for the next scan
-
-  Scenario: Scanning the same barcode increments quantity (Normal Flow)
-    Given "Cataflam 50mg" is already in the cart with quantity 1
-    When the cashier scans barcode "6229988776655" again
-    Then the quantity for "Cataflam 50mg" in the cart increments to 2
-    And the line total updates to 70.00 EGP
-
-  Scenario: Unrecognized barcode scanned (Failure Scenario)
-    Given barcode "9999999999999" does not exist in the medicine catalog
-    When the cashier scans barcode "9999999999999"
-    Then the system rejects the item addition
-    And a red error notification "Medicine not found in catalog" is displayed
-    And the cart contents remain unchanged
-
-  Scenario: Expired medicine barcode blocked (Failure Scenario)
-    Given a medicine "Amoclan 1g" with barcode "6221122334455" has expiry date "2026-09-01" (expired)
-    When the cashier scans barcode "6221122334455"
-    Then the system strictly blocks adding the item to the cart
-    And a critical alert "BLOCKED: Item is expired (Expiry: 2026-09-01)" is shown
-    And an audio warning tone is played
-
-  Scenario: Out-of-stock medicine barcode blocked (Failure Scenario)
-    Given a medicine "Augmentin 625mg" with barcode "6225544332211" has quantity 0 in stock
-    When the cashier scans barcode "6225544332211"
-    Then the item is blocked from entering the cart
-    And a warning "BLOCKED: Item is out of stock" is displayed
-```
-
----
-
-### US-08: Calculate Bills and Totals
-```gherkin
-Feature: Bill and Cart Calculation
-  As a cashier
-  I want bill totals to compute automatically
-  So that customers are billed accurately with zero arithmetic errors
-
-  Scenario: Subtotal and grand total computed from cart lines (Normal Flow)
-    Given the cart contains:
-      | Item                  | Unit Price | Quantity |
-      | Panadol Extra Tablets | 45.00 EGP  | 2        |
-      | Otrivin Adult Spray   | 25.00 EGP  | 1        |
-    When the cashier reviews the bill summary
-    Then the subtotal is calculated as 115.00 EGP
-    And the grand total is 115.00 EGP
-
-  Scenario: Admin applies authorized percentage discount (Normal Flow)
-    Given an authenticated user with role "admin" is supervising the sale
-    And the cart subtotal is 200.00 EGP
-    When the admin enters a 10% discount
-    Then the discount amount is calculated as 20.00 EGP
-    And the net payable total updates to 180.00 EGP
-
-  Scenario: Staff user attempts unauthorized discount (Failure Scenario)
-    Given an authenticated user with role "staff"
-    When the staff member attempts to edit the discount field
-    Then the discount field is disabled / read-only
-    And a permission notice "Admin authorization required for discounts" is displayed
-
-  Scenario: Change calculation for cash payment (Normal Flow)
-    Given the grand total of the sale is 85.00 EGP
-    When the cashier enters cash received "100.00 EGP"
-    Then the system displays the required change as "15.00 EGP"
-```
-
----
-
-### US-10: Complete Sale and Generate Invoice
-```gherkin
-Feature: Complete Sale and Print Invoice
-  As a cashier
-  I want to finalize sales and print invoices
-  So that transactions are completed, inventory decrements, and receipts are delivered
-
-  Scenario: Successful cash sale transaction (Normal Flow)
-    Given the cart contains 2 units of "Panadol Extra" (current stock: 50 units)
-    And total payable amount is 90.00 EGP
-    When the cashier selects payment method "Cash"
-    And clicks "Confirm Sale" (Shortcut F2)
-    Then a Sale record is created in database with status "PAID"
-    And stock for "Panadol Extra" decrements to 48 units atomically
-    And a unique invoice number "INV-2026-00042" is generated
-    And the printable invoice modal opens automatically
-
-  Scenario: Attempting checkout with an empty cart (Failure Scenario)
-    Given the POS cart contains 0 items
-    When the cashier attempts to click "Confirm Sale"
-    Then checkout is disabled
-    And a prompt "Cart is empty. Scan an item first." is displayed
-
-  Scenario: Thermal receipt format printing (Normal Flow)
-    Given a sale has been confirmed with invoice number "INV-2026-00042"
-    When the cashier sends the print command to an 80mm thermal printer
-    Then the system generates a receipt containing:
-      | Field            | Expected Value                  |
-      | Header           | Damanhour University Hospital   |
-      | Invoice #        | INV-2026-00042                  |
-      | Cashier Name     | Current logged-in user          |
-      | Items Breakdown  | Item, Qty, Unit Price, Line Total|
-      | Net Total        | Formatted currency (EGP)        |
-      | Barcode          | Scannable invoice barcode       |
-```
-
----
-
-### US-19: Generate and Print Barcode Labels (Should Have)
-```gherkin
-Feature: Generate and print barcode labels
-
-  Scenario: Assign an internal barcode to a medicine without one
-    Given an admin adds a medicine and leaves the barcode field empty
-    When the medicine is saved
-    Then the catalog stores a unique internal Code 128 barcode
-    And the new barcode is available to POS barcode search
-
-  Scenario: Staff prints adhesive labels for a medicine
-    Given a staff member opens the inventory catalog
-    When the staff member chooses Label for a medicine and selects a copy count from 1 to 24
-    Then the system previews the medicine name, strength, and scannable barcode
-    And the print layout places copies on an A4 sheet with 3 columns and 8 rows of 64 by 34 mm labels
-```
-
----
-
-### US-21: Install the Windows Desktop Application (Should Have)
-```gherkin
-Feature: Install PharmaSys on Windows
-
-  Scenario: Install and launch on a Windows 10 or 11 x64 computer
-    Given the user has the PharmaSys setup executable
-    When the user completes the guided installation
-    Then PharmaSys is installed under Program Files
-    And Start Menu and desktop shortcuts are created
-    And the application launches without a preinstalled Python or Node.js runtime
-
-  Scenario: Configure a new desktop installation
-    Given the local database has no user accounts
-    When the application is opened for the first time
-    Then the user can create the initial administrator account with a minimum password length of eight characters
-    And the database and signing key are stored in the current Windows user's application data folder
-
-  Scenario: Uninstall while retaining pharmacy data
-    Given the application has saved pharmacy data
-    When the user uninstalls PharmaSys
-    Then the program files and shortcuts are removed
-    And the user's local database remains available for recovery
-```
-
----
-
-### US-22: Drug-to-Drug Interaction Warning (Could Have)
-```gherkin
-Feature: Drug-to-Drug Interaction Warning
-  As a clinical pharmacist
-  I want to be alerted when two interacting drugs are added to the same sale
-  So that patient health hazards are prevented before dispensing
-
-  Scenario: Severe drug interaction detected between cart items (Warning Flow)
-    Given "Warfarin 5mg" (Anticoagulant) is already in the POS cart
-    When the pharmacist scans "Aspirin 100mg" (Antiplatelet)
-    Then the system adds the item with a prominent red interaction banner:
-      """
-      CRITICAL WARNING: High risk of severe bleeding between Warfarin and Aspirin!
-      """
-    And requires the pharmacist to click "Acknowledge & Proceed" before checkout is enabled
-
-  Scenario: No drug interaction between safe combinations (Normal Flow)
-    Given "Panadol Extra" (Paracetamol) is in the POS cart
-    When the pharmacist scans "Amoxil 500mg" (Amoxicillin)
-    Then no drug interaction warning is triggered
-    And checkout proceeds normally
-```
-
----
-
-### US-23: Generic Drug Alternative Suggester (Could Have)
-```gherkin
-Feature: Generic Drug Alternative Suggester
-  As a counter pharmacist
-  I want to find generic alternatives for out-of-stock items
-  So that patients can receive equivalent therapy without returning to the clinic
-
-  Scenario: Pharmacist locates active in-stock generic alternative (Normal Flow)
-    Given the medicine "Voltaren 50mg Tablets" has stock 0
-    When the pharmacist clicks "Find Generic Alternative"
-    Then the system queries medicines matching active ingredient "Diclofenac Sodium" and dosage "50mg"
-    And returns "Cataflam 50mg" (Stock: 25, Price: 35.00 EGP)
-    And allows one-click replacement directly into the cart
-
-  Scenario: No in-stock alternatives exist (Failure Scenario)
-    Given an out-of-stock specialty medicine with zero generic equivalents in inventory
-    When the pharmacist requests alternatives
-    Then the system displays "No active generic substitutes currently available in inventory"
-```
-
----
-
-## 4. Measurable Non-Functional Requirements (NFRs)
-
-### 4.1 What is an NFR and Why Does It Matter?
-In Software Engineering, requirements are divided into two fundamental categories:
-- **Functional Requirements (FR / User Stories):** Specify **what** the system does (the behaviors, actions, workflows, and screens).
-- **Non-Functional Requirements (NFRs):** Specify **how well** the system performs (the quality attributes, constraints, performance, security, and operational limits).
-
-> **The Core Rule for Lab 02:** Every NFR must be **Measurable (قابل للقياس)** and **Verifiable (قابل للاختبار)**. Vague statements like *"The system should be fast and secure"* are rejected because a QA engineer cannot write a test case for them. An NFR must define a **metric**, a **numerical threshold**, and a **workload condition**.
-
----
-
-### 4.2 Measurable NFR Specifications for PharmaSys
-
-| ID | Quality Dimension | Measurable Statement / Numerical Constraint | Verification & Testing Method |
-|:---:|:---|:---|:---|
-| **NFR-01** | **Performance & Latency** | **1.** USB barcode scan-to-cart latency must be **$\le 500 \text{ ms}$**.<br>**2.** Catalog search across $10,000$ medicine records must return paginated results in **$< 2.0 \text{ seconds}$**.<br>**3.** Thermal receipt print dispatch must initiate in **$< 1.5 \text{ seconds}$** after payment confirmation. | Measured using automated API performance profiling in `pytest-benchmark` and browser devtools network timing under a loaded SQLite/PG catalog. |
-| **NFR-02** | **Security & Authentication** | **1.** Passwords must be hashed using `bcrypt` with work factor (cost) **$\ge 12$**.<br>**2.** Auth tokens must use JWT signed with HMAC-SHA256 (`HS256`) with a strict **$8\text{-hour}$ expiry window**.<br>**3.** Role-based guards on `/api/v1/admin/*` must reject non-admins with HTTP 403. Zero plaintext credentials. | Verified via automated security unit tests (`pytest tests/test_auth.py`), JWT token inspection, and attempting unauthorized role requests. |
-| **NFR-03** | **Usability & Ergonomics** | **1.** A trained cashier must complete a 3-item sale (scan, pay, print) in **$< 60 \text{ seconds}$**.<br>**2.** Barcode input field must maintain **permanent auto-focus** upon page load and after every scan with zero mouse clicks required.<br>**3.** Visual expiry alerts must display high-contrast color badges: Yellow for $< 90 \text{ days}$, Red for $< 30 \text{ days}$ or expired. | Usability timing trials in a simulated counter setup; automated frontend tests asserting `document.activeElement === barcodeInput`. |
-| **NFR-04** | **Availability & Fault Tolerance** | **1.** The SaaS system must maintain **$\ge 99.0\%$ uptime** during 24/7 hospital operating hours.<br>**2.** Desktop application must support **offline checkout mode** with local SQLite storage, auto-syncing when internet returns.<br>**3.** All sale checkouts must run inside an **atomic database transaction** (`COMMIT/ROLLBACK`) ensuring zero partial stock decrements. | Automated chaos testing: simulating abrupt power/network drops during checkout and verifying complete rollback without inventory corruption. |
-| **NFR-05** | **Portability & Packaging** | The desktop program must package as a standard single installer (`PharmaSys-Setup.exe`) under **$< 150 \text{ MB}$**, installing to `C:\Program Files\PharmaSys` on Windows 10/11 x64 with **zero external prerequisites** (no pre-installed Python, Node.js, or manual runtime). | Tested on a fresh clean virtual machine (Windows 10 Sandbox) verifying install, launch, POS checkout, and clean uninstallation. |
-| **NFR-06** | **Data Integrity & Auditability** | Every inventory mutation must be immutably linked to an authorized `user_id`, a `sale_id`, or an `inventory_adjustment_id`. **Zero orphan inventory adjustments** are permitted. Audit logs must be retained for at least 365 days. | Database foreign key constraints, triggers, and SQL consistency audit tests validating `SUM(sales_items) + current_stock === initial_stock`. |
-| **NFR-07** | **Backup & Disaster Recovery** | Database snapshot backups must run automatically every **24 hours**. Recovery Time Objective (**RTO**) must be **$< 15 \text{ minutes}$**, and Recovery Point Objective (**RPO**) must be **$< 1.0 \text{ hour}$** of transactional data loss in case of hardware failure. | Disaster recovery drill: restoring from backup snapshot and asserting data parity against known checkpoint transactions. |
-
----
-
-## 5. MoSCoW Prioritization & Minimum Viable Product (MVP) Scope
-
-### 5.1 MoSCoW Distribution Summary (27 Stories Total)
-- **Must Have (7 Stories):** US-01, US-02, US-03, US-06, US-07, US-08, US-10.
-- **Should Have (11 Stories):** US-04, US-05, US-09, US-11, US-12, US-13, US-14, US-15, US-16, US-19, US-21.
-- **Could Have (9 Stories):** US-17, US-18, US-20, US-22, US-23, US-24, US-25, US-26, US-27.
-- **Won't Have (Deferred to Future Releases):** Direct electronic integration with Egyptian Universal Health Insurance (UHI) servers, robotic automated pill dispenser hardware integration.
-
-### 5.2 Formal MVP Scope Definition (Lab 10 Demo Target)
-The **Minimum Viable Product (MVP)** for PharmaSys comprises the essential vertical slice required to execute a live, end-to-end pharmacy checkout transaction during the final demonstration:
-
-$$\text{MVP Scope} = \{\text{US-01, US-02, US-03, US-06, US-07, US-08, US-10}\} \cup \{\text{NFR-02 (bcrypt $\ge 12$)}\}$$
-
-**The Core Demonstration Scenario:**
-1. Staff logs in securely (**US-01**, **US-02**).
-2. The POS screen appears as default with auto-focused scanner (**US-07**).
-3. The cashier searches or scans medicines with dosage form & package verification (**US-03**, **US-06**).
-4. System blocks any expired or zero-stock products (**US-07**).
-5. The cart computes items, taxes, and grand total (**US-08**).
-6. Cashier confirms payment; stock decrements atomically; and an itemized receipt is generated (**US-10**).
-
-### Operational requirements added after the lab demonstration
-
-| User operation | Acceptance criterion |
+# Software requirements · PharmaSys v0.2.9
+
+**Damanhour University · Faculty of Computers and Information · Software Engineering · 2026/2027**
+
+The pharmacy team needs to know which packs can be sold, how each invoice changes stock, and where the money went. The delivered scope is a bilingual Windows application for a standalone PC or multiple counters using one main computer. Developers run the same interface against a local API.
+
+[Original Lab 02 SRS](requirements-lab02.md) · [Traceability and evidence](traceability.md) · [Use cases](use-cases.md) · [Acceptance scenarios](#acceptance-scenarios) · [Quality requirements](#quality-requirements)
+
+## Scope and actors
+
+- **Staff** start with point of sale, inventory lookup, their own shifts and device settings. **Administrators** start with all screens and actions. Managers assign [screen and action permissions](../README.md#roles-and-permissions). Buyer, stock editor and treasury operator describe work assignments.
+- **Customers and suppliers** participate through invoices and balances. They have no login in this release. A **workstation owner** installs or connects a computer. The **publisher** issues a device license separately.
+- The API retains card transactions. The current POS uses cash and customer account balances. Card settlement remains external. Ingredient matching supports manual review. The hosted tenant directory, Super Admin and clinical interaction workflow remain design targets.
+
+## Backlog
+
+The [project board](https://github.com/users/AhmedELRomy8/projects/1) tracks 33 stories. US-01–27 are the original lab backlog and US-28–33 are the six implementation extensions. US-34–38 are local specifications for additional behavior already in the software. Their priorities are proposed. The table uses observed implementation status independently of issue closure.
+
+| Story | Goal | MoSCoW | Release status | Issue |
+| --- | --- | --- | --- | --- |
+| [US-01](#us-01) | Sign in | Must | Implemented | [#1](https://github.com/AhmedELRomy8/PharmaSys/issues/1) |
+| [US-02](#us-02) | Delegate access | Must | Implemented | [#2](https://github.com/AhmedELRomy8/PharmaSys/issues/2) |
+| [US-03](#us-03) | Add a product | Must | Implemented | [#3](https://github.com/AhmedELRomy8/PharmaSys/issues/3) |
+| [US-04](#us-04) | Edit a product | Should | Implemented | [#4](https://github.com/AhmedELRomy8/PharmaSys/issues/4) |
+| [US-05](#us-05) | Discontinue and restore | Should | Implemented | [#5](https://github.com/AhmedELRomy8/PharmaSys/issues/5) |
+| [US-06](#us-06) | Search the catalog | Must | Implemented | [#6](https://github.com/AhmedELRomy8/PharmaSys/issues/6) |
+| [US-07](#us-07) | Scan into a cart | Must | Implemented | [#7](https://github.com/AhmedELRomy8/PharmaSys/issues/7) |
+| [US-08](#us-08) | Calculate the bill | Must | Implemented | [#8](https://github.com/AhmedELRomy8/PharmaSys/issues/8) |
+| [US-09](#us-09) | Identify a customer | Should | Implemented | [#9](https://github.com/AhmedELRomy8/PharmaSys/issues/9) |
+| [US-10](#us-10) | Complete checkout | Must | Implemented | [#10](https://github.com/AhmedELRomy8/PharmaSys/issues/10) |
+| [US-11](#us-11) | Work a shift | Should | Implemented | [#11](https://github.com/AhmedELRomy8/PharmaSys/issues/11) |
+| [US-12](#us-12) | Review stock alerts | Should | Implemented | [#12](https://github.com/AhmedELRomy8/PharmaSys/issues/12) |
+| [US-13](#us-13) | Report sales | Should | Implemented | [#13](https://github.com/AhmedELRomy8/PharmaSys/issues/13) |
+| [US-14](#us-14) | Review hours | Should | Implemented | [#14](https://github.com/AhmedELRomy8/PharmaSys/issues/14) |
+| [US-15](#us-15) | Manage staff | Should | Implemented | [#26](https://github.com/AhmedELRomy8/PharmaSys/issues/26) |
+| [US-16](#us-16) | Review the dashboard | Should | Implemented | [#28](https://github.com/AhmedELRomy8/PharmaSys/issues/28) |
+| [US-17](#us-17) | Scan by camera | Could | Planned | [#31](https://github.com/AhmedELRomy8/PharmaSys/issues/31) |
+| [US-18](#us-18) | Refund a customer | Could | Partial | [#27](https://github.com/AhmedELRomy8/PharmaSys/issues/27) |
+| [US-19](#us-19) | Print barcode labels | Should | Hardware check | [#29](https://github.com/AhmedELRomy8/PharmaSys/issues/29) |
+| [US-20](#us-20) | Select devices | Could | Partial | [#30](https://github.com/AhmedELRomy8/PharmaSys/issues/30) |
+| [US-21](#us-21) | Install Windows desktop | Should | Clean PC check | [#34](https://github.com/AhmedELRomy8/PharmaSys/issues/34) |
+| [US-22](#us-22) | Check drug interactions | Could | Planned | [#33](https://github.com/AhmedELRomy8/PharmaSys/issues/33) |
+| [US-23](#us-23) | Review alternatives | Could | Implemented | [#37](https://github.com/AhmedELRomy8/PharmaSys/issues/37) |
+| [US-24](#us-24) | Send an e-receipt | Could | Planned | [#32](https://github.com/AhmedELRomy8/PharmaSys/issues/32) |
+| [US-25](#us-25) | Review handovers | Could | Implemented | [#36](https://github.com/AhmedELRomy8/PharmaSys/issues/36) |
+| [US-26](#us-26) | Draft a purchase order | Could | Verified locally | [#35](https://github.com/AhmedELRomy8/PharmaSys/issues/35) |
+| [US-27](#us-27) | Change appearance | Could | Implemented | [#38](https://github.com/AhmedELRomy8/PharmaSys/issues/38) |
+| [US-28](#us-28) | Receive and return stock | Should | Implemented | [#48](https://github.com/AhmedELRomy8/PharmaSys/issues/48) |
+| [US-29](#us-29) | Count physical stock | Should | Implemented | [#49](https://github.com/AhmedELRomy8/PharmaSys/issues/49) |
+| [US-30](#us-30) | Collect customer credit | Should | Implemented | [#50](https://github.com/AhmedELRomy8/PharmaSys/issues/50) |
+| [US-31](#us-31) | Activate and recover | Should | Implemented | [#51](https://github.com/AhmedELRomy8/PharmaSys/issues/51) |
+| [US-32](#us-32) | Forecast depletion | Should | Implemented | [#52](https://github.com/AhmedELRomy8/PharmaSys/issues/52) |
+| [US-33](#us-33) | Print operating reports | Should | Implemented | [#53](https://github.com/AhmedELRomy8/PharmaSys/issues/53) |
+| [US-34](#us-34) | Connect a second counter | Should | Implemented | Local |
+| [US-35](#us-35) | Settle supplier balances | Should | Implemented | Local |
+| [US-36](#us-36) | Customize bilingual receipts | Should | Implemented | Local |
+| [US-37](#us-37) | Post safe movements | Should | Implemented | Local |
+| [US-38](#us-38) | Back up directly to Drive | Should | Implemented | Local |
+
+The [manual acceptance checklist](FINAL-REPORT.md#manual-acceptance-checklist) covers physical devices, the Windows setup, shared counters and recovery.
+
+The original MVP is US-01, US-02, US-03, US-06, US-07, US-08 and US-10. The 33 tracked stories comprise seven Must, seventeen Should and nine Could. The five local additions bring the documented total to 38. Insurance server integration and automated dispensing remain outside scope.
+
+## Differences from the lab specification
+
+| Area | Current interpretation and acceptance gap |
 | --- | --- |
-| Set up a shared workstation | The selected language, direction, theme, device queues and paper sizes persist after restart. A missing selected printer produces an error. |
-| Identify a package | A scan returns an exact inventory, supplier or offline catalog match. An unidentified package can be registered manually. |
-| Receive a paid supplier invoice | A manager selects the destination warehouse. Each lot records quantity, cost and expiry. A repeated supplier invoice cannot add stock twice. |
-| Replenish the counter | A transfer reduces the warehouse lot and increases saleable stock together. The warehouse quantity cannot go below zero. |
-| Reconcile money movements | Opening float, cash sales, cards, paid purchases, cash deposits, expenses, counted handovers and differences appear in the pharmacy-local report. Managers can record a review and print a selected date range. |
-| Recover local records | An administrator can download a consistent single-pharmacy SQLite snapshot. The recovered database accepts the original account and retains stock and transactions. |
+| Login and access | The client submits `username` to `/api/auth/login`. The API supports migrated login identifiers. Errors use `detail`. A disabled account with a correct password receives 403. Permissions can override role defaults. |
+| Barcode and billing | Keyboard input and Enter initiate lookup. A multi-unit product asks for a unit. A beep, WebHID pairing and an ESC/POS alignment slip are outside the verified path. Discounts are fixed EGP amounts, applied before tax. |
+| Checkout | F10 submits the inline payment. Walk-ins and delivery pay in full. A selected in-store account can carry the unpaid amount. The API retains card support. Sales may be recorded outside a shift. The receipt follows commit. Product barcode text differs from the originally requested scannable invoice barcode. |
+| US-18 | A return writes a separate voucher. A persisted `REFUNDED` flag on the source sale remains outstanding. Return permission can be delegated. |
+| US-19–21 | Windows printer queues and label layouts are available. Alignment, scan-back, app-wide device discovery and clean Windows 10/11 acceptance still need work. |
+| US-23 | Search uses the full recorded composition and excludes known conflicts. Missing formulation data stays visible for pharmacist review. No clinical equivalence is certified. |
+| US-26 | [Issue 35](https://github.com/AhmedELRomy8/PharmaSys/issues/35) was in Backlog during review. The local web check exercised CSV export and transfer to a purchase invoice. PDF orders and direct submission to a supplier were not verified. |
+| US-31 and US-38 | Setup exposes a six-hour schedule. US-31 covers activation and local recovery. US-38 covers direct authorized upload, retention and encrypted recovery. Existing sync-folder policies are a legacy path. |
+
+## Quality requirements
+
+The [original numeric targets](requirements-lab02.md#42-measurable-nfr-specifications-for-pharmasys) remain evaluation criteria. Each row distinguishes an observed control from an outstanding measurement.
+
+| ID | Implemented behavior | Verification still needed |
+| --- | --- | --- |
+| NFR-01 · Speed | POS requests up to eight matches and tries an exact barcode first. | Benchmark scan-to-cart ≤500 ms, catalog lookup under 2 s on 10,000 items and print dispatch under 1.5 s. |
+| NFR-02 · Access | bcrypt cost 12, HS256 token with 480-minute default lifetime, role and permission checks on protected `/api` routes. | Verify expiry boundaries and the full grant/revoke matrix in the deployed environment. |
+| NFR-03 · Usability | Focused scan field, inline keyboard checkout, Arabic RTL, numeric and expiry indicators. | Time a three-item checkout under 60 s and check keyboard focus, contrast and physical devices. |
+| NFR-04 · Continuity | Standalone and host use local SQLite. Stock and sale commit together. A connected station requires its host. | Exercise power-loss recovery. Hosted uptime and reconnect synchronization remain future targets. |
+| NFR-05 · Portability | CI enforces a Windows x64 installer smaller than 150,000,000 bytes, then tests installation and removal on Windows Server. | Repeat install, upgrade and uninstall on clean Windows 10 and 11 PCs. |
+| NFR-06 · Audit | Invoices, returns, stocktakes, transfers, payments and reviews retain operator references. | Verify all edit paths and 365-day retention. No blanket immutable audit guarantee has been established. |
+| NFR-07 · Recovery | The current wizard sets six hours. A signed-in Windows task checks hourly. Drive uses encrypted copies. Offline-only and manual SQLite files are unencrypted. | The original daily schedule and a six-hour schedule cannot alone guarantee less than one hour of data loss. Measure restoration against the 15-minute target and review the recovery-point requirement. |
+
+## Acceptance scenarios
+
+These are specifications for review. The [evidence map](traceability.md) identifies automated coverage and remaining manual checks. Planned scenarios describe future behavior. Each scenario starts independently.
+
+### US-01
+
+**Sign in** · Implemented · [UC-01](use-cases.md#uc-01)
+
+As a team member, I want to access my assigned workspaces so that I can start work under my own identity.
+
+```gherkin
+Feature: Sign in
+  Scenario: Sign in
+    Given an active account with correct credentials
+    When I sign in
+    Then the API returns a bearer token and user permissions and the POS opens when permitted
+
+  Scenario: Invalid credentials or inactive account
+    Given a known username on the sign-in form
+    When I submit a wrong password or submit a valid password for an inactive account
+    Then the API returns 401 or 403 respectively without a token
+```
+
+### US-02
+
+**Delegate access** · Implemented · [UC-01](use-cases.md#uc-01) · [UC-13](use-cases.md#uc-13)
+
+As an administrator, I want to grant screens and related actions separately so that each operator has the access their work needs.
+
+```gherkin
+Feature: Delegate access
+  Scenario: Delegate access
+    Given a cashier has a live session
+    When I remove POS access and save
+    Then the next protected POS request is denied and navigation updates on account refresh
+
+  Scenario: Inconsistent permission set
+    Given an administrator editing a staff account
+    When I grant sale returns without POS access
+    Then the API rejects the inconsistent grant with 422
+```
+
+### US-03
+
+**Add a product** · Implemented · [UC-10](use-cases.md#uc-10)
+
+As a stock editor, I want to record packaging, price and starting stock so that checkout can identify a sellable unit.
+
+```gherkin
+Feature: Add a product
+  Scenario: Add a product
+    Given a new product with valid units, price and future expiry
+    When I save it with a blank barcode
+    Then the API creates the product with a unique internal code
+
+  Scenario: Invalid product registration
+    Given an existing product and an editor opening the new product form
+    When I reuse a pharmacy barcode or enter today's expiry
+    Then the API returns 409 or 422 respectively and creates no second product
+```
+
+### US-04
+
+**Edit a product** · Implemented · [UC-10](use-cases.md#uc-10)
+
+As a stock editor, I want to correct price and packaging so that new sales use current details.
+
+```gherkin
+Feature: Edit a product
+  Scenario: Edit a product
+    Given a product already appears on an invoice
+    When I change its catalog price
+    Then the old invoice retains its snapshot and the next sale uses the updated price
+
+  Scenario: Unreconciled loose units
+    Given a product still has loose units at the counter
+    When I change pack factors with loose units still present
+    Then the API returns 409 until the loose balance is reconciled
+```
+
+### US-05
+
+**Discontinue and restore** · Implemented · [UC-10](use-cases.md#uc-10)
+
+As a stock editor, I want to retire a product without losing past invoices so that the active list stays accurate.
+
+```gherkin
+Feature: Discontinue and restore
+  Scenario: Discontinue and restore
+    Given a product has an invoice history
+    When I discontinue it
+    Then active searches exclude it and an editor can restore it from inactive stock
+
+  Scenario: Unauthorized discontinuation
+    Given an active product in the current pharmacy
+    When a user without management access tries to discontinue it
+    Then the API returns 403 and preserves the record
+```
+
+### US-06
+
+**Search the catalog** · Implemented · [UC-02](use-cases.md#uc-02)
+
+As an operator, I want to find a product by name, ingredient or barcode so that I can check its availability.
+
+```gherkin
+Feature: Search the catalog
+  Scenario: Search the catalog
+    Given several names match but one barcode is exact
+    When I submit the barcode in the POS
+    Then the exact active match in this pharmacy takes precedence
+
+  Scenario: No search results
+    Given a cashier is editing a cart
+    When I search for a value with no matches
+    Then the empty result leaves the cart unchanged
+```
+
+### US-07
+
+**Scan into a cart** · Implemented · [UC-02](use-cases.md#uc-02) · [UC-03](use-cases.md#uc-03) · [UC-04](use-cases.md#uc-04) · [UC-29](use-cases.md#uc-29)
+
+As a cashier, I want to scan a package and choose a selling unit so that I can build a sale quickly.
+
+```gherkin
+Feature: Scan into a cart
+  Scenario: Scan into a cart
+    Given a product has multiple configured units
+    When I submit its barcode and choose a strip twice
+    Then the same product and unit share a cart line and consume the same available balance
+
+  Scenario: Unavailable package
+    Given a cashier has the search field focused
+    When I scan an expired or depleted product
+    Then it stays out of the cart and the interface opens alternative lookup
+```
+
+### US-08
+
+**Calculate the bill** · Implemented · [UC-03](use-cases.md#uc-03) · [UC-06](use-cases.md#uc-06)
+
+As a cashier, I want to see totals, tax and change so that I can collect the correct amount.
+
+```gherkin
+Feature: Calculate the bill
+  Scenario: Calculate the bill
+    Given a subtotal of EGP 200 and a configured 10 percent tax
+    When an admin enters an EGP 20 discount
+    Then tax is EGP 18 and the total is EGP 198
+
+  Scenario: Unauthorized discount
+    Given a valid cart with a positive subtotal
+    When a staff account submits a positive discount
+    Then the service returns 403 without saving a sale
+```
+
+### US-09
+
+**Identify a customer** · Implemented · [UC-03](use-cases.md#uc-03) · [UC-21](use-cases.md#uc-21)
+
+As a cashier, I want to attach a customer to the invoice so that I can identify the transaction later.
+
+```gherkin
+Feature: Identify a customer
+  Scenario: Identify a customer
+    Given a customer is selected at checkout
+    When I complete a sale
+    Then the saved invoice captures the selected name and phone if supplied
+
+  Scenario: Account closed during checkout
+    Given a cashier selected an active customer before payment
+    When the selected customer is no longer active
+    Then the transaction fails before stock is deducted
+```
+
+### US-10
+
+**Complete checkout** · Implemented · [UC-03](use-cases.md#uc-03) · [UC-04](use-cases.md#uc-04) · [UC-05](use-cases.md#uc-05) · [UC-08](use-cases.md#uc-08)
+
+As a cashier, I want to save an invoice alongside its stock changes so that each sale has a printable record.
+
+```gherkin
+Feature: Complete checkout
+  Scenario: Complete checkout
+    Given 64 valid packs at EGP 42 with zero tax and no discount
+    When I enter EGP 50 cash for one pack and confirm with F10
+    Then 63 packs remain and the saved receipt shows EGP 8 change
+
+  Scenario: Stale cart
+    Given a cashier has selected an item and sent its expected price and factors
+    When a price, pack factor or available quantity changes before confirmation and invalidates the cart
+    Then the server rejects the sale without a partial deduction
+```
+
+### US-11
+
+**Work a shift** · Implemented · [UC-09](use-cases.md#uc-09)
+
+As a cashier, I want to open and close my drawer so that my working time and counted cash are recorded.
+
+```gherkin
+Feature: Work a shift
+  Scenario: Work a shift
+    Given I have no current shift
+    When I open with EGP 20 and later submit the counted cash
+    Then the service saves start and end times and calculates expected cash and variance
+
+  Scenario: Duplicate shift
+    Given I have an open shift
+    When I open a second shift before closing the first
+    Then the API returns 409
+```
+
+### US-12
+
+**Review stock alerts** · Implemented · [UC-11](use-cases.md#uc-11)
+
+As an inventory viewer, I want to find low stock and upcoming expiries so that I can prioritize a stock review.
+
+```gherkin
+Feature: Review stock alerts
+  Scenario: Review stock alerts
+    Given an active stocked product expires within the next 90 days
+    When I filter for approaching expiry
+    Then the product appears in the results
+
+  Scenario: Expired stock
+    Given a stocked product has a recorded expiry date
+    When the expiry is today or earlier
+    Then the product cannot be sold and is excluded from the upcoming-expiry filter
+```
+
+### US-13
+
+**Report sales** · Implemented · [UC-12](use-cases.md#uc-12)
+
+As a report viewer, I want to inspect sales, refunds and profit coverage by period so that I can reconcile performance.
+
+```gherkin
+Feature: Report sales
+  Scenario: Report sales
+    Given a period includes a sale with incomplete costs
+    When I open or export the report
+    Then net revenue includes the invoice and coverage identifies the missing cost
+
+  Scenario: Invalid date range
+    Given an operator has reports access
+    When I request a future end date or more than 366 days
+    Then the service rejects the range with 422
+```
+
+### US-14
+
+**Review hours** · Implemented · [UC-09](use-cases.md#uc-09)
+
+As an administrator, I want to total each employee's completed shifts so that I can review attendance across the full history.
+
+```gherkin
+Feature: Review hours
+  Scenario: Review hours
+    Given an employee has an overnight shift and over 100 closed shifts
+    When I request worked hours
+    Then the total includes all closed shifts for that pharmacy
+
+  Scenario: Incomplete working time
+    Given a manager is reviewing the working time report
+    When an employee has a shift still open
+    Then that shift contributes no completed duration yet
+```
+
+### US-15
+
+**Manage staff** · Implemented · [UC-13](use-cases.md#uc-13)
+
+As an administrator, I want to create, update and deactivate accounts so that access follows staffing changes.
+
+```gherkin
+Feature: Manage staff
+  Scenario: Manage staff
+    Given a unique username and valid password are supplied
+    When I add a team member and later deactivate them
+    Then the account loses access and its transactions remain
+
+  Scenario: Administrator lockout
+    Given I am logged in as an administrator with staff access
+    When I try to deactivate or demote my own administrator account
+    Then the service rejects the change with 409
+```
+
+### US-16
+
+**Review the dashboard** · Implemented · [UC-16](use-cases.md#uc-16) · [UC-11](use-cases.md#uc-11)
+
+As a manager with dashboard access, I want to see today's sales and leading products so that I can monitor counter activity.
+
+```gherkin
+Feature: Review the dashboard
+  Scenario: Review the dashboard
+    Given today's Cairo invoices contain mixed units and partial returns
+    When I open Overview
+    Then the top five rank net equivalent packs using the saved pack factors
+
+  Scenario: Access denied
+    Given a dashboard request requires the dashboard grant
+    When an account without dashboard permission requests the summary
+    Then the API returns 403
+```
+
+### US-17
+
+**Scan by camera** · Planned · [UC-30](use-cases.md#uc-30)
+
+As a cashier, I want to scan a barcode with a camera so that I can serve customers without a USB scanner.
+
+```gherkin
+Feature: Scan by camera
+  Scenario: Scan by camera
+    Given camera access is permitted
+    When I scan a readable barcode
+    Then the product enters the same selection flow as a keyboard scan
+
+  Scenario: Permission denied
+    Given a device prompts for camera access
+    When camera access is denied
+    Then manual entry remains available with an explanation
+```
+
+### US-18
+
+**Refund a customer** · Partial · [UC-17](use-cases.md#uc-17)
+
+As an authorized operator, I want to return selected invoice quantities so that stock and money reflect the actual return.
+
+```gherkin
+Feature: Refund a customer
+  Scenario: Refund a customer
+    Given two units remain eligible and one can be restocked
+    When I preview and confirm a two-unit return with one unit restored
+    Then a voucher records both units and only one returns to counter stock
+
+  Scenario: Excess return
+    Given a previous voucher has already reduced the returnable quantity
+    When I submit a new return above the remaining quantity
+    Then the API returns 409 and preserves the earlier voucher
+```
+
+### US-19
+
+**Print barcode labels** · Hardware check · [UC-08](use-cases.md#uc-08) · [UC-32](use-cases.md#uc-32)
+
+As an inventory viewer, I want to print labels for a chosen product and expiry so that the counter can scan the product later.
+
+```gherkin
+Feature: Print barcode labels
+  Scenario: Print barcode labels
+    Given an item has an internal code
+    When I select a lot if needed and preview labels
+    Then Code 128 appears on the selected roll or A4 layout
+
+  Scenario: Unavailable printer
+    Given a label has been previewed and a printer was previously selected
+    When the selected Windows queue is missing
+    Then the desktop reports the error without silently switching devices
+```
+
+### US-20
+
+**Select devices** · Partial · [UC-32](use-cases.md#uc-32)
+
+As an operator, I want to use an installed printer and a keyboard scanner so that the counter can process physical packages.
+
+```gherkin
+Feature: Select devices
+  Scenario: Select devices
+    Given a Windows printer queue is available
+    When I refresh and select it in Settings
+    Then receipt and label jobs can use separate queues
+
+  Scenario: Keyboard fallback
+    Given the POS search field has focus
+    When the scanner has no app-wide pairing
+    Then I can use keyboard input in the focused search box
+```
+
+### US-21
+
+**Install Windows desktop** · Clean PC check · [UC-15](use-cases.md#uc-15)
+
+As an owner, I want to install a bundled Windows x64 workstation so that the pharmacy can run locally.
+
+```gherkin
+Feature: Install Windows desktop
+  Scenario: Install Windows desktop
+    Given a device has a valid signed license and an empty standalone database
+    When I complete setup and create the first administrator
+    Then the bundled API starts without Python or Node installed separately
+
+  Scenario: Repeated initialization
+    Given the first administrator already exists
+    When I repeat initial setup on that database
+    Then the service rejects a second bootstrap account
+```
+
+### US-22
+
+**Check drug interactions** · Planned · [UC-07](use-cases.md#uc-07)
+
+As a pharmacist, I want to see reviewed interaction warnings so that I can review a flagged combination before checkout.
+
+```gherkin
+Feature: Check drug interactions
+  Scenario: Check drug interactions
+    Given a clinically reviewed data source identifies a flagged pair
+    When the second item is added
+    Then a warning requires acknowledgment before checkout
+
+  Scenario: Clinical service unavailable
+    Given a cashier requests a clinical check
+    When the data source is unavailable
+    Then the interface reports that checking is unavailable
+```
+
+### US-23
+
+**Review alternatives** · Implemented · [UC-29](use-cases.md#uc-29)
+
+As a pharmacist, I want to compare recorded composition matches so that I can review available products when one is unavailable.
+
+```gherkin
+Feature: Review alternatives
+  Scenario: Review alternatives
+    Given a product has a complete composition key
+    When I request alternatives
+    Then eligible counter products share that key and exclude recorded strength or form conflicts
+
+  Scenario: Incomplete composition
+    Given an operator requests alternative products
+    When the source has no recorded composition
+    Then an explanation appears and no substitute is inferred
+```
+
+### US-24
+
+**Send an e-receipt** · Planned · [UC-31](use-cases.md#uc-31)
+
+As a cashier, I want to send a controlled invoice link so that the customer can retrieve a digital copy.
+
+```gherkin
+Feature: Send an e-receipt
+  Scenario: Send an e-receipt
+    Given a completed sale has an authorized destination
+    When I select WhatsApp or SMS delivery
+    Then the customer receives a link limited to that invoice
+
+  Scenario: Delivery failure
+    Given a saved receipt has been submitted for delivery
+    When delivery fails
+    Then the sale remains saved and the cashier sees the failure
+```
+
+### US-25
+
+**Review handovers** · Implemented · [UC-09](use-cases.md#uc-09) · [UC-25](use-cases.md#uc-25)
+
+As a treasury operator, I want to compare expected and counted cash so that I can investigate a difference.
+
+```gherkin
+Feature: Review handovers
+  Scenario: Review handovers
+    Given a drawer opens with EGP 20 and records one EGP 5 cash sale
+    When the cashier closes with EGP 24
+    Then the expected amount is 25 and the variance is minus 1
+
+  Scenario: Duplicate review
+    Given a closed shift already has a handover note
+    When I review a previously reviewed handover
+    Then the API rejects the duplicate with 409
+```
+
+### US-26
+
+**Draft a purchase order** · Verified locally · [UC-24](use-cases.md#uc-24)
+
+As a buyer, I want to edit and export replenishment suggestions so that I can order shortages from a supplier.
+
+```gherkin
+Feature: Draft a purchase order
+  Scenario: Draft a purchase order
+    Given a minimum of nine and six valid whole packs across counter and warehouses
+    When I generate a draft
+    Then three packs are suggested and I can edit the quantity before CSV export or invoice transfer
+
+  Scenario: Empty purchase draft
+    Given a generated draft contains suggested quantities
+    When I set every quantity to zero
+    Then export is refused and stock remains unchanged
+```
+
+### US-27
+
+**Change appearance** · Implemented · [UC-28](use-cases.md#uc-28)
+
+As an operator, I want to switch between light and dark themes so that I can use a comfortable display.
+
+```gherkin
+Feature: Change appearance
+  Scenario: Change appearance
+    Given I open the appearance settings
+    When I select a theme and save
+    Then the preview applies immediately and the choice survives reopening
+
+  Scenario: Discard changes
+    Given an existing theme is saved on this device
+    When I undo an unsaved change
+    Then the last saved preferences return
+```
+
+### US-28
+
+**Receive and return stock** · Implemented · [UC-18](use-cases.md#uc-18) · [UC-19](use-cases.md#uc-19) · [UC-17](use-cases.md#uc-17)
+
+As a buyer, I want to receive lot-based purchases and return eligible items so that reserve balances match supplier invoices.
+
+```gherkin
+Feature: Receive and return stock
+  Scenario: Receive and return stock
+    Given a supplier, warehouse and unexpired batch exist
+    When I confirm a purchase then transfer some whole packs
+    Then the invoice creates reserve stock and the transfer reduces that balance as it adds the same packs to the counter
+
+  Scenario: Duplicate supplier invoice
+    Given a purchase has already been posted for this supplier
+    When I repeat the supplier invoice reference
+    Then the API returns 409 and stock is unchanged
+```
+
+### US-29
+
+**Count physical stock** · Implemented · [UC-20](use-cases.md#uc-20)
+
+As a stock editor, I want to record opening or counted quantities so that recorded balances match the shelves.
+
+```gherkin
+Feature: Count physical stock
+  Scenario: Count physical stock
+    Given an expected counter balance is current
+    When I submit whole packs and loose units
+    Then a stocktake records the before and counted balances without a purchase
+
+  Scenario: Concurrent adjustment
+    Given another operator can update stock during a count
+    When the balance changed during counting
+    Then the API returns 409 and asks for a recount
+```
+
+### US-30
+
+**Collect customer credit** · Implemented · [UC-21](use-cases.md#uc-21)
+
+As a cashier, I want to take a partial payment on an account invoice so that the remaining debt is traceable.
+
+```gherkin
+Feature: Collect customer credit
+  Scenario: Collect customer credit
+    Given a selected customer buys EGP 100 on credit with EGP 30 paid
+    When I later collect EGP 20 against that invoice
+    Then the balance due becomes EGP 50
+
+  Scenario: Payment retry
+    Given the EGP 20 collection was accepted and EGP 50 remains due
+    When I retry the identical payment reference and payload
+    Then the balance stays at EGP 50
+```
+
+### US-31
+
+**Activate and recover** · Implemented · [UC-15](use-cases.md#uc-15) · [UC-22](use-cases.md#uc-22)
+
+As an owner, I want to activate the device and maintain a local recovery copy so that the pharmacy can recover its records.
+
+```gherkin
+Feature: Activate and recover
+  Scenario: Activate and recover
+    Given a licensed host or standalone PC has an offline folder
+    When I run an offline-only backup
+    Then the latest SQLite copy can be opened in an isolated recovery test
+
+  Scenario: License rejected
+    Given a packaged workstation is starting
+    When a device license fails validation
+    Then packaged startup requires a valid activation
+```
+
+### US-32
+
+**Forecast depletion** · Implemented · [UC-23](use-cases.md#uc-23)
+
+As an inventory planner, I want to estimate when counter stock may run out so that I can prioritize replenishment.
+
+```gherkin
+Feature: Forecast depletion
+  Scenario: Forecast depletion
+    Given a stocked item has sufficient sales history
+    When I open the forecast
+    Then the calculation uses equivalent packs and subtracts restocked returns over up to 56 completed days
+
+  Scenario: Insufficient history
+    Given a stocked product appears in the forecast
+    When history spans fewer than 14 days or fewer than three selling days
+    Then the result reports insufficient history for stocked items
+```
+
+### US-33
+
+**Print operating reports** · Implemented · [UC-12](use-cases.md#uc-12) · [UC-25](use-cases.md#uc-25)
+
+As a manager, I want to select and print authorized report sections so that I can review transaction details and balances.
+
+```gherkin
+Feature: Print operating reports
+  Scenario: Print operating reports
+    Given a selected period includes sales and purchases
+    When I print the filtered table
+    Then the table totals use displayed rows and stock reports show current balances
+
+  Scenario: Restricted report
+    Given a user with reports access requests a restricted section
+    When my account lacks the section's additional permission
+    Then the section is unavailable and the API rejects a restricted request
+```
+
+### US-34
+
+**Connect a second counter** · Implemented · [UC-26](use-cases.md#uc-26)
+
+As an administrator, I want to pair a workstation with the main computer so that all counters use the same stock and invoices.
+
+```gherkin
+Feature: Connect a second counter
+  Scenario: Connect a second counter
+    Given a host has enabled sharing on the local network
+    When I import its valid .pharmalink file at a connected station
+    Then the client reaches the host API and uses the shared records
+
+  Scenario: Host offline
+    Given the connected station has a valid pairing
+    When the host is unreachable
+    Then connection fails without starting a separate pharmacy database
+```
+
+### US-35
+
+**Settle supplier balances** · Implemented · [UC-27](use-cases.md#uc-27)
+
+As a purchasing operator, I want to record supplier debt, advances and settlements so that I can reconcile what either party owes.
+
+```gherkin
+Feature: Settle supplier balances
+  Scenario: Settle supplier balances
+    Given a supplier has zero opening balance
+    When I post an EGP 1000 purchase with EGP 600 paid and later pay EGP 150
+    Then the statement shows EGP 400 then EGP 250 owed
+
+  Scenario: Wrong settlement direction
+    Given the pharmacy still owes the supplier EGP 250
+    When I attempt to collect instead of paying the remaining debt
+    Then the API rejects the direction with 409
+```
+
+### US-36
+
+**Customize bilingual receipts** · Implemented · [UC-08](use-cases.md#uc-08) · [UC-28](use-cases.md#uc-28)
+
+As an administrator, I want to share a receipt design and keep station language preferences separate so that different counters can print consistent receipts.
+
+```gherkin
+Feature: Customize bilingual receipts
+  Scenario: Customize bilingual receipts
+    Given a shared header exists and the interface is English
+    When I select Arabic for a single sale
+    Then the receipt uses Arabic and the next sale starts with the station default
+
+  Scenario: Unauthorized layout edit
+    Given the pharmacy has saved a shared receipt layout
+    When an operator without admin rights tries to overwrite the layout
+    Then the server returns 403
+```
+
+### US-37
+
+**Post safe movements** · Implemented · [UC-25](use-cases.md#uc-25)
+
+As a treasury operator, I want to record cash receipts and expenses with reasons so that I can explain changes to the safe.
+
+```gherkin
+Feature: Post safe movements
+  Scenario: Post safe movements
+    Given the safe starts at EGP 100
+    When I record EGP 25 cash in and EGP 10 cash out
+    Then the closing balance becomes EGP 115 without changing the drawer
+
+  Scenario: Duplicate movement
+    Given a cash movement has already been posted
+    When I repeat the same cash movement request ID
+    Then the API returns 409 without posting a second entry
+```
+
+### US-38
+
+**Back up directly to Drive** · Implemented · [UC-22](use-cases.md#uc-22)
+
+As an owner, I want to keep encrypted local and Google Drive copies so that I can recover after workstation loss.
+
+```gherkin
+Feature: Back up directly to Drive
+  Scenario: Back up directly to Drive
+    Given the main PC has a configured recovery password, folder and Drive authorization
+    When a due backup succeeds
+    Then an encrypted emergency copy remains locally and the upload is verified by size and checksum
+
+  Scenario: Unusable recovery file
+    Given an operator selects an encrypted backup for recovery
+    When the recovery password is wrong or the encrypted file is damaged
+    Then recovery fails without replacing the working database
+```

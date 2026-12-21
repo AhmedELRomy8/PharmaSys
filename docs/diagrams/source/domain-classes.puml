@@ -1,165 +1,124 @@
 @startuml
-skinparam classAttributeIconSize 0
-skinparam roundcorner 8
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
 skinparam defaultFontName Arial
-skinparam defaultFontSize 11
-skinparam class {
-  BackgroundColor #F8FAFC
-  BorderColor #334155
-  ArrowColor #475569
-}
+skinparam defaultFontSize 14
+skinparam defaultFontColor #173248
+skinparam titleFontSize 20
+skinparam titleFontColor #12374D
+skinparam arrowColor #3B6175
+skinparam arrowFontColor #234860
+skinparam arrowFontSize 13
+skinparam roundcorner 12
+skinparam dpi 128
+skinparam padding 4
+skinparam packageStyle rectangle
+skinparam packageBorderColor #AAC1CC
+skinparam packageBackgroundColor #F7FAFC
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F1F9FC
+skinparam classBorderColor #376981
+skinparam classHeaderBackgroundColor #D6EEF0
+skinparam componentBackgroundColor #E4F4F2
+skinparam componentBorderColor #307573
+skinparam usecaseBackgroundColor #EAF4F9
+skinparam usecaseBorderColor #4B8098
+skinparam stateBackgroundColor #EAF4F9
+skinparam stateBorderColor #4B8098
+skinparam activityBackgroundColor #EBF7F5
+skinparam activityBorderColor #307573
+skinparam participantBackgroundColor #E4F4F2
+skinparam participantBorderColor #307573
+skinparam sequenceLifeLineBorderColor #779DAB
+skinparam sequenceGroupBodyBackgroundColor #FFFFFF
+skinparam sequenceGroupBackgroundColor #D9EBF3
+skinparam noteBackgroundColor #FFF5DC
+skinparam noteBorderColor #DCB760
+title PharmaSys   /   Core domain and transaction records
 
-enum UserRole {
-  SUPER_ADMIN
-  ADMIN
-  STAFF
-}
-
-enum DosageForm {
-  TABLET
-  CAPSULE
-  SYRUP
-  SUSPENSION
-  DROPS
-  OINTMENT
-  CREAM
-  INJECTION
-  INHALER
-}
-
-enum PackageUnit {
-  BOX
-  STRIP
-  BOTTLE
-  TUBE
-  VIAL
-  SACHET
-}
-
-enum SaleStatus {
-  DRAFT
-  PAID
-  REFUNDED
-  CANCELLED
-}
-
-enum PaymentMethod {
-  CASH
-  CARD
-}
-
-class Pharmacy {
-  - id: int
-  - name: String
-  - branchCode: String
-  - phone: String
-  - address: String
-  + getActiveStaff(): List<User>
-  + getExpiringStock(days: int): List<Medicine>
-}
-
+hide empty members
+skinparam linetype polyline
+skinparam nodesep 36
+skinparam ranksep 46
 class User {
-  - id: int
-  - fullName: String
-  - username: String
-  - passwordHash: String
-  - role: UserRole
-  - isActive: bool
-  + verifyPassword(plain: String): bool
-  + hasPermission(perm: String): bool
+ username
+ role : ADMIN or STAFF
+ permission_overrides
 }
-
-class Medicine {
-  - id: int
-  - tradeName: String
-  - genericName: String
-  - dosageForm: DosageForm
-  - packageUnit: PackageUnit
-  - barcode: String
-  - sellingPrice: float
-  - costPrice: float
-  - stockQuantity: int
-  - minStockThreshold: int
-  - expiryDate: Date
-  - isActive: bool
-  + isExpired(today: Date): bool
-  + isLowStock(): bool
-  + decrementStock(qty: int): bool
-  + restoreStock(qty: int): void
-}
-
-class Customer {
-  - id: int
-  - fullName: String
-  - phone: String
-  - notes: String
-  + getPurchaseHistory(): List<Sale>
-}
-
-class Sale {
-  - id: int
-  - invoiceNumber: String
-  - saleDate: DateTime
-  - subtotal: float
-  - discountAmount: float
-  - netTotal: float
-  - status: SaleStatus
-  + calculateTotals(): void
-  + applyDiscount(percent: float): void
-  + finalizeSale(): void
-  + refundSale(): void
-}
-
-class SaleItem {
-  - id: int
-  - quantity: int
-  - unitPrice: float
-  - lineTotal: float
-  + computeLineTotal(): float
-}
-
 class Shift {
-  - id: int
-  - startTime: DateTime
-  - endTime: DateTime
-  - startingCash: float
-  - endingCash: float
-  - actualCashCounted: float
-  - cashDifference: float
-  + closeShift(physicalCash: float): void
-  + calculateExpectedCash(): float
+ started_at
+ ended_at
+ opening_cash
+ closing_cash
 }
-
-class Payment {
-  - id: int
-  - amount: float
-  - paymentMethod: PaymentMethod
-  - transactionReference: String
-  - paidAt: DateTime
-  + validatePayment(): bool
+class Sale {
+ invoice_number
+ payment_method : CASH, CARD or CREDIT
+ total
+ balance_due
 }
-
-' Relationships with clear Multiplicities
-Pharmacy "1" *-- "1..*" User : employs >
-Pharmacy "1" *-- "0..*" Medicine : inventory >
-Pharmacy "1" *-- "0..*" Sale : registers >
-
-User "1" -- "0..*" Shift : operates >
-User "1" -- "0..*" Sale : cashier >
-
-Shift "1" -- "0..*" Sale : records during >
-
-Customer "0..1" -- "0..*" Sale : billed to >
-
-Sale "1" *-- "1..*" SaleItem : composed of >
-Medicine "1" -- "0..*" SaleItem : sold as >
-
-Sale "1" -- "1" Payment : settled by >
-
-Medicine ..> DosageForm : <<uses>>
-Medicine ..> PackageUnit : <<uses>>
-User ..> UserRole : <<uses>>
-Sale ..> SaleStatus : <<uses>>
-Payment ..> PaymentMethod : <<uses>>
-
+class SaleItem {
+ sale_unit
+ unit_factor
+ pack_factor
+ quantity
+ unit_price
+ unit_cost
+ sold_expiry
+}
+class Customer
+class AccountCash
+class Medicine {
+ barcode
+ stock_quantity
+ loose_units
+ expiry_date
+}
+class PurchaseLot {
+ batch
+ expires
+ remaining
+}
+class Purchase
+class Warehouse
+class Supplier
+class SupplierEntry
+class CounterTransfer
+class StocktakeEntry
+class TreasuryEntry
+class HandoverReview
+class InvoiceReturn
+class InvoiceReturnLine
+class ReceiptLayout
+class SupplierPack
+User "1" -- "0..*" Shift
+Shift "1" -- "0..1" HandoverReview
+User "1" -- "0..*" TreasuryEntry
+User "1" -- "0..*" Sale : cashier
+Customer "0..1" -- "0..*" Sale
+Sale "1" *-- "1..*" SaleItem
+Sale "1" -- "0..*" AccountCash
+Sale "0..1" -- "0..*" InvoiceReturn
+Purchase "0..1" -- "0..*" InvoiceReturn
+InvoiceReturn "1" *-- "1..*" InvoiceReturnLine
+SaleItem "0..1" -- "0..*" InvoiceReturnLine
+PurchaseLot "0..1" -- "0..*" InvoiceReturnLine
+SaleItem "0..*" -- "1" Medicine
+Supplier "1" -- "0..*" Purchase
+Supplier "1" -- "0..*" SupplierEntry
+Warehouse "1" -- "0..*" Purchase
+Purchase "0..1" -- "1..*" PurchaseLot
+PurchaseLot "0..*" -- "1" Medicine
+PurchaseLot "1" -- "0..*" CounterTransfer
+Medicine "1" -- "0..*" StocktakeEntry
+together {
+  class ReceiptLayout
+  class SupplierPack
+}
+legend bottom
+  Selected associations. Each return targets one sale or purchase.
+  Opening lots belong directly to a warehouse. Receipt layouts and
+  supplier barcode references are scoped by pharmacy identifier.
+  See database.md for the full foreign-key map.
+endlegend
 @enduml
