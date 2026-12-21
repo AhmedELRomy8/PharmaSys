@@ -1,5 +1,5 @@
-export type PageKey = "dashboard" | "pos" | "inventory" | "staff" | "shifts" | "reports" | "purchasing" | "treasury" | "settings";
-export type Permission = PageKey | "inventory_manage" | "sale_returns" | "purchase_returns";
+export type PageKey = "dashboard" | "pos" | "customers" | "inventory" | "staff" | "shifts" | "reports" | "purchasing" | "treasury" | "settings";
+export type Permission = Exclude<PageKey, "customers"> | "inventory_manage" | "sale_returns" | "purchase_returns";
 
 export type Role = "ADMIN" | "STAFF";
 
@@ -63,18 +63,18 @@ export interface Medicine {
 }
 
 export type SaleUnit = "pack" | "strip" | "piece";
-export interface SaleLine {
+export type SaleLine = { sale_unit: "cash"; cash_price: number; quantity: number } | {
   sale_unit?: SaleUnit;
   expected_price?: number;
   expected_unit_factor?: number;
   expected_pack_factor?: number;
   medicine_id: number;
   quantity: number;
-}
+};
 
 export interface SaleItem {
   unit_label?: string;
-  medicine_id: number;
+  medicine_id: number | null;
   medicine_name: string;
   barcode: string;
   unit_price: number;
@@ -85,8 +85,11 @@ export interface SaleItem {
 export interface Sale {
   id: number;
   invoice_number: string;
+  customer_id?: number | null;
   customer_name: string | null;
   customer_phone: string | null;
+  delivery_address?: string | null;
+  delivery_fee?: number;
   payment_method: string;
   subtotal: number;
   tax: number;

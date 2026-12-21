@@ -1,472 +1,770 @@
-import { englishDigits } from "../digits";
-import { lazy, Suspense } from "react";
-const ReturnsPage = lazy(() => import("./ReturnsPage").then(m => ({default:m.ReturnsPage})));
-import { ReceiptLanguageSelect, type ReceiptLanguage } from "../components/ReceiptLanguageSelect";
-import { balanceText, packSize, reservedPieces, sellingUnits, stockPieces, unitLabel } from "../packageUnits";
-import { SellingUnitPicker } from "../components/SellingUnitPicker";
-import type { SaleUnit } from "../types";
-import { SaleReceipt } from "../components/ThermalReceipt";
-import { POSAlternatives } from "../components/POSAlternatives";
-import type { Customer } from "../components/CustomerAccounts";
-const CustomerAccounts = lazy(() => import("../components/CustomerAccounts").then(m=>({default:m.CustomerAccounts})));
-import { bi, prefs } from "../preferences";
-import { t } from "../i18n";
-import { packageBarcode } from "../barcodes";
+import {
+  Activity,
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as InputKeyEvent,
+} from "react";
 import {
   AlertTriangle,
-  ArrowRight,
   Barcode,
   CheckCircle2,
-  CreditCard,
-  Minus,
   Plus,
+  Printer,
+  RefreshCw,
   Search,
-  ShieldCheck,
   ShoppingCart,
-  Trash2,
-  UserRound,
-  Wallet,
+  Undo2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { checkoutSettings, createSale, listMedicines } from "../api";
+import { checkoutSettings, listMedicines } from "../api";
+import { packageBarcode } from "../barcodes";
+import type { Customer } from "../components/CustomerAccounts";
+import { CartProduct } from "../components/CartProduct";
+import { Modal, today } from "../components/OperationsUI";
+import { PaymentPanel } from "../components/PaymentPanel";
+import { POSAlternatives } from "../components/POSAlternatives";
+import { SaleReceipt } from "../components/ThermalReceipt";
+import { englishDigits } from "../digits";
 import { formatCurrency } from "../format";
-import type { Medicine, Sale, User } from "../types";
+import { t } from "../i18n";
+import { balanceText, reservedPieces, stockPieces } from "../packageUnits";
+import { cashLine, cashName, lineKey, putUnit, unitKeys, unitsFor, type CartLine } from "../posCart";
+import { bi, prefs } from "../preferences";
+import type { Medicine, Sale, SaleUnit, User } from "../types";
 
-interface PointOfSalePageProps {
-  user: User;
-}
+const ReturnsPage = lazy(() => import("./ReturnsPage").then((m) => ({ default: m.ReturnsPage })));
 
-interface CartLine extends Medicine {
-  saleUnit: SaleUnit;
-  factor: number;
-  label: string;
-  quantity: number;
-}
-
-type PaymentMethod = "CASH" | "CARD" | "CREDIT";
-
-export function PointOfSalePage({ user }: PointOfSalePageProps) {
+export function PointOfSalePage({ user }: { user: User }) {
   const [returnsOpen, setReturnsOpen] = useState(false);
-  const [visibleMedicines, setCatalog] = useState<Medicine[]>([]);
-  const [catalogRevision, setCatalogRevision] = useState(0);
+  const [returnBusy, setReturnBusy] = useState(false);
+  const [catalog, setCatalog] = useState<{ query: string; items: Medicine[] } | null>(null);
+  const [highlight, setHighlight] = useState(0);
+  const resultsList = useRef<HTMLDivElement>(null);
+  const [customer, setCustomer] = useState<Customer | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [unitSource, setUnitSource] = useState<Medicine | null>(null);
+  const [selection, setSelection] = useState<string | null>(null);
+  const [newLine, setNewLine] = useState(false);
   const [alternativeSource, setAlternativeSource] = useState<Medicine | null>(null);
-  const [taxRate, setTaxRate] = useState(0);
+  const [taxRate, setTaxRate] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [alert, setAlert] = useState("");
   const [loading, setLoading] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [receiptLanguage, setReceiptLanguage] = useState(prefs.receiptLanguage);
+  const [pendingScans, setPendingScans] = useState(0);
   const [receipt, setReceipt] = useState<Sale | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
-  const [amountReceived, setAmountReceived] = useState("");
-  const [discount, setDiscount] = useState("");
-  const [customer, setCustomer] = useState<Customer|null>(null);
-  const [accountsOpen, setAccountsOpen] = useState(false);
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
   const scannerInput = useRef<HTMLInputElement>(null);
-  const checkoutAttempt = useRef({signature:"", key:""});
   const cartList = useRef<HTMLDivElement>(null);
-  const scannedLine = useRef<string | null>(null);
+  const newLineInput = useRef<HTMLInputElement>(null);
+  const cashSequence = useRef(0);
+  const cartRef = useRef<CartLine[]>([]);
+  const frozen = busy || pendingScans > 0;
+  const searching = !!search.trim();
+  const cashQuery = search.trim().toLowerCase();
+  const cashMatch =
+    cashQuery.length >= 2 && [cashName, "كاش منى", "cash money"].some((s) => s.startsWith(cashQuery));
+  // Ignore a previous query immediately, even before the debounce effect runs.
+  const visibleMedicines = catalog?.query === search ? catalog.items : [];
+  const resultCount = visibleMedicines.length + Number(cashMatch);
+  const highlighted = Math.min(highlight, resultCount - 1);
+  const focusScanner = () =>
+    requestAnimationFrame(() => (newLineInput.current ?? scannerInput.current)?.focus());
+
+  function changeCart(next: CartLine[]) {
+    cartRef.current = next;
+    setCart(next);
+  }
 
   useEffect(() => {
     const list = cartList.current;
-    if (!list || scannedLine.current === null) return;
-    const line = list.querySelector<HTMLElement>(`[data-cart-key="${scannedLine.current}"]`);
-    if (!line) return;
-    const bounds = list.getBoundingClientRect();
-    const visibleTop = bounds.top + (list.querySelector<HTMLElement>(".cart-column-headings")?.offsetHeight ?? 0);
-    const item = line.getBoundingClientRect();
-    if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
-    else if (item.top < visibleTop) list.scrollTop -= visibleTop - item.top;
-    scannedLine.current = null;
-  }, [cart, search]);
+    if (!list) return;
+    if (newLine && !selection) {
+      list.scrollTop = list.scrollHeight;
+      return;
+    }
+    if (!selection) return;
+    list.querySelector<HTMLElement>(`[data-cart-key="${selection}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [cart, selection, newLine]);
 
+  function loadSettings() {
+    checkoutSettings()
+      .then((settings) => setTaxRate(settings.tax_rate_percent))
+      .catch((e) => setAlert(String(e)));
+  }
   useEffect(() => {
-    checkoutSettings().then(settings=>setTaxRate(settings.tax_rate_percent)).catch(e=>setAlert(String(e)));
+    loadSettings();
+    scannerInput.current?.focus();
   }, []);
   useEffect(() => {
-    setCatalog([]);
-    if (!search.trim()) { setLoading(false); return; }
+    setCatalog(null);
+    setHighlight(0);
+    if (!search.trim()) {
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setLoading(true);
     const timer = window.setTimeout(() => {
       listMedicines(packageBarcode(search), 8, controller.signal)
-        .then(items=>{if (!controller.signal.aborted) setCatalog(items);})
-        .catch(e=>{if (!controller.signal.aborted) {setCatalog([]);setAlert(String(e));}})
-        .finally(()=>{if (!controller.signal.aborted) setLoading(false);});
-    }, search ? 140 : 0);
-    return () => {window.clearTimeout(timer);controller.abort();};
-  }, [search,catalogRevision]);
+        .then((items) => {
+          if (!controller.signal.aborted) setCatalog({ query: search, items });
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) setAlert(String(e));
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 140);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [search, revision]);
 
-  useEffect(() => {
-    scannerInput.current?.focus();
-  }, []);
-
-  const subtotal = useMemo(
-    () => money(cart.reduce((sum, item) => sum + item.unit_price * item.quantity, 0)),
-    [cart],
-  );
-  const discountAmount = money(Math.min(Math.max(Number(discount) || 0, 0), subtotal));
-  const taxAmount = money((subtotal - discountAmount) * taxRate / 100);
-  const amountDue = money(Math.max(0, subtotal - discountAmount + taxAmount));
-  function addToCart(medicine: Medicine, clearSearch = true, chosen?: SaleUnit) {
-    setAlert("");
+  function problem(text: string) {
+    setAlert(text);
     setMessage("");
-    const available = stockPieces(medicine) - reservedPieces(cart, medicine.id);
-    if (available <= 0 || isExpired(medicine.expiry_date)) { setAlternativeSource(medicine); return; }
-    if (!medicine.expiry_date || medicine.unit_price <= 0) {
-      setAlert(bi("Enter the selling price and batch expiry in Inventory.", "سجّل سعر البيع وصلاحية التشغيلة في المخزون."));
-      return;
-    }
-    const options = sellingUnits(medicine);
-    if (options.length > 1 && !chosen) { setUnitSource(medicine); return; }
-    const unit = options.find(u => u.kind === (chosen ?? "pack"));
-    if (!unit || unit.price <= 0 || available < unit.factor) return;
-    scannedLine.current = medicine.id + "-" + unit.kind;
-    setCart(current => {
-      if (stockPieces(medicine) - reservedPieces(current, medicine.id) < unit.factor) return current;
-      const matches = (l: CartLine) => l.id === medicine.id && l.saleUnit === unit.kind;
-      if (current.some(matches)) return current.map(l => matches(l) ? {...l, quantity:l.quantity + 1} : l);
-      return [...current, {...medicine, saleUnit:unit.kind, factor:unit.factor, label:unit.label, unit_price:unit.price, quantity:1}];
-    });
-    setMessage(medicine.name + t(" added to the current sale."));
-    if (clearSearch) setSearch("");
-    requestAnimationFrame(()=>scannerInput.current?.focus());
   }
 
-  async function scanOrSearch(event: FormEvent<HTMLFormElement>) {
+  function addCash() {
+    if (frozen) return;
+    const line = cashLine(++cashSequence.current);
+    setNewLine(false);
+    setSearch("");
+    setAlert("");
+    setMessage("");
+    setSelection(lineKey(line));
+    changeCart([...cartRef.current, line]);
+  }
+
+  function addToCart(medicine: Medicine, clearSearch = true) {
+    const current = cartRef.current;
+    if (stockPieces(medicine) - reservedPieces(current, medicine.id) <= 0 || isExpired(medicine)) {
+      setAlternativeSource(medicine);
+      return;
+    }
+    if (!medicine.expiry_date || medicine.unit_price <= 0) {
+      problem(
+        bi(
+          "Enter the selling price and batch expiry in Inventory.",
+          "سجّل سعر البيع وصلاحية التشغيلة في المخزون.",
+        ),
+      );
+      return;
+    }
+    const options = unitsFor(current, medicine).filter((option) => option.enabled);
+    // If the last pack is already open, allow selling strips and loose pieces together.
+    const unit =
+      options.find(
+        (option) =>
+          option.kind === "pack" || !current.some((l) => l.id === medicine.id && l.saleUnit === option.kind),
+      ) ?? options[0];
+    if (!unit) {
+      problem(bi("No more units available.", "لا توجد وحدات إضافية متاحة."));
+      return;
+    }
+    setSelection(medicine.id + "-" + unit.kind);
+    setNewLine(false);
+    changeCart(putUnit(current, medicine, unit.kind));
+    setAlert("");
+    setMessage("");
+    if (clearSearch) setSearch("");
+    focusScanner();
+  }
+
+  useEffect(() => {
+    const list = resultsList.current;
+    if (!list || highlighted < 0) return;
+    if (highlighted === 0) list.scrollTop = 0;
+    else list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [highlighted, catalog]);
+
+  function navigateResults(event: InputKeyEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Enter" && event.repeat) event.preventDefault();
+    if (!searching || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+    event.preventDefault();
+    const last = catalog?.query === search ? Math.max(0, resultCount - 1) : 7 + Number(cashMatch);
+    setHighlight((current) => Math.max(0, Math.min(last, current + (event.key === "ArrowDown" ? 1 : -1))));
+  }
+  const searchProps = {
+    role: "combobox",
+    "aria-autocomplete": "list" as const,
+    "aria-controls": searching ? "pos-results" : undefined,
+    "aria-expanded": searching,
+    "aria-activedescendant": highlighted >= 0 ? "pos-option-" + highlighted : undefined,
+    onKeyDown: navigateResults,
+  };
+
+  async function scanOrSearch(event: FormEvent) {
     event.preventDefault();
     const query = packageBarcode(search);
-    if (!query) return;
+    if (!query || busy) return;
+    if (cashMatch && highlight === 0) {
+      addCash();
+      return;
+    }
+    const index = Math.max(0, highlight - Number(cashMatch));
+    // Use exactly the highlighted row. A fast barcode scanner may submit before
+    // suggestions arrive, so resolve that query separately without clearing later scans.
+    if (catalog?.query === search && visibleMedicines.length) {
+      addToCart(visibleMedicines[Math.min(index, visibleMedicines.length - 1)]);
+      return;
+    }
+    setPendingScans((n) => n + 1);
     setSearch("");
     try {
       const matches = await listMedicines(query, 8);
-      const exact=matches.find(m=>m.barcode.toLowerCase()===query.toLowerCase());
-      if(exact || matches.length===1){addToCart(exact ?? matches[0],false);return;}
-      if (!matches.length) setAlert(t("No medicine found. Check the barcode or try another name."));
-      else {setSearch(current=>current || query);setMessage(t("Choose the matching medicine"));}
-    } catch(e){setAlert(String(e));}
+      if (matches.length) addToCart(matches[Math.min(index, matches.length - 1)], false);
+      else problem(t("No medicine found. Check the barcode or try another name."));
+    } catch (e) {
+      problem(String(e));
+    } finally {
+      setPendingScans((n) => n - 1);
+    }
   }
 
   function changeQuantity(line: CartLine, next: number) {
-    const free = stockPieces(line) - reservedPieces(cart, line.id);
-    if ((next - line.quantity) * line.factor > free) {
-      setAlert(bi("Insufficient stock for this unit.", "الرصيد مش كافي لوحدة البيع دي."));
-      if (!free) setAlternativeSource(line);
+    const max =
+      line.saleUnit === "cash" ? 999 : unitsFor(cart, line, line).find((u) => u.kind === line.saleUnit)!.max;
+    if (next > max || next < 0 || !Number.isInteger(next)) {
+      problem(bi("Maximum quantity for this unit", "أقصى كمية للوحدة دي") + " · " + max);
       return;
     }
     setAlert("");
-    const matches = (l: CartLine) => l.id === line.id && l.saleUnit === line.saleUnit;
-    setCart(current => next <= 0 ? current.filter(l => !matches(l))
-      : current.map(l => matches(l) ? {...l, quantity:next} : l));
-  }
-
-  function openCheckout() {
-    if (!cart.length) return;
-    setReceiptLanguage(prefs.receiptLanguage);
-    setAmountReceived(paymentMethod === "CREDIT" ? "0" : amountDue.toFixed(2));
-    setCheckoutOpen(true);
-  }
-
-  async function completeSale(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSubmitting(true);
-    setAlert("");
-    try {
-      const lines = cart.map((line) => ({medicine_id:line.id, quantity:line.quantity, sale_unit:line.saleUnit, expected_price:line.unit_price, expected_unit_factor:line.factor, expected_pack_factor:packSize(line)}));
-      const signature = JSON.stringify([customer?.id,lines,paymentMethod,amountReceived,discountAmount,customerName,customerPhone]);
-      if(customer && checkoutAttempt.current.signature!==signature)checkoutAttempt.current={signature,key:crypto.randomUUID()};
-      const sale = await createSale(
-        lines,
-        paymentMethod,
-        paymentMethod === "CARD" ? amountDue : Number(amountReceived) || 0,
-        user.role === "ADMIN" ? discountAmount : 0,
-        customerName.trim(),
-        customerPhone.trim(),
-        customer?.id,
-        customer ? checkoutAttempt.current.key : undefined,
-      );
-      checkoutAttempt.current.signature="";
-      setReceipt(sale);
-      setCustomer(null);
-      setPaymentMethod("CASH");
-      setCart([]);
-      setDiscount("");
-      setCustomerName("");
-      setCustomerPhone("");
-      setCheckoutOpen(false);
-      setCatalogRevision(v=>v+1);
-      setMessage(t("Sale ") + sale.invoice_number + t(" completed."));
-    } catch (saleError) {
-      setAlert(saleError instanceof Error ? saleError.message : t("Sale could not be completed."));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  useEffect(() => {
-    function handleShortcut(event: KeyboardEvent) {
-      if (event.key === "F2" && !alternativeSource && !unitSource && !accountsOpen && !returnsOpen && cart.length && !checkoutOpen && !receipt) {
-        event.preventDefault();
-        openCheckout();
+    const result =
+      next === 0
+        ? cart.filter((l) => l !== line)
+        : cart.map((l) => (l === line ? { ...l, quantity: next } : l));
+    if (!result.length) clearSale();
+    else {
+      if (next === 0 && selection === lineKey(line)) {
+        setSelection(lineKey(result[Math.min(cart.indexOf(line), result.length - 1)]));
       }
-      if (event.key === "Escape" && checkoutOpen) setCheckoutOpen(false);
+      changeCart(result);
     }
-    window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
-  }, [amountDue, cart.length, checkoutOpen, receipt, returnsOpen, accountsOpen, alternativeSource, unitSource]);
+  }
 
-  if (returnsOpen && user.permissions.includes("sale_returns")) return <Suspense fallback={<p role="status">{bi("Loading…","جارٍ التحميل…")}</p>}><ReturnsPage kind="sales" onBack={() => { setReturnsOpen(false); setCatalogRevision(n => n + 1); }} /></Suspense>;
+  function switchUnit(line: CartLine, kind: SaleUnit) {
+    if (line.saleUnit === "cash") {
+      problem(bi("This item has a manual price only.", "كاش مني سعره يدوي ومفيهوش تقسيم عبوة."));
+      return;
+    }
+    setAlert("");
+    if (kind === line.saleUnit) return;
+    const next = putUnit(cart, line, kind, line);
+    if (next === cart) {
+      problem(
+        bi(
+          "Unit unavailable. Check the stock or purchase invoice.",
+          "الوحدة غير متاحة. راجع الرصيد أو فاتورة الشراء.",
+        ),
+      );
+      return;
+    }
+    setSelection(line.id + "-" + kind);
+    changeCart(next);
+  }
+
+  function clearSale() {
+    setCustomer(null);
+    changeCart([]);
+    setSelection(null);
+    setNewLine(false);
+    setSearch("");
+    setAlert("");
+    setMessage("");
+    setRevision((n) => n + 1);
+    focusScanner();
+  }
+
+  function complete(sale: Sale) {
+    clearSale();
+    setReceipt(sale);
+    setPrinting(prefs.autoPrintReceipt);
+    setMessage(
+      bi("Sale completed", "تم البيع") +
+        " · " +
+        sale.invoice_number +
+        " · " +
+        formatCurrency(sale.total) +
+        (sale.payment_method === "CREDIT"
+          ? " · " + bi("On account", "على الحساب") + " " + formatCurrency(sale.total - sale.amount_received)
+          : "") +
+        (sale.change_due > 0 ? " · " + bi("Change", "الباقي") + " " + formatCurrency(sale.change_due) : ""),
+    );
+  }
+
+  const showReturns = returnsOpen && user.permissions.includes("sale_returns");
+  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      showReturns ||
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.isComposing
+    )
+      return;
+    const key = event.key;
+    const unit = unitKeys[key];
+    if (!unit && !["F1", "F12", "Escape", "ArrowUp", "ArrowDown", "+", "-", "Delete"].includes(key)) return;
+    if (event.shiftKey && key !== "+") return;
+    if (unit || key === "F1" || key === "F12") event.preventDefault();
+    if (
+      frozen ||
+      alternativeSource ||
+      preview ||
+      printing ||
+      document.querySelector("dialog[open],.modal-backdrop") ||
+      event.repeat
+    )
+      return;
+    if (key === "F1" || key === "F12") {
+      const inline = key === "F12";
+      setNewLine(inline);
+      setAlert("");
+      if (inline) {
+        if (!newLine) setSearch("");
+        setSelection(null);
+        setMessage("");
+      }
+      requestAnimationFrame(() => {
+        const field = inline ? newLineInput.current : scannerInput.current;
+        field?.focus();
+        field?.select();
+      });
+      return;
+    }
+    const index = cart.findIndex((line) => lineKey(line) === selection);
+    const selected = cart[index];
+    if (unit) {
+      if (selected) switchUnit(selected, unit);
+      else problem(bi("Select a product first.", "اختار صنف من الفاتورة الأول."));
+      return;
+    }
+    const target = event.target;
+    const scanner = target === scannerInput.current || target === newLineInput.current;
+    if (
+      !scanner &&
+      target instanceof HTMLElement &&
+      target.closest("input,textarea,select,[contenteditable=true]")
+    )
+      return;
+    if (key === "Escape") {
+      setNewLine(false);
+      setSearch("");
+      setSelection(null);
+      setAlert("");
+      focusScanner();
+      return;
+    }
+    if (!cart.length || searching || newLine) return;
+    if (key === "ArrowUp" || key === "ArrowDown") {
+      event.preventDefault();
+      const next =
+        key === "ArrowUp"
+          ? index < 0
+            ? cart.length - 1
+            : Math.max(0, index - 1)
+          : Math.min(cart.length - 1, index + 1);
+      setSelection(lineKey(cart[next]));
+      setAlert("");
+    } else if (selected && ["+", "-", "Delete"].includes(key)) {
+      event.preventDefault();
+      changeQuantity(
+        selected,
+        key === "Delete" ? 0 : Math.max(1, selected.quantity + (key === "+" ? 1 : -1)),
+      );
+    }
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => handleShortcut(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
 
   return (
-    <div className="pos-page page-stack">
-      <div className="page-heading pos-heading">
-        <div>
-
-          <h1>{t("Point of sale")}</h1>
-          <p className="page-subtitle">{t("Scan a barcode or search the medicine catalog to get started.")}</p>
-        </div>
-        {user.permissions.includes("sale_returns") && <button className="button button-secondary" onClick={() => setReturnsOpen(true)}>{bi("Customer returns", "مرتجعات البيع")}</button>}
-      </div>
-
-      <div className="pos-scan-area">
-          <form className="pos-search" onSubmit={scanOrSearch}>
-            <span className="pos-search-icon"><Barcode size={20} /></span>
-            <label htmlFor="pos-search-input" className="visually-hidden">{t("Scan barcode or search by medicine")}</label>
-            <input
-              id="pos-search-input"
-              ref={scannerInput}
-              value={search}
-              onChange={(event) => { setSearch(englishDigits(event.target.value)); setAlert(""); setMessage(""); }}
-              placeholder={t("Scan barcode or search by medicine name…")}
-              autoComplete="off"
-            />
-            <kbd>{t("Enter")}</kbd>
-            <button className="button button-primary search-submit" type="submit" aria-label={t("Search medicines")}><Search size={17} /><span>{t("Find medicine")}</span></button>
-          </form>
-
-          {alert && (
-            <div className="pos-alert pos-alert-error" role="alert">
-              <AlertTriangle size={17} />
-              <span>{alert}</span>
-              <button type="button" aria-label={t("Dismiss alert")} onClick={() => setAlert("")}><X size={16} /></button>
-            </div>
-          )}
-          {message && !alert && (
-            <div className="pos-alert pos-alert-success" role="status">
-              <CheckCircle2 size={17} />
-              <span>{message}</span>
-            </div>
-          )}
-      </div>
-
-      <div className="pos-layout">
-        <section className="pos-catalog" aria-label={t("Medicine catalog")}>
-          {search.trim() && <section className="sale-results" aria-label={t("Search results")}>
-            <h2>{t("Search results")}</h2>
-            {loading ? <p role="status">{t("Loading medicines…")}</p> : !visibleMedicines.length ?
-              <p>{t("No matching medicine")}</p> : <>
-                {visibleMedicines.map(medicine => (
-                  <div className="sale-result" key={medicine.id}>
-                    <div><strong>{medicine.name}</strong><small><bdi>{medicine.barcode}</bdi> · {stockPieces(medicine) <= 0
-                      ? bi("Out of stock", "نفد من الكاونتر") : isExpired(medicine.expiry_date)
-                        ? bi("Expired", "منتهي الصلاحية") : balanceText(medicine)}</small></div>
-                    <b>{medicine.unit_price ? formatCurrency(medicine.unit_price) : "—"}</b>
-                    {stockPieces(medicine) <= 0 || isExpired(medicine.expiry_date) ?
-                      <button className="button button-small button-secondary" type="button" onClick={()=>setAlternativeSource(medicine)}>
-                        {bi("View alternatives","عرض البدائل")}</button> :
-                      <button className="button button-small button-secondary" type="button" disabled={!medicine.expiry_date || !medicine.unit_price}
-                        onClick={() => addToCart(medicine)}>{t("Add")}</button>}
-                  </div>
-                ))}
-              </>}
-          </section>}
-
-          {!search.trim() && <section className="sale-lines-panel" aria-label={t("Current sale")}>
-          <div className="cart-panel-heading">
-            <h2>{t("Current sale")} <span className="cart-count">{cart.length}</span></h2>
-            <button
-              className="cart-clear"
-              type="button"
-              disabled={!cart.length}
-              onClick={() => { setCart([]); setDiscount(""); setAlert(""); }}
-            >{t("Clear")} </button>
-          </div>
-
-          {cart.length ? (
-            <div className="cart-lines" ref={cartList}>
-              <div className="cart-column-headings" aria-hidden="true">
-                <span>{bi("Product", "الصنف")}</span>
-                <span>{bi("Unit price", "سعر الوحدة")}</span>
-                <span>{bi("Quantity", "الكمية")}</span>
-                <span>{bi("Line total", "إجمالي الصنف")}</span>
-              </div>
-              {cart.map((line) => (
-                <article key={line.id + "-" + line.saleUnit} data-medicine-id={line.id} data-cart-key={line.id + "-" + line.saleUnit} className="cart-line">
-                  <div className="cart-line-details">
-                    <strong><bdi>{line.name}</bdi></strong>
-                    <small><bdi>{[unitLabel(line.label), line.dosage].filter(Boolean).join(" · ")}</bdi></small>
-                  </div>
-                  <div className="cart-line-unit">
-                    <span className="cart-field-label">{bi("Unit price", "سعر الوحدة")}</span>
-                    <bdi>{formatCurrency(line.unit_price)}</bdi>
-                  </div>
-                  <div className="cart-line-quantity">
-                    <span className="cart-field-label">{bi("Quantity", "الكمية")}</span>
-                    <div className="quantity-control" role="group" aria-label={t("Quantity for ") + line.name}>
-                      <button type="button" aria-label={t("Decrease ") + line.name + t(" quantity")} onClick={() => changeQuantity(line, line.quantity - 1)}><Minus size={16} /></button>
-                      <span>{line.quantity}</span>
-                      <button type="button" aria-label={t("Increase ") + line.name + t(" quantity")} onClick={() => changeQuantity(line, line.quantity + 1)}><Plus size={16} /></button>
-                    </div>
-                  </div>
-                  <div className="cart-line-total">
-                    <span className="cart-field-label">{bi("Line total", "إجمالي الصنف")}</span>
-                    <strong><bdi>{formatCurrency(line.unit_price * line.quantity)}</bdi></strong>
-                  </div>
-                  <button className="icon-button cart-remove" type="button" aria-label={t("Remove ") + line.name} onClick={() => changeQuantity(line, 0)}><Trash2 size={17} /></button>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className="cart-empty">
-              <span className="cart-empty-icon"><ShoppingCart size={23} /></span>
-              <strong>{t("Your sale is ready")}</strong>
-              <span>{t("Scan or select a medicine to add it to the cart.")}</span>
-            </div>
-          )}
-
-          </section>}
-        </section>
-        <aside className="cart-panel" aria-label={bi("Payment summary", "ملخص الدفع")}>
-          <div className="cart-panel-heading"><h2>{bi("Payment summary", "ملخص الدفع")}</h2></div>
-          <button type="button" className="customer-strip customer-picker" onClick={()=>setAccountsOpen(true)}>
-            <span className="customer-icon"><UserRound size={17} /></span>
-            <span><strong>{customer?.name || t("Walk-in customer")}</strong><small>{bi("Choose customer or collect payment","اختيار عميل أو تحصيل حساب")}</small></span>
+    <div className="pos-page page-stack" data-registered={!!customer && !showReturns}>
+      <h1 className="visually-hidden">{t("Point of sale")}</h1>
+      <nav className="purchase-tabs pos-tabs" aria-label={t("Point of sale")}>
+        <button
+          type="button"
+          aria-pressed={!showReturns}
+          disabled={returnBusy}
+          onClick={() => {
+            setReturnsOpen(false);
+            focusScanner();
+          }}
+        >
+          <ShoppingCart size={17} />
+          {bi("Sale", "البيع")}
+        </button>
+        {user.permissions.includes("sale_returns") && (
+          <button
+            type="button"
+            aria-pressed={showReturns}
+            disabled={frozen || printing}
+            onClick={() => setReturnsOpen(true)}
+          >
+            <Undo2 size={17} />
+            {bi("Sales returns", "مرتجعات البيع")}
           </button>
-
-          <div className="cart-summary">
-            <div className="summary-row"><span>{t("Subtotal")}</span><strong>{formatCurrency(subtotal)}</strong></div>
-            {user.role === "ADMIN" && (
-              <label className="discount-row">
-                <span>{t("Admin discount")}</span>
-                <span className="discount-input"><span>{t("EGP")}</span><input aria-label={t("Admin discount in EGP")} type="number" min="0" max={subtotal} step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} placeholder="0.00" /></span>
-              </label>
-            )}
-            {taxRate > 0 && <div className="summary-row"><span>{t("Tax (")}{taxRate}%)</span><strong>{formatCurrency(taxAmount)}</strong></div>}
-            <div className="summary-row summary-total"><span>{t("Total due")}</span><strong>{formatCurrency(amountDue)}</strong></div>
-            <button type="button" className="button button-primary checkout-button" disabled={!cart.length} onClick={openCheckout}>
-              <span>{t("Continue to payment")}</span><ArrowRight size={17} /><kbd>F2</kbd>
-            </button>
-          </div>
-        </aside>
-      </div>
-
-      {accountsOpen && <Suspense fallback={<p role="status">{bi("Loading…","جارٍ التحميل…")}</p>}><CustomerAccounts selected={customer} onClose={()=>setAccountsOpen(false)} onChoose={c=>{
-        setCustomer(c);setAccountsOpen(false);setCustomerName(c?.name??"");setCustomerPhone(c?.phone??"");if(!c)setPaymentMethod("CASH");
-      }}/></Suspense>}
-      {unitSource && <SellingUnitPicker medicine={unitSource} remaining={stockPieces(unitSource)-reservedPieces(cart,unitSource.id)}
-        onClose={()=>{setUnitSource(null);requestAnimationFrame(()=>scannerInput.current?.focus());}}
-        onChoose={unit=>{setUnitSource(null);addToCart(unitSource,true,unit);}}/>}
-      {alternativeSource && <POSAlternatives key={alternativeSource.id} source={alternativeSource} cart={cart}
-        onClose={()=>{setAlternativeSource(null);requestAnimationFrame(()=>scannerInput.current?.focus());}}
-        onAdd={item=>{setAlternativeSource(null);addToCart(item);requestAnimationFrame(()=>scannerInput.current?.focus());}}/>}
-      {checkoutOpen && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setCheckoutOpen(false)}>
-          <section className="modal-card checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="modal-heading">
-              <div>
-                <p className="eyebrow">{t("FINAL REVIEW")}</p>
-                <h2 id="checkout-title">{t("Complete sale")}</h2>
-                <p>{t("Confirm the amount and payment method.")}</p>
-              </div>
-              <button type="button" className="icon-button" aria-label={t("Close payment window")} onClick={() => setCheckoutOpen(false)}><X size={19} /></button>
-            </div>
-            <div className="checkout-summary-box">
-              <span>{cart.reduce((count, line) => count + line.quantity, 0)} {t("item(s) in this sale")}</span>
-              <strong>{formatCurrency(amountDue)}</strong>
-            </div>
-            <form className="checkout-form" onSubmit={completeSale}>
-              <fieldset className="payment-methods">
-                <legend>{t("Payment method")}</legend>
-                <button type="button" className={paymentMethod === "CASH" ? "payment-option payment-option-active" : "payment-option"} aria-pressed={paymentMethod === "CASH"} onClick={() => {setPaymentMethod("CASH");setAmountReceived(amountDue.toFixed(2))}}>
-                  <Wallet size={18} /><span><strong>{t("Cash")}</strong><small>{t("Calculate change")}</small></span>
-                </button>
-                <button type="button" className={paymentMethod === "CARD" ? "payment-option payment-option-active" : "payment-option"} aria-pressed={paymentMethod === "CARD"} onClick={() => setPaymentMethod("CARD")}>
-                  <CreditCard size={18} /><span><strong>{t("Card")}</strong><small>{t("Exact amount")}</small></span>
-                </button>
-                {customer && <button type="button" className={paymentMethod==="CREDIT"?"payment-option payment-option-active":"payment-option"} aria-pressed={paymentMethod==="CREDIT"} onClick={()=>{setPaymentMethod("CREDIT");setAmountReceived("0")}}>
-                  <UserRound size={18}/><span><strong>{t("On account")}</strong><small>{customer.name}</small></span></button>}
-              </fieldset>
-              {paymentMethod==="CREDIT" && <><label className="checkout-field">{bi("Cash paid now","المدفوع نقدًا الآن")}<input type="number" min="0" max={amountDue} step=".01" value={amountReceived} onChange={e=>setAmountReceived(e.target.value)}/></label>
-                <div className="change-due-row"><span>{bi("Add to customer balance","يُضاف إلى حساب العميل")}</span><strong>{formatCurrency(Math.max(0,amountDue-Number(amountReceived)))}</strong></div></>}
-
-              {paymentMethod === "CASH" && (
-                <>
-                  <label className="checkout-field">{t("Cash received (EGP)")} <input autoFocus type="number" min={amountDue} step="0.01" value={amountReceived} onChange={(event) => setAmountReceived(event.target.value)} />
-                  </label>
-                  <div className="change-due-row"><span>{t("Change due")}</span><strong>{formatCurrency(Math.max(0, (Number(amountReceived) || 0) - amountDue))}</strong></div>
-                </>
-              )}
-
-              {customer ? <p>{bi("Customer","العميل")} · <strong>{customer.name}</strong> <bdi>{englishDigits(customer.phone)}</bdi></p> : <div className="optional-fields">
-                <label className="checkout-field">{t("Customer name")} <span>{t("Optional")}</span>
-                  <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t("Add a name for the invoice")} />
-                </label>
-                <label className="checkout-field">{t("Phone number")} <span>{t("Optional")}</span>
-                  <input type="tel" value={customerPhone} onChange={(event) => setCustomerPhone(englishDigits(event.target.value))} placeholder="01X XXX XXXX" />
-                </label>
-              </div>}
-              <ReceiptLanguageSelect value={receiptLanguage} onChange={setReceiptLanguage} disabled={submitting} />
-              {alert && <p className="form-error" role="alert">{alert}</p>}
-              <div className="checkout-confirm-row">
-                <button className="button button-secondary" type="button" onClick={() => setCheckoutOpen(false)}>{t("Back to sale")}</button>
-                <button className="button button-primary" type="submit" disabled={submitting || (paymentMethod === "CREDIT" && (!customer || Number(amountReceived)<0 || Number(amountReceived)>=amountDue)) || (paymentMethod === "CASH" && (Number(amountReceived) || 0) < amountDue)}>
-                  {submitting ? t("Processing…") : t("Confirm sale")} <ArrowRight size={16} />
-                </button>
-              </div>
-              <p className="secure-checkout-note"><ShieldCheck size={14} /> {t("Stock is reduced only after the sale is saved.")}</p>
-            </form>
-          </section>
-        </div>
+        )}
+        {customer && !showReturns && (
+          <span role="status" className="pos-registered">
+            <CheckCircle2 size={16} />
+            {bi("Registered customer", "عميل مسجّل")} <bdi dir="ltr">#{customer.id}</bdi>
+          </span>
+        )}
+        {receipt && !showReturns && (
+          <button
+            type="button"
+            className="ops-refresh"
+            disabled={busy || printing}
+            onClick={() => setPreview(true)}
+          >
+            <Printer size={16} />
+            {printing ? bi("Printing…", "جارٍ الطباعة…") : bi("Last receipt", "آخر إيصال")}
+          </button>
+        )}
+      </nav>
+      {showReturns && (
+        <Suspense fallback={<p role="status">{bi("Loading…", "جارٍ التحميل…")}</p>}>
+          <ReturnsPage kind="sales" onBusyChange={setReturnBusy} />
+        </Suspense>
       )}
-
-      {receipt && <ReceiptDialog language={receiptLanguage} key={receipt.id} sale={receipt} operator={user.full_name} onClose={() => setReceipt(null)} />}
+      <Activity mode={showReturns ? "hidden" : "visible"}>
+        <div className="pos-layout">
+          <section className="pos-catalog" aria-label={t("Medicine catalog")} inert={busy}>
+            <form className="pos-search" onSubmit={scanOrSearch}>
+              <span className="pos-search-icon">
+                <Barcode size={20} />
+              </span>
+              <label htmlFor="pos-search-input" className="visually-hidden">
+                {t("Scan barcode or search by medicine")}
+              </label>
+              <input
+                id="pos-search-input"
+                ref={scannerInput}
+                {...(!newLine && searchProps)}
+                aria-keyshortcuts="F1"
+                value={newLine ? "" : search}
+                onFocus={() => setNewLine(false)}
+                onChange={(e) => {
+                  setSearch(englishDigits(e.target.value));
+                  setAlert("");
+                  setMessage("");
+                }}
+                placeholder={t("Scan barcode or search by medicine name…")}
+                autoComplete="off"
+              />
+              {searching && !newLine ? (
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label={bi("Clear search", "مسح البحث")}
+                  onClick={() => {
+                    setSearch("");
+                    focusScanner();
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              ) : (
+                <kbd>{t("Enter")}</kbd>
+              )}
+              <button
+                className="button button-quiet search-submit"
+                type="submit"
+                aria-label={searching ? bi("Choose result", "اختيار النتيجة") : t("Search medicines")}
+              >
+                <Search size={17} />
+                <span>{searching ? bi("Select", "اختيار") : bi("Find", "بحث")}</span>
+              </button>
+            </form>
+            {(alert || message) && (
+              <div
+                className={"pos-alert " + (alert ? "pos-alert-error" : "pos-alert-success")}
+                role={alert ? "alert" : "status"}
+              >
+                {alert ? <AlertTriangle size={17} /> : <CheckCircle2 size={17} />}
+                <span dir="auto">{alert || message}</span>
+                <button
+                  type="button"
+                  aria-label={t("Dismiss alert")}
+                  onClick={() => {
+                    setAlert("");
+                    setMessage("");
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            {taxRate === null && (
+              <button className="button button-secondary" onClick={loadSettings}>
+                <RefreshCw size={15} />
+                {bi("Reload tax settings", "إعادة تحميل إعدادات الضريبة")}
+              </button>
+            )}
+            {searching && (
+              <section className="sale-results" ref={resultsList} aria-label={t("Search results")}>
+                <h2>{t("Search results")}</h2>
+                <div id="pos-results" role="listbox" aria-label={t("Search results")}>
+                  {cashMatch && (
+                    <div
+                      className="sale-result"
+                      role="option"
+                      aria-selected={highlighted === 0}
+                      id="pos-option-0"
+                    >
+                      <strong>{cashName}</strong>
+                      <span>{bi("Manual price", "سعر يدوي")}</span>
+                      <button
+                        type="button"
+                        className="button button-small button-secondary"
+                        onClick={addCash}
+                        disabled={frozen}
+                      >
+                        {t("Add")}
+                      </button>
+                    </div>
+                  )}
+                  {loading ? (
+                    <p role="status">{t("Loading medicines…")}</p>
+                  ) : !visibleMedicines.length && !cashMatch ? (
+                    <p>{t("No matching medicine")}</p>
+                  ) : (
+                    visibleMedicines.map((medicine, index) => {
+                      const position = index + Number(cashMatch);
+                      const available = stockPieces(medicine) - reservedPieces(cart, medicine.id);
+                      const expired = isExpired(medicine);
+                      return (
+                        <div
+                          className="sale-result"
+                          key={medicine.id}
+                          role="option"
+                          id={"pos-option-" + position}
+                          aria-selected={position === highlighted}
+                        >
+                          <div>
+                            <strong>
+                              <bdi>{medicine.name}</bdi>
+                            </strong>
+                            <small>
+                              <bdi>{medicine.barcode}</bdi> ·{" "}
+                              {available <= 0
+                                ? bi("Out of stock", "نفد من الكاونتر")
+                                : expired
+                                  ? bi("Expired", "منتهي الصلاحية")
+                                  : balanceText(medicine, available)}
+                            </small>
+                          </div>
+                          <b>{medicine.unit_price ? formatCurrency(medicine.unit_price) : "—"}</b>
+                          {available <= 0 || expired ? (
+                            <button
+                              className="button button-small button-secondary"
+                              type="button"
+                              onClick={() => setAlternativeSource(medicine)}
+                            >
+                              {bi("View alternatives", "عرض البدائل")}
+                            </button>
+                          ) : (
+                            <button
+                              className="button button-small button-secondary"
+                              type="button"
+                              disabled={!medicine.expiry_date || !medicine.unit_price}
+                              onClick={() => addToCart(medicine)}
+                            >
+                              {t("Add")}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+            )}
+            {(!searching || !!cart.length || newLine) && (
+              <section className="sale-lines-panel" aria-label={t("Current sale")}>
+                <div className="cart-panel-heading">
+                  <h2>
+                    {t("Current sale")} <span className="cart-count">{cart.length}</span>
+                  </h2>
+                  <button
+                    className="cart-clear"
+                    type="button"
+                    disabled={!cart.length || frozen}
+                    onClick={clearSale}
+                  >
+                    {t("Clear")}
+                  </button>
+                </div>
+                {cart.length ? (
+                  <div className="pos-items" ref={cartList}>
+                    <div className="pos-line pos-columns" aria-hidden="true">
+                      <span>{bi("Product", "الصنف")}</span>
+                      <span>{bi("Unit", "الوحدة")}</span>
+                      <span>{bi("Unit price", "سعر الوحدة")}</span>
+                      <span>{bi("Quantity", "الكمية")}</span>
+                      <span>{bi("Total", "الإجمالي")}</span>
+                      <span />
+                    </div>
+                    {cart.map((line) => (
+                      <CartProduct
+                        key={lineKey(line)}
+                        line={line}
+                        selected={selection === lineKey(line)}
+                        onSelect={() => setSelection(lineKey(line))}
+                        onPrice={(price) =>
+                          changeCart(cart.map((l) => (l === line ? { ...l, salePrice: price } : l)))
+                        }
+                        onNext={focusScanner}
+                        cart={cart}
+                        locked={frozen}
+                        onQuantity={(next) => changeQuantity(line, next)}
+                        onUnit={(kind) => switchUnit(line, kind)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  !newLine && (
+                    <div className="cart-empty">
+                      <span className="cart-empty-icon">
+                        <ShoppingCart size={23} />
+                      </span>
+                      <strong>{bi("Start a sale", "ابدأ فاتورة بيع")}</strong>
+                      <span>
+                        {bi(
+                          "Scan a barcode or search by name, then choose the unit in the row.",
+                          "امسح الباركود أو ابحث بالاسم، واختار وحدة البيع من سطر الصنف.",
+                        )}
+                      </span>
+                    </div>
+                  )
+                )}
+                {newLine && (
+                  <form className="pos-search pos-new-line" onSubmit={scanOrSearch}>
+                    <Plus size={18} />
+                    <input
+                      ref={newLineInput}
+                      {...searchProps}
+                      autoFocus
+                      aria-label={bi("Add another product", "إضافة صنف تاني")}
+                      aria-keyshortcuts="F12"
+                      placeholder={bi(
+                        "Scan a barcode or enter a product name",
+                        "امسح الباركود أو اكتب اسم الصنف",
+                      )}
+                      value={search}
+                      autoComplete="off"
+                      onChange={(e) => {
+                        setSearch(englishDigits(e.target.value));
+                        setAlert("");
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      className="button button-small button-secondary"
+                      disabled={!searching || frozen}
+                    >
+                      {t("Add")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("Cancel")}
+                      className="icon-button"
+                      onClick={() => {
+                        setSearch("");
+                        setNewLine(false);
+                        focusScanner();
+                      }}
+                    >
+                      <X size={16} />
+                    </button>
+                  </form>
+                )}
+              </section>
+            )}
+          </section>
+          <aside className="pos-pay-area" inert={busy}>
+            <PaymentPanel
+              key={revision}
+              customer={customer}
+              setCustomer={setCustomer}
+              focusScanner={focusScanner}
+              cart={cart}
+              user={user}
+              taxRate={taxRate}
+              busy={busy}
+              setBusy={setBusy}
+              blocked={searching || printing || !!alternativeSource || preview || pendingScans > 0}
+              onComplete={complete}
+            />
+          </aside>
+        </div>
+        {alternativeSource && (
+          <POSAlternatives
+            key={alternativeSource.id}
+            source={alternativeSource}
+            cart={cart}
+            onClose={() => {
+              setAlternativeSource(null);
+              focusScanner();
+            }}
+            onAdd={(item) => {
+              setAlternativeSource(null);
+              addToCart(item);
+            }}
+          />
+        )}
+        {receipt && preview && (
+          <Modal
+            title={bi("Receipt", "إيصال البيع") + " · " + receipt.invoice_number}
+            close={() => {
+              setPreview(false);
+              focusScanner();
+            }}
+          >
+            <SaleReceipt sale={receipt} operator={user.full_name} language={prefs.receiptLanguage} />
+          </Modal>
+        )}
+        {receipt && printing && (
+          <div hidden>
+            <SaleReceipt
+              key={receipt.id}
+              sale={receipt}
+              operator={user.full_name}
+              language={prefs.receiptLanguage}
+              onAutoPrintDone={(failed) => {
+                setPrinting(false);
+                if (failed)
+                  problem(
+                    bi(
+                      "Sale saved. Print again from Last receipt.",
+                      "اتسجّل البيع. الطباعة فشلت، جرّب من آخر إيصال.",
+                    ),
+                  );
+              }}
+            />
+          </div>
+        )}
+      </Activity>
     </div>
   );
 }
 
-function ReceiptDialog({ sale, operator, language, onClose }: { language: ReceiptLanguage; sale: Sale; operator: string; onClose: () => void }) {
-  const [autoPrintPending, setAutoPrintPending] = useState(prefs.autoPrintReceipt);
-  const finishAutoPrint = useCallback(() => setAutoPrintPending(false), []);
-  return (
-    <div className="modal-backdrop receipt-backdrop" role="presentation" onMouseDown={autoPrintPending ? undefined : onClose}>
-      <section className="modal-card receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="receipt-success">
-          <span><CheckCircle2 size={24} /></span>
-          <div><h2 id="receipt-title">{t("Sale complete")}</h2><p>{t("Invoice")} {sale.invoice_number} {t("is ready.")}</p></div>
-          <button type="button" className="icon-button" disabled={autoPrintPending} aria-label={t("Close receipt")} onClick={onClose}><X size={19} /></button>
-        </div>
-        <SaleReceipt language={language} sale={sale} operator={operator} onAutoPrintDone={autoPrintPending ? finishAutoPrint : undefined} />
-        <div className="receipt-actions">
-          <button className="button button-secondary" type="button" disabled={autoPrintPending} onClick={onClose}>{t("New sale")}</button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function isExpired(expiryDate: string | null): boolean {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return new Date(expiryDate + "T00:00:00") <= today;
-}
-
-function money(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+function isExpired(medicine: Medicine) {
+  return !!medicine.expiry_date && medicine.expiry_date <= today();
 }

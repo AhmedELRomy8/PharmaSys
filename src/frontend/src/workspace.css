@@ -1,5 +1,3 @@
-:root { font-family: "Noto Sans Arabic Variable", "Segoe UI", Arial, sans-serif; }
-:root:lang(en) { font-family: "Segoe UI", "Noto Sans Arabic Variable", Arial, sans-serif; }
 html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
 @media screen {
   html:has(.app-frame), body:has(.app-frame) { height: 100dvh; min-height: 0; overflow: clip; }
@@ -63,7 +61,7 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
   .cart-panel { min-height: 0; }
   .cart-panel-heading { padding: 10px 16px; min-height: 54px; }
   .cart-panel-heading h2 { margin: 0; font-size: 17px; }
-  .cart-clear { font-size: 13px; color: var(--ink-soft); }
+  .cart-clear { font-size: 13px; }
   .cart-count { font-size: 12px; min-width: 24px; height: 24px; }
   .customer-strip { padding: 12px 16px; }
   .customer-strip strong { font-size: 14px; color: var(--ink); }
@@ -92,7 +90,9 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
     .cart-line { padding-block: 10px; }
   }
   @media (max-width: 1050px) and (min-width: 761px) {
-    .sidebar { width: 166px; }
+    .sidebar { width: 166px; padding-inline: 6px; }
+    .sidebar .nav-item { padding-inline: 5px; gap: 5px; }
+    .sidebar .nav-item svg { flex: none; width: 16px; }
     .workspace,html[dir=rtl] .workspace { margin-inline: 166px 0; }
   }
   @media (max-width: 760px) {
@@ -107,17 +107,16 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
 }
 @media screen {
   .auth-workspace { height: 100dvh; overflow: auto; }
-  .auth-workspace .login-page { min-height: min(100dvh, 700px); padding-block: 16px; }
+  .auth-workspace .login-page { min-height: 100dvh; padding-block: 16px; }
   @media (max-height: 720px) {
     .login-card { min-height: 0; }
     .login-form-wrap,.login-brand { padding-block: 18px; }
-    .login-illustration { max-height: 180px; }
   }
 }
 
 .station-scroll td small {display:block;color:var(--ink-soft)}
 .pos-alternatives {position:fixed;inset:0;margin:auto;width:min(660px,calc(100% - 24px));max-height:calc(100dvh - 28px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:start}
-.pos-alternatives::backdrop {background:rgba(20,43,55,.48)}
+.pos-alternatives::backdrop {background:rgb(24 37 75 / .48)}
 .pos-alternatives h2 {font-size:20px;font-weight:700}
 .pos-alternatives p {margin-block:12px;font-size:14px;color:var(--ink-soft)}
 .alternative-source {display:grid;gap:2px;padding:12px;margin-block-start:12px;background:var(--primary-soft);border-radius:8px;overflow-wrap:anywhere}
@@ -127,8 +126,6 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
 .alternative-list strong {overflow-wrap:anywhere}
 .alternative-list li>bdi {font-variant-numeric:tabular-nums;font-weight:650}
 @media(max-width:520px){.alternative-list li{grid-template-columns:1fr auto}.alternative-list li>div{grid-column:1/-1}}
-.unit-choice {width:100%;display:flex;gap:12px;justify-content:space-between;margin-block:6px}
-.unit-choice strong {margin-inline-end:auto}
 .account-dialog {width:min(100%,540px);text-align:start}
 .receipt-language-select {display:grid;gap:4px;font-weight:600}
 .thermal-preview>.receipt-language-select {width:fit-content;margin-block:8px}
@@ -140,7 +137,7 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
 .report-print-options .report-section-choices {align-items:center}
 .report-section-choices legend {margin-block-end:4px}
 .report-section-choices label {display:flex;align-items:center;gap:5px;min-height:34px}
-#print-job .report-paper {color:#111;background:white;font:10pt/1.4 "Noto Sans Arabic Variable",Arial,sans-serif}
+#print-job .report-paper {color:#111;background:white;font:10pt/1.4 var(--print-font)}
 #print-job .report-paper h1 {font-size:17pt}
 #print-job .report-paper h2 {font-size:13pt;margin:6mm 0 2mm;break-after:avoid}
 #print-job .report-paper table {width:100%;min-width:0;border-collapse:collapse;font:inherit}
@@ -163,16 +160,23 @@ html:lang(ar) :is(h1,h2,h3,label,button,.eyebrow) { letter-spacing: normal; }
 .label-dialog-content .label-copy-control select { background: var(--surface); color: var(--ink); min-width: 0; max-width: 65%; }
 .label-preview-card .label-pharmacy { color: black; font-size: 14px; font-weight: 750; overflow-wrap: anywhere; }
 .label-preview-card strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
-.label-preview-card .label-expiry { font-weight: 650; font-size: 12px; }
+.label-preview-card .label-expiry, #print-job .print-label .label-expiry {
+  display: inline-flex; align-items: center; justify-content: center; gap: 1.8mm;
+  color: black; font: 700 14px/1.35 var(--print-font);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.label-expiry bdi { font: 700 1.15em/1 Arial, sans-serif; }
 #print-job .print-label { justify-content: center; gap: .3mm; color: black; background: white; }
 #print-job .label-pharmacy { max-width: 100%; flex: none; line-height: 1.25; font-size: 8pt; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#print-job .print-label strong { flex: 0 1 auto; font-size: 8pt; overflow-wrap: anywhere; }
-#print-job .print-label .label-expiry { flex: none; color: black; font: 600 7pt/1.35 "Noto Sans Arabic Variable", Arial, sans-serif; }
+#print-job .print-label strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; flex: 0 1 auto; font-size: 8pt; overflow-wrap: anywhere; }
+#print-job[data-paper="40x30"] .print-label .label-expiry { font-size: 7.5pt; gap: 1mm; }
+#print-job[data-kind="label"] .print-label { padding: 1mm 1.5mm; }
+#print-job .print-label .label-expiry { flex: none; color: black; font-size: 8pt; }
 #print-job .print-label svg { flex: 0 0 9mm; height: 9mm; width: calc(100% - 2mm); }
 #print-job .print-label code { flex: none; color: black; line-height: 1.1; direction: ltr; }
 
 dialog.access-dialog { position: fixed; inset: 0; margin: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); color: var(--ink); background: var(--surface); overflow: auto; }
-.access-dialog::backdrop { background: rgb(12 30 40 / .48); }
+.access-dialog::backdrop { background: rgb(24 37 75 / .48); }
 .access-dialog form { padding: 16px 20px; }
 .access-dialog fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .access-dialog legend { margin-bottom: 10px; font-weight: 650; }
@@ -198,7 +202,7 @@ dialog.access-dialog { position: fixed; inset: 0; margin: auto; width: min(520px
 .receipt-order span {flex:1}
 .receipt-order button {padding:4px 12px;border:1px solid var(--line);border-radius:4px}
 .receipt-editor-preview>div,.thermal-preview>div {max-width:100%}
-.thermal-paper,#print-job .thermal-paper {width:var(--preview-width,80mm);max-width:100%;padding:3mm 4mm;box-sizing:border-box;color:#000;background:#fff;color-scheme:light;font:var(--receipt-font,11pt)/1.4 "Noto Sans Arabic Variable",Arial,sans-serif;text-align:start;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.thermal-paper,#print-job .thermal-paper {width:var(--preview-width,80mm);max-width:100%;padding:3mm 4mm;box-sizing:border-box;color:#000;background:#fff;color-scheme:light;font:var(--receipt-font,11pt)/1.4 var(--print-font);text-align:start;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .thermal-paper *,#print-job .thermal-paper * {color:#000 !important;background:transparent !important;box-shadow:none !important}
 .thermal-paper>section+section {border-top:1px dashed #000;margin-top:2mm;padding-top:2mm}
 .thermal-header,.thermal-paper footer {white-space:pre-wrap}
@@ -215,6 +219,11 @@ dialog.access-dialog { position: fixed; inset: 0; margin: auto; width: min(520px
 .thermal-paper :is(td,th):not(:first-child) {white-space:nowrap}
 .thermal-paper .thermal-custom-heading {display:inline-block;inline-size:max-content;max-inline-size:calc(var(--preview-width) * .23);white-space:normal;overflow-wrap:anywhere}
 .thermal-paper td small {display:block;font-size:.9em}
+@container (max-width: 55mm) {
+  .thermal-paper:lang(ar) table, #print-job .thermal-paper:lang(ar) table { font-size: min(.83em, 5.8cqi); }
+  .thermal-paper:lang(ar) .thermal-pair { gap: 0 1mm; }
+  .thermal-paper:lang(ar) .thermal-pair > span { flex-shrink: 0; max-width: 57%; }
+}
 .thermal-total {display:block;border-block:1px solid #000;padding-block:1mm;margin-block:1mm}
 .ops-receipt-preview { padding-block: 10px; border: none; }
 .ops-receipt-preview .thermal-preview { grid-template-columns: minmax(0,1fr); }

@@ -1,6 +1,7 @@
+import { AuthBrand } from "./AuthBrand";
 import { t } from "../i18n";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, ShieldCheck, Stethoscope } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { createInitialAdmin, saveToken } from "../api";
 import type { User } from "../types";
 
@@ -34,21 +35,11 @@ export default function SetupPage({ onSignedIn }: SetupPageProps) {
   return (
     <main className="login-page">
       <section className="login-card" aria-labelledby="setup-title">
-        <div className="login-brand">
-          <div className="brand-lockup"><span className="brand-mark" aria-hidden="true"><span /></span><span>PharmaSys</span></div>
-          <div className="login-illustration" aria-hidden="true">
-            <div className="illustration-cross"><span /></div>
-            <div className="illustration-line line-one" />
-            <div className="illustration-line line-two" />
-            <div className="illustration-line line-three" />
-            <div className="illustration-chip"><Stethoscope size={18} /> {t("Hospital pharmacy")}</div>
-          </div>
-          <div className="login-brand-copy">
-            <p className="eyebrow">{t("FIRST-TIME SETUP")}</p>
-            <h1>{t("Set up your pharmacy workspace.")}</h1>
-            <p>{t("Use this account to sign in and manage your pharmacy on this computer.")}</p>
-          </div>
-        </div>
+        <AuthBrand>
+          <p className="eyebrow">{t("FIRST-TIME SETUP")}</p>
+          <h1>{t("Set up your pharmacy workspace.")}</h1>
+          <p>{t("Use this account to sign in and manage your pharmacy on this computer.")}</p>
+        </AuthBrand>
 
         <div className="login-form-wrap">
           <div className="login-form-heading">

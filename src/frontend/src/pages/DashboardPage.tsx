@@ -83,7 +83,7 @@ export function DashboardPage({ onOpenInventory, canOpenInventory }: DashboardPa
           value={summary ? formatCompactCurrency(summary.sales_today) : loading ? "—" : t("Unavailable")}
           detail={summary ? summary.orders_today + t(" completed orders") : loading ? t("Loading today's total…") : t("Sales data could not be loaded")}
           icon={ReceiptText}
-          tint="teal"
+          tint="primary"
           trend={summary ? summary.sales_today > 0 ? t("Live total") : t("No sales yet") : loading ? t("Updating") : t("Unavailable")}
         />
         <MetricCard
@@ -99,7 +99,7 @@ export function DashboardPage({ onOpenInventory, canOpenInventory }: DashboardPa
           value={summary ? new Intl.NumberFormat(locale()).format(summary.items_in_stock) : "—"}
           detail={summary ? t("Across active medicines") : loading ? t("Loading inventory…") : t("Unavailable")}
           icon={Pill}
-          tint="violet"
+          tint="green"
           trend={t("Live inventory")}
         />
         <MetricCard
@@ -187,7 +187,7 @@ export function DashboardPage({ onOpenInventory, canOpenInventory }: DashboardPa
                       <strong>{medicine.name}</strong>
                       <small>{detail}</small>
                     </span>
-                    <span className={"status-badge " + (low ? "status-warning" : "status-neutral")}>
+                    <span className={"status-badge " + (expiring ? "status-warning" : "attention-low")}>
                       {alertLabel}
                     </span>
                   </button>

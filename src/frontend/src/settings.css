@@ -5,9 +5,9 @@
   color: var(--ink);
   font-size: 14px;
   line-height: 1.65;
-  --setting-side: light-dark(var(--canvas), color-mix(in srgb, var(--surface) 44%, var(--canvas)));
-  --setting-well: light-dark(var(--surface), color-mix(in srgb, var(--surface) 28%, var(--canvas)));
-  --setting-muted: light-dark(#526c7b, var(--night-muted));
+  --setting-side: var(--rail);
+  --setting-well: var(--surface);
+  --setting-muted: var(--muted);
 }
 .settings-page :is(button, label.setting-choice):not(:disabled) { cursor: pointer; }
 .settings-title, .settings-heading, .settings-footer, .setting-tools {
@@ -67,7 +67,7 @@
   color: var(--ink-soft);
 }
 .settings-nav button:hover, .receipt-order button:not(:disabled):hover { background: var(--primary-soft); }
-.settings-nav [aria-current] { color: var(--primary-dark); background: var(--primary-soft); font-weight: 650; }
+.settings-nav [aria-current] { color: var(--rail-on); background: var(--rail-active); font-weight: 650; }
 .settings-nav [aria-current]::before {
   content: "";
   position: absolute;
@@ -94,7 +94,7 @@
 .settings-body > .setting-tools { padding-block-start: 14px; }
 .station-connected { display: inline-flex; align-items: center; gap: 8px; }
 .drive-help { color: var(--ink-soft); margin-block-start: 8px; font-size: 13px; }
-.drive-help summary, .drive-help button { cursor: pointer; color: var(--primary-dark); font-weight: 650; }
+.drive-help summary, .drive-help button { cursor: pointer; color: var(--primary); font-weight: 650; }
 .drive-help ol { list-style: decimal; padding-inline-start: 22px; margin-block: 8px; }
 .drive-help li { margin-block: 4px; }
 .settings-body > [role=alert] { padding: 6px 10px; border-inline-start: 3px solid var(--red); }

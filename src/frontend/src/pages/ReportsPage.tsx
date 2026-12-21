@@ -238,7 +238,7 @@ function ReportDetails({ report, permissions, chosen, setChosen }: {
         !tables.length ? <p className="ledger-empty" role="status">{bi("Loading…","جارٍ التحميل…")}</p> :
         tables.map((table,i)=><TableView key={key+":"+query+":"+i} table={table}/>)}
       {group.sections.includes("daily") && report.uncosted_invoice_count > 0 &&
-        <p className="ledger-note">{bi("Invoices excluded from gross profit because costs are missing", "فواتير مستبعدة من مجمل الربح لعدم تسجيل التكلفة")} · {report.uncosted_invoice_count}</p>}
+        <p className="ledger-note">{bi("Invoices with missing costs", "فواتير بتكلفة غير مكتملة")} · {report.uncosted_invoice_count} — {bi("Only كاش مني after discount counts toward profit on these invoices.", "يُحتسب من هذه الفواتير ربح «كاش مني» فقط بعد الخصم.")}</p>}
     </section>
   </>;
 }

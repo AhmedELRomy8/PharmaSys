@@ -75,7 +75,7 @@ internal static class StationBackup {
         Application.EnableVisualStyles();
         using(var src=new OpenFileDialog {Filter="Encrypted PharmaSys backup|*.psbackup"})
         using(var dst=new SaveFileDialog {Filter="Recovered SQLite database|*.sqlite3",FileName="recovered.sqlite3"})
-        using(var form=new Form { Text="Recovery password",ClientSize=new Size(380,90),StartPosition=FormStartPosition.CenterScreen }){
+        using(var form=new Form { Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text="Recovery password",ClientSize=new Size(380,90),StartPosition=FormStartPosition.CenterScreen }){
             if(src.ShowDialog()!=DialogResult.OK)return;
             var password=new TextBox {UseSystemPasswordChar=true,Width=342,Left=15,Top=10};
             var submit=new Button {Text="Restore",DialogResult=DialogResult.OK,Left=273,Top=45};

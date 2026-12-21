@@ -50,7 +50,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
   const [labelLot, setLabelLot] = useState("");
   const [lotsReady, setLotsReady] = useState(false);
   const counterExpiry = labelMedicine && stockPieces(labelMedicine) ? labelMedicine.expiry_date : null;
-  const labelExpiry = labelLots.find(l => String(l.id) === labelLot)?.expires ?? counterExpiry;
+  const labelExpiry = labelLot ? labelLots.find(l => String(l.id) === labelLot)?.expires ?? null : counterExpiry;
   const [labelCopies, setLabelCopies] = useState(1);
   const [barcodeError, setBarcodeError] = useState("");
   const [source,setSource]=useState("");
@@ -128,12 +128,6 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
       barcodePreview.current.replaceChildren();
       setBarcodeError(t("This barcode contains characters that cannot be printed as Code 128."));
     }
-  }, [labelMedicine]);
-
-  useEffect(() => {
-    if (!labelMedicine) return;
-    document.body.classList.add("printing-label-sheet");
-    return () => document.body.classList.remove("printing-label-sheet");
   }, [labelMedicine]);
 
   function openAddForm() {
@@ -342,6 +336,9 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                     <option value="">{counterExpiry ? bi("Sales counter", "كاونتر البيع") + " · " + counterExpiry : bi("Choose a batch", "اختر التشغيلة")}</option>
                     {labelLots.map(l => <option value={l.id} key={l.id}>{l.warehouse} · {englishDigits(l.batch)} · {l.expires}</option>)}
                   </select></label>}
+                {lotsReady && !labelExpiry && <p className="inline-error" role="status">{labelLots.length
+                  ? bi("Select a batch to print its expiry.", "اختار التشغيلة عشان تطبع تاريخ الصلاحية.")
+                  : bi("No dated stock. Record the batch expiry before printing.", "مفيش رصيد بتاريخ صلاحية. سجّل صلاحية التشغيلة قبل الطباعة.")}</p>}
                 <div className="label-preview-card" aria-label={t("Barcode label preview")}>
                   <span className="label-pharmacy" dir="auto">{englishDigits(labelPharmacy.trim())}</span>
                   <strong dir="auto">{englishDigits(labelMedicine.name)}</strong>
@@ -355,7 +352,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
                 <p className="label-print-help">{prefs.labelSize==="A4"?t("A4 · 3 × 8 · 64 × 34 mm"):prefs.labelSize+t(" mm")} · {bi("Print at 100% scale.","اطبع بالمقاس الفعلي.")}</p>
                 <div className="modal-actions">
                   <button className="button button-secondary" type="button" onClick={() => setLabelMedicine(null)}>{t("Cancel")}</button>
-                  <button className="button button-primary" type="button" disabled={!barcodeReady || !lotsReady || !labelPharmacy.trim() || (labelLots.length > 0 && !labelExpiry)} onClick={() => printDocument("label",document.querySelector(".label-print-sheet")).catch(e=>setBarcodeError(String(e)))}>
+                  <button className="button button-primary" type="button" disabled={!barcodeReady || !lotsReady || !labelPharmacy.trim() || !labelExpiry} onClick={() => printDocument("label",document.querySelector(".label-print-sheet")).catch(e=>setBarcodeError(String(e)))}>
                     <Printer size={16} /> {t("Print")} {labelCopies} {labelCopies === 1 ? t("label") : t("labels")}
                   </button>
                 </div>
@@ -384,7 +381,7 @@ export function InventoryPage({ canManage }: InventoryPageProps) {
 }
 
 function LabelExpiry({ date }: { date: string | null }) {
-  return <span className="label-expiry">{bi("Expiry", "الصلاحية")} · <bdi>{date || bi("Not recorded", "غير مسجّلة")}</bdi></span>;
+  return <span className="label-expiry">{bi("EXP", "انتهاء الصلاحية")} <bdi dir="ltr">{date ? date.split("-").reverse().join("/") : "—"}</bdi></span>;
 }
 
 function LabelBarcode({ value }: { value: string }) {
