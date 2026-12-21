@@ -1,10 +1,11 @@
+from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,8 @@ from app.operations_models import (
     TreasuryEntry,
     Warehouse,
 )
+from app.services.package_units import PIECES, validate_pack
+from app.services.sale_service import money
 from app.services.treasury import movement_report
 
 router = APIRouter(prefix="/operations", tags=["Pharmacy operations"])
@@ -52,13 +55,58 @@ class Settlement(BaseModel):
     request_id: UUID
 
 
+class PackSpec(BaseModel):
+    dosage_form: str = Field(max_length=40)
+    strips_per_pack: int = Field(ge=1, le=1000)
+    pieces_per_strip: int = Field(ge=1, le=1000)
+
+
+class PackChange(BaseModel):
+    expected: PackSpec
+    updated: PackSpec
+
+
 class Line(BaseModel):
     medicine_id: int
-    batch: Name
+    batch: str = Field(default="", max_length=100)
     expires: date
     quantity: Units
     cost: Amount
     retail_price: Amount | None = None
+    discount_percent: Decimal | None = Field(default=None, ge=0, lt=100, decimal_places=2)
+    vat_percent: Decimal = Field(default=Decimal(0), ge=0, le=100, decimal_places=2)
+    vat_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    price_basis: Literal["cost", "discount"] = "cost"
+    pack: PackChange | None = None
+
+    @field_validator("expires", mode="before")
+    @classmethod
+    def month_end(cls, value):
+        # Older clients submit an exact date. New invoices supply just YYYY-MM.
+        if isinstance(value, str) and len(value) == 7 and value[4] == "-":
+            first = date.fromisoformat(value + "-01")
+            return first.replace(day=monthrange(first.year, first.month)[1])
+        return value
+
+    def purchase_cost(self) -> Decimal:
+        # Validate the direction the operator used. A rounded percentage may not
+        # reconstruct the original price on expensive packs.
+        if self.discount_percent is not None:
+            retail = self.retail_price
+            if not retail or self.cost > retail:
+                raise DomainError(422, "Check the retail price and pharmacy price.")
+            if self.price_basis == "discount":
+                valid = money(retail * (100 - self.discount_percent) / 100) == self.cost
+            else:
+                valid = money((retail - self.cost) * 100 / retail) == self.discount_percent
+            if not valid:
+                raise DomainError(422, "The pharmacy price and discount do not match.")
+        if self.vat_percent and self.vat_amount is not None:
+            raise DomainError(422, "Enter VAT as an amount or a percentage.")
+        gross = self.cost + (self.vat_amount if self.vat_amount is not None else money(self.cost * self.vat_percent / 100))
+        if gross >= Decimal(10000000000):
+            raise DomainError(422, "Invoice total is too large.")
+        return gross
 
 
 class Receipt(BaseModel):
@@ -121,6 +169,7 @@ async def stock(user: PurchasingUser, db: DB, medicine_id: int | None = None):
         select(
             PurchaseLot.id,
             PurchaseLot.purchase_id,
+            PurchaseLot.medicine_id,
             PurchaseLot.invoice_name,
             PurchaseLot.invoice_barcode,
             Warehouse.id.label("warehouse_id"),
@@ -133,6 +182,10 @@ async def stock(user: PurchasingUser, db: DB, medicine_id: int | None = None):
             PurchaseLot.expires,
             PurchaseLot.cost,
             PurchaseLot.retail_price,
+            PurchaseLot.pharmacy_price,
+            PurchaseLot.discount_percent,
+            PurchaseLot.vat_percent,
+            PurchaseLot.vat_amount,
             PurchaseLot.quantity,
             PurchaseLot.remaining,
         )
@@ -186,6 +239,7 @@ async def reorder_draft(user: PurchasingUser, db: DB):
     shortfall = Medicine.min_stock - available
     query = (
         select(Medicine.id, Medicine.name, Medicine.barcode, Medicine.min_stock, Medicine.unit_price, Medicine.unit_cost,
+               Medicine.dosage_form, Medicine.strips_per_pack, Medicine.pieces_per_strip, Medicine.loose_units,
                available.label("available"), shortfall.label("suggested"))
         .outerjoin(warehouse_packs, warehouse_packs.c.medicine_id == Medicine.id)
         .where(Medicine.pharmacy_id == user.pharmacy_id, Medicine.is_active.is_(True),
@@ -339,17 +393,38 @@ async def receive(data: Receipt, user: PurchasingUser, db: DB):
     ids = {line.medicine_id for line in data.lines}
     products = {med.id: med for med in await db.scalars(
         select(Medicine).where(Medicine.id.in_(ids), Medicine.pharmacy_id == user.pharmacy_id,
-                               Medicine.is_active.is_(True))
+                               Medicine.is_active.is_(True)).order_by(Medicine.id).with_for_update()
+        .execution_options(populate_existing=True)
     )}
     if products.keys() != ids or any(line.expires <= pharmacy_today() for line in data.lines):
         raise DomainError(422, "Choose active products and a future expiry for each lot.")
     prices: dict[int, Decimal] = {}
+    packs: dict[int, PackChange] = {}
     for line in data.lines:
+        if line.pack is not None:
+            if "inventory_manage" not in user.permissions:
+                raise DomainError(403, "You do not have permission for this action.")
+            if line.medicine_id in packs and packs[line.medicine_id] != line.pack:
+                raise DomainError(422, "Use one pack configuration per product on this invoice.")
+            packs[line.medicine_id] = line.pack
         if line.retail_price is not None:
             if line.medicine_id in prices and prices[line.medicine_id] != line.retail_price:
                 raise DomainError(422, "Use one retail price for each product on this invoice.")
             prices[line.medicine_id] = line.retail_price
-    value = sum(line.cost * line.quantity for line in data.lines)
+    for mid, change in packs.items():
+        med = products[mid]
+        current = PackSpec.model_validate(med, from_attributes=True)
+        if current != change.expected:
+            raise DomainError(409, "Pack details changed. Remove this product and add it again.")
+        spec = change.updated
+        if med.loose_units and current != spec:
+            raise DomainError(409, "Count the loose units before changing the pack configuration.")
+        if (spec.dosage_form.lower() not in PIECES or
+                (med.dosage_form.strip() and med.dosage_form != spec.dosage_form)):
+            raise DomainError(422, "Choose a countable dosage form to sell individual units.")
+        validate_pack(spec.dosage_form, spec.strips_per_pack, spec.pieces_per_strip, med.loose_units)
+    costs = [line.purchase_cost() for line in data.lines]
+    value = sum(cost * line.quantity for line, cost in zip(data.lines, costs))
     if value >= Decimal(1000000000000):
         raise DomainError(422, "Invoice total is too large.")
     paid = value if data.paid is None else data.paid
@@ -372,13 +447,17 @@ async def receive(data: Receipt, user: PurchasingUser, db: DB):
                              purchase_id=bill.id, change=value-paid, kind="INVOICE", method=data.method,
                              reference=bill.reference))
         for medicine_id, price in prices.items():
-            await db.execute(update(Medicine).where(
-                Medicine.id == medicine_id, Medicine.pharmacy_id == user.pharmacy_id
-            ).values(unit_price=price))
-        for line in data.lines:
+            products[medicine_id].unit_price = price
+        for mid, change in packs.items():
+            med = products[mid]
+            med.dosage_form = change.updated.dosage_form
+            med.strips_per_pack = change.updated.strips_per_pack
+            med.pieces_per_strip = change.updated.pieces_per_strip
+        for line, cost in zip(data.lines, costs):
             med = products[line.medicine_id]
-            db.add(PurchaseLot(purchase_id=bill.id, remaining=line.quantity,
-                               invoice_name=med.name, invoice_barcode=med.barcode, **line.model_dump()))
+            db.add(PurchaseLot(purchase_id=bill.id, remaining=line.quantity, cost=cost, pharmacy_price=line.cost,
+                               invoice_name=med.name, invoice_barcode=med.barcode,
+                               **line.model_dump(exclude={"pack", "cost", "price_basis"})))
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()

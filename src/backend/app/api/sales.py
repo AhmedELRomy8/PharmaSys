@@ -41,22 +41,29 @@ async def checkout(
 ) -> SaleRead:
     fingerprint = None
     if request.checkout_key is not None:
+        # Serialize retries before reading stock, including walk-in cash and card sales.
         if request.customer_id is None:
-            raise DomainError(422, "Select a customer for this account transaction.")
-        # Serialize checkouts for one account before reading stock or allocating a new invoice.
-        locked = await session.scalar(update(Customer).where(Customer.id == request.customer_id,
-            Customer.pharmacy_id == user.pharmacy_id, Customer.active.is_(True)).values(name=Customer.name).returning(Customer.id))
-        if locked is None:
-            raise DomainError(404, "Customer was not found.")
+            await session.execute(update(User).where(User.id == user.id, User.pharmacy_id == user.pharmacy_id)
+                                  .values(id=User.id))
+        else:
+            locked = await session.scalar(update(Customer).where(Customer.id == request.customer_id,
+                Customer.pharmacy_id == user.pharmacy_id, Customer.active.is_(True)).values(name=Customer.name).returning(Customer.id))
+            if locked is None:
+                raise DomainError(404, "Customer was not found.")
         # Preserve pre-upgrade account retries, whose lines contained only ID and quantity.
         omitted = {}
         for index, item in enumerate(request.items):
+            if item.sale_unit == "cash":
+                continue
             fields = {key for key in ("expected_price", "expected_unit_factor", "expected_pack_factor")
                       if getattr(item, key) is None}
             if item.sale_unit == "pack":
                 fields.add("sale_unit")
             omitted[index] = fields
-        fingerprint = sha256(request.model_dump_json(exclude={"items": omitted}).encode()).hexdigest()
+        exclude = {"items": omitted}
+        if request.delivery_address is None and not request.delivery_fee:
+            exclude.update(delivery_address=True, delivery_fee=True)
+        fingerprint = sha256(request.model_dump_json(exclude=exclude).encode()).hexdigest()
         previous = await session.scalar(select(Sale).where(Sale.checkout_key == str(request.checkout_key)))
         if previous:
             if previous.pharmacy_id != user.pharmacy_id or previous.cashier_id != user.id or previous.checkout_hash != fingerprint:

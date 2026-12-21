@@ -95,6 +95,10 @@ class PurchaseLot(Base):
     remaining: Mapped[int]
     cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     retail_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    pharmacy_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    discount_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    vat_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    vat_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
 
 
 class CounterTransfer(Base):
@@ -169,6 +173,7 @@ class InvoiceReturn(Base):
     total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     net: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     cost_recovered: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    manual_profit_reversal: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     reason: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 
@@ -195,11 +200,26 @@ class ReceiptLayout(Base):
 class Customer(Base):
     __tablename__ = "customers"
     active: Mapped[bool] = mapped_column(default=True, server_default="1")
-    __table_args__ = (UniqueConstraint("pharmacy_id", "name", "phone"),)
+    __table_args__ = (UniqueConstraint("pharmacy_id", "name", "phone"), {"sqlite_autoincrement": True})
     id: Mapped[int] = mapped_column(primary_key=True)
     pharmacy_id: Mapped[str] = mapped_column(index=True)
     name: Mapped[str] = mapped_column(String(160))
     phone: Mapped[str] = mapped_column(String(40), default="")
+    opening_balance: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
+    opening_due: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
+
+
+class OpeningPayment(Base):
+    """Cash received against a balance that predates the recorded sales."""
+    __tablename__ = "customer_opening_payments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pharmacy_id: Mapped[str] = mapped_column(index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    shift_id: Mapped[int | None] = mapped_column(ForeignKey("shifts.id"), index=True)
+    request_id: Mapped[str] = mapped_column(String(36), unique=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 
 
 class AccountCash(Base):

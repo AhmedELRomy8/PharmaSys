@@ -8,6 +8,7 @@ const fs = require("node:fs/promises");
 const nodeNet = require("node:net");
 const path = require("node:path");
 
+const { installTray, showWorkspace } = require("./tray.cjs");
 const { stationLink } = require("./station-link.cjs");
 const APP_ORIGIN = "app://pharmasys";
 app.setPath("userData", process.env.PHARMASYS_DATA_DIR || path.join(app.getPath("appData"), "PharmaSys"));
@@ -21,8 +22,7 @@ const stationHelper = () => path.join(process.resourcesPath, "StationSetup.exe")
 
 app.on("second-instance", () => {
   const window = BrowserWindow.getAllWindows()[0];
-  if (window?.isMinimized()) window.restore();
-  window?.focus();
+  showWorkspace(window);
 });
 
 protocol.registerSchemesAsPrivileged([
@@ -264,7 +264,8 @@ async function createMainWindow() {
     minWidth: Math.min(960, area.width),
     minHeight: Math.min(600, area.height),
     show: false,
-    backgroundColor: "#f6f8f8",
+    backgroundColor: "#121420",
+    ...(!app.isPackaged && { icon: path.join(__dirname, "assets", "pharmasys.ico") }),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -278,6 +279,11 @@ async function createMainWindow() {
   window.webContents.on("will-navigate", (event, url) => {
     if (!url.startsWith(`${APP_ORIGIN}/`)) event.preventDefault();
   });
+  if (process.platform === "win32") {
+    const icon = app.isPackaged ? path.join(process.resourcesPath, "pharmasys.ico")
+      : path.join(__dirname, "assets", "pharmasys.ico");
+    installTray(require("electron"), window, icon);
+  }
   window.once("ready-to-show", () => window.show());
   await window.loadURL(`${APP_ORIGIN}/`);
 }

@@ -8,6 +8,8 @@ from app.core.clock import pharmacy_day_bounds_utc
 from app.models import Sale, Shift, User
 from app.operations_models import (
     AccountCash,
+    Customer,
+    OpeningPayment,
     HandoverReview,
     InvoiceReturn,
     Purchase,
@@ -23,8 +25,9 @@ def drawer_refunds():
 
 
 def drawer_account_cash():
-    return (select(func.coalesce(func.sum(AccountCash.amount), 0))
-            .where(AccountCash.shift_id == Shift.id).correlate(Shift).scalar_subquery())
+    return sum(select(func.coalesce(func.sum(model.amount), 0))
+               .where(model.shift_id == Shift.id).correlate(Shift).scalar_subquery()
+               for model in (AccountCash, OpeningPayment))
 
 
 async def movement_report(db, pharmacy, start, end):
@@ -52,6 +55,7 @@ async def movement_report(db, pharmacy, start, end):
     opening = (
         await prior(TreasuryEntry, TreasuryEntry.amount, TreasuryEntry.created_at)
         + await prior(AccountCash, AccountCash.amount, AccountCash.created_at, AccountCash.shift_id.is_(None))
+        + await prior(OpeningPayment, OpeningPayment.amount, OpeningPayment.created_at, OpeningPayment.shift_id.is_(None))
         + await prior(SupplierEntry, SupplierEntry.change, SupplierEntry.created_at,
                       SupplierEntry.kind.in_(("PAY", "COLLECT")), SupplierEntry.method == "CASH")
         - await prior(Purchase, func.coalesce(Purchase.paid, Purchase.total), Purchase.created_at, Purchase.method == "CASH")
@@ -76,7 +80,8 @@ async def movement_report(db, pharmacy, start, end):
         .where(*open_at_start, Sale.created_at >= Shift.started_at, Sale.created_at < lo,
                Sale.payment_method == "CASH")
     ) or zero
-    for model, amount in [(AccountCash, AccountCash.amount), (InvoiceReturn, -InvoiceReturn.total)]:
+    for model, amount in [(AccountCash, AccountCash.amount), (OpeningPayment, OpeningPayment.amount),
+                          (InvoiceReturn, -InvoiceReturn.total)]:
         drawer_opening += await db.scalar(
             select(func.sum(amount)).select_from(Shift).join(model, model.shift_id == Shift.id)
             .where(*open_at_start, model.created_at < lo, model.pharmacy_id == pharmacy)
@@ -152,6 +157,13 @@ async def movement_report(db, pharmacy, start, end):
              f"RET-{credit.id:06d} · {sale_ref or purchase_ref}", actor,
              safe=amount if cash and not credit.shift_id else zero,
              drawer=amount if cash and credit.shift_id else zero, card=zero if cash else amount)
+    for entry, actor, customer in await db.execute(
+        select(OpeningPayment, User.full_name, Customer.name)
+        .join(User, User.id == OpeningPayment.user_id).join(Customer, Customer.id == OpeningPayment.customer_id)
+        .where(*within(OpeningPayment, OpeningPayment.created_at))
+    ):
+        post(entry.created_at, "Opening debt payment", customer, actor,
+             safe=entry.amount if not entry.shift_id else zero, drawer=entry.amount if entry.shift_id else zero)
     for entry, actor, invoice, customer in await db.execute(
         select(AccountCash, User.full_name, Sale.invoice_number, Sale.customer_name)
         .join(User, User.id == AccountCash.user_id).join(Sale, Sale.id == AccountCash.sale_id)

@@ -10,3 +10,10 @@ contextBridge.exposeInMainWorld("pharmasys", { ...desktopConfig,
   recover: token => ipcRenderer.invoke("pharmasys:recover",token),
   print: (options) => ipcRenderer.invoke("pharmasys:print", options),
 });
+
+window.addEventListener("DOMContentLoaded", () => {
+  const root = document.documentElement;
+  const sync = () => ipcRenderer.send("pharmasys:tray-language", root.lang.startsWith("ar") ? "ar" : "en");
+  sync();
+  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["lang"] });
+}, { once: true });

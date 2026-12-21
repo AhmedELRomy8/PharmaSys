@@ -68,7 +68,7 @@ export function ReceiptPaper(props:PaperProps) {
   const items = sale ? sale.items.map(item=>({name:item.medicine_name,qty:item.quantity,unit:item.unit_label,price:Number(item.unit_price),
     amount:Number(item.line_total), detail:visible("barcode") ? item.barcode : ""})) :
     voucher!.lines.map(item=>({name:item.name,qty:item.quantity,unit:item.unit_label,price:null,amount:Number(item.amount),
-      detail:(item.batch ? text("Batch ","تشغيلة ") + item.batch + " · " : "") + (props.sales ? label("restocked") : label("counter")) + " " + item.counter_quantity + " · " +
+      detail:item.non_stock ? "" : (item.batch ? text("Batch ","تشغيلة ") + item.batch + " · " : "") + (props.sales ? label("restocked") : label("counter")) + " " + item.counter_quantity + " · " +
         (props.sales ? label("quarantined") : label("warehouse")) + " " + (item.quantity-item.counter_quantity)}));
   const sections = {
     heading:<header className="thermal-header" style={{textAlign:cfg.alignment}}>
@@ -77,7 +77,12 @@ export function ReceiptPaper(props:PaperProps) {
       <h3>{title}</h3></header>,
     details:<div>{line("invoice",sale?.invoice_number ?? voucher!.number)}{voucher && line("reference",props.reference!)}
       {line("date",formatReceiptDateTime((sale ?? voucher!).created_at, language))}{visible("operator") && line("operator",operator)}
-      {sale && visible("customer") && <>{line("customer",sale.customer_name || text("Walk-in","عميل نقدي"))}{sale.customer_phone && line("phone",sale.customer_phone)}</>}
+      {sale && visible("customer") && <>{line("customer",sale.customer_id ? (sale.customer_name || "") + " · #" + sale.customer_id : sale.customer_name || text("Walk-in","عميل نقدي"))}{sale.customer_phone && line("phone",sale.customer_phone)}</>}
+      {sale?.delivery_address && <div className="receipt-destination">
+        <strong>{text("Delivery", "توصيل")}</strong>
+        {!visible("customer") && sale.customer_phone && line("phone",sale.customer_phone)}
+        <div dir="auto">{englishDigits(sale.delivery_address)}</div>
+      </div>}
       {line("payment",["CREDIT","ACCOUNT"].includes(sale?.payment_method ?? voucher!.method) ? text("On account","على الحساب") : label((sale?.payment_method ?? voucher!.method) === "CASH" ? "cash" : "card"))}
       {voucher?.reason && line("reason",voucher.reason)}</div>,
     items:<table><thead><tr>{columns.map(key => <th key={key} scope="col">
@@ -88,6 +93,7 @@ export function ReceiptPaper(props:PaperProps) {
     totals:<div>{line("subtotal",currency(sale?.subtotal ?? voucher!.net))}
       {sale && visible("discount") && line("discount",currency(sale.discount))}
       {visible("tax") && line("tax",currency(sale?.tax ?? Number(voucher!.total)-Number(voucher!.net)))}
+      {sale?.delivery_address && <div className="thermal-pair"><span>{text("Delivery fee","رسوم التوصيل")}</span><bdi>{currency(sale.delivery_fee ?? 0)}</bdi></div>}
       <strong className="thermal-total">{line("total",currency((sale ?? voucher!).total))}</strong>
       {sale && visible("received") && line("received",currency(sale.amount_received))}
       {sale?.payment_method === "CREDIT" && <div className="thermal-pair"><span>{text("Credit at sale","المتبقي عند البيع")}</span><bdi>{currency(sale.total-sale.amount_received)}</bdi></div>}
@@ -101,7 +107,7 @@ export function ReceiptPaper(props:PaperProps) {
 }
 
 type PrintProps = Omit<PaperProps,"layout"> & {
-  sale?: Sale; voucher?: Voucher; reference?: string; sales?: boolean; onAutoPrintDone?: () => void;
+  sale?: Sale; voucher?: Voucher; reference?: string; sales?: boolean; onAutoPrintDone?: (failed?: boolean) => void;
 };
 
 function PrintedReceipt(props: PrintProps) {
@@ -126,6 +132,7 @@ function PrintedReceipt(props: PrintProps) {
     setPrintError("");
     try {
       await printDocument("receipt", paper.current?.firstElementChild ?? null, automatic);
+      return true;
     } catch (e) {
       setPrintError(bi("Could not print the receipt. Check the printer and try again.", "تعذرت طباعة الإيصال. راجع الطابعة وحاول مرة أخرى.") + " " + String(e));
     } finally {
@@ -135,10 +142,10 @@ function PrintedReceipt(props: PrintProps) {
   useEffect(() => {
     if (!onAutoPrintDone || autoAttempted.current) return;
     if (layoutError) {
-      onAutoPrintDone();
+      onAutoPrintDone(true);
     } else if (layout) {
       autoAttempted.current = true;
-      void print(true).finally(onAutoPrintDone);
+      void print(true).then(ok=>onAutoPrintDone(!ok));
     }
   }, [layout, layoutError, onAutoPrintDone]);
 
@@ -152,7 +159,7 @@ function PrintedReceipt(props: PrintProps) {
       <Printer size={16}/>{printing || onAutoPrintDone ? bi("Printing…","جارٍ الطباعة…") : bi("Print receipt","طباعة الإيصال")}</button>
   </div>;
 }
-export function SaleReceipt(props: {sale:Sale;operator:string;language?:ReceiptLanguage;onAutoPrintDone?:()=>void}) { return <PrintedReceipt {...props}/>; }
+export function SaleReceipt(props: {sale:Sale;operator:string;language?:ReceiptLanguage;onAutoPrintDone?:(failed?: boolean)=>void}) { return <PrintedReceipt {...props}/>; }
 export function PrintableReturn({voucher,reference,sales}:{voucher:Voucher;reference:string;sales:boolean}) {
   return <section className="station-panel"><h2>{bi("Return receipt","إيصال المرتجع")} · {voucher.number}</h2><PrintedReceipt voucher={voucher} reference={reference} sales={sales} operator={voucher.operator}/></section>;
 }

@@ -1,0 +1,86 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam defaultFontColor #173248
+skinparam titleFontSize 20
+skinparam titleFontColor #12374D
+skinparam arrowColor #3B6175
+skinparam arrowFontColor #234860
+skinparam arrowFontSize 13
+skinparam roundcorner 12
+skinparam dpi 128
+skinparam padding 4
+skinparam packageStyle rectangle
+skinparam packageBorderColor #AAC1CC
+skinparam packageBackgroundColor #F7FAFC
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F1F9FC
+skinparam classBorderColor #376981
+skinparam classHeaderBackgroundColor #D6EEF0
+skinparam componentBackgroundColor #E4F4F2
+skinparam componentBorderColor #307573
+skinparam usecaseBackgroundColor #EAF4F9
+skinparam usecaseBorderColor #4B8098
+skinparam stateBackgroundColor #EAF4F9
+skinparam stateBorderColor #4B8098
+skinparam activityBackgroundColor #EBF7F5
+skinparam activityBorderColor #307573
+skinparam participantBackgroundColor #E4F4F2
+skinparam participantBorderColor #307573
+skinparam sequenceLifeLineBorderColor #779DAB
+skinparam sequenceGroupBodyBackgroundColor #FFFFFF
+skinparam sequenceGroupBackgroundColor #D9EBF3
+skinparam noteBackgroundColor #FFF5DC
+skinparam noteBorderColor #DCB760
+title PharmaSys   /   Register a product and print its label
+
+hide footbox
+autonumber
+actor "Stock editor" as Editor
+boundary "Inventory page" as UI
+control "FastAPI routers" as API
+control MedicineService as Service
+entity "Medicine repository" as Repo
+database SQLite as DB
+opt Scan a package before entering details
+  Editor -> UI : Type or scan barcode
+  UI -> API : GET /api/workstation/packs?barcode=...
+  API --> UI : Known package or manual entry
+end
+Editor -> UI : Confirm pack, prices, stock and expiry
+UI -> API : POST /api/medicines
+break Missing inventory_manage
+  API --> UI : 403 · permission denied
+end
+API -> Service : create(user, details)
+Service -> Service : Check expiry and unit configuration
+break Invalid data
+  Service --> API : DomainError(422)
+  API --> UI : 422 · correct details
+end
+opt No barcode supplied
+  Service -> Service : Generate PS code
+end
+Service -> Repo : add(medicine)
+Repo -> Repo : Derive composition key
+Repo -> DB : Insert scoped product and commit
+alt #FEECE9 Duplicate barcode in this pharmacy
+  DB --> Repo : Integrity error
+  Repo -> DB : Roll back
+  Repo --> API : 409 via service
+  API --> UI : Barcode already exists
+else #E5F6EF Saved
+  DB --> Repo : Saved row
+  Repo --> Service : Refreshed medicine
+  Service --> API : Medicine
+  API --> UI : 201 · product with barcode
+  opt Operator selects label
+    UI -> API : Request label header and dated lots
+    API --> UI : Available label data
+    UI -> UI : Render Code 128 preview
+    UI --> Editor : Review and print copies
+  end
+end
+@enduml

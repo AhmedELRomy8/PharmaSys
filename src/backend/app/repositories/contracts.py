@@ -60,6 +60,8 @@ class SalesReportRow:
     payment_method: str
     quantity: int | None
     unit_cost: Decimal | None
+    sale_unit: str | None = None
+    line_total: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +71,7 @@ class RefundReportRow:
     total: Decimal
     net: Decimal
     cost_recovered: Decimal | None
+    manual_profit_reversal: Decimal | None = None
 
 
 class ReportingRepository(Protocol):

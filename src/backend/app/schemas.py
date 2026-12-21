@@ -147,6 +147,7 @@ class POSAlternativesPage(BaseModel):
 
 
 class SaleLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     sale_unit: Literal["pack", "strip", "piece"] = "pack"
     expected_price: Decimal | None = Field(default=None, ge=0)
     expected_pack_factor: int | None = Field(default=None, gt=0)
@@ -155,20 +156,30 @@ class SaleLineCreate(BaseModel):
     quantity: int = Field(gt=0, le=999)
 
 
+class CashMoneyLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sale_unit: Literal["cash"]
+    cash_price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    quantity: int = Field(gt=0, le=999)
+
+
 class SaleCreate(BaseModel):
     checkout_key: UUID | None = None
-    items: list[SaleLineCreate] = Field(min_length=1)
+    items: list[SaleLineCreate | CashMoneyLine] = Field(min_length=1)
     payment_method: Literal["CASH", "CARD", "CREDIT"]
     customer_id: int | None = Field(default=None, gt=0)
     amount_received: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     discount: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
     customer_name: str | None = Field(default=None, max_length=160)
     customer_phone: str | None = Field(default=None, max_length=40)
+    delivery_address: str | None = Field(default=None, min_length=1, max_length=300)
+    delivery_fee: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
 
 
 class SaleItemRead(BaseModel):
     unit_label: str = ""
-    medicine_id: int
+    medicine_id: int | None
     medicine_name: str
     barcode: str
     unit_price: float
@@ -180,9 +191,12 @@ class SaleItemRead(BaseModel):
 
 class SaleRead(BaseModel):
     id: int
+    customer_id: int | None = None
     invoice_number: str
     customer_name: str | None
     customer_phone: str | None
+    delivery_address: str | None = None
+    delivery_fee: float = 0
     payment_method: str
     subtotal: float
     tax: float

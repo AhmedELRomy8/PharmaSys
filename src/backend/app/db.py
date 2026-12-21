@@ -28,14 +28,45 @@ async def create_schema() -> None:
         await connection.run_sync(_add_permission_overrides)
         await connection.run_sync(Base.metadata.create_all)
         await connection.run_sync(_add_customer_accounts)
+        await connection.run_sync(_add_delivery_fields)
         await connection.run_sync(_index_compositions)
         await connection.run_sync(_add_cost_snapshot_columns)
         await connection.run_sync(_allow_unreceived_products)
         await connection.run_sync(_add_lot_retail_price)
         await connection.run_sync(_add_purchase_details)
         await connection.run_sync(_supplier_accounts)
+        await connection.run_sync(_reserve_customer_numbers)
         await connection.run_sync(_allow_opening_lots)
         await connection.run_sync(_add_pack_units)
+        await connection.run_sync(_allow_non_stock_sales)
+
+
+def _allow_non_stock_sales(connection: Connection) -> None:
+    from sqlalchemy.schema import CreateTable
+
+    from app.models import SaleItem
+
+    table = SaleItem.__table__
+    inspector = inspect(connection)
+    if inspector.has_table("invoice_returns") and "manual_profit_reversal" not in {
+        c["name"] for c in inspector.get_columns("invoice_returns")
+    }:
+        connection.exec_driver_sql("ALTER TABLE invoice_returns ADD COLUMN manual_profit_reversal NUMERIC(14, 2)")
+    columns = inspector.get_columns(table.name)
+    if next(c for c in columns if c["name"] == "medicine_id")["nullable"]:
+        return
+    if connection.dialect.name != "sqlite":
+        connection.exec_driver_sql("ALTER TABLE sale_items ALTER COLUMN medicine_id DROP NOT NULL")
+        return
+    # Keep sale item IDs stable for existing returns, inside create_schema's transaction.
+    ddl = str(CreateTable(table).compile(connection)).replace("CREATE TABLE sale_items", "CREATE TABLE migrated_sale_items", 1)
+    connection.exec_driver_sql(ddl)
+    fields = ", ".join(c.name for c in table.columns)
+    connection.exec_driver_sql(f"INSERT INTO migrated_sale_items ({fields}) SELECT {fields} FROM sale_items")
+    connection.exec_driver_sql("DROP TABLE sale_items")
+    connection.exec_driver_sql("ALTER TABLE migrated_sale_items RENAME TO sale_items")
+    for index in table.indexes:
+        index.create(connection)
 
 
 def _add_purchase_details(connection: Connection) -> None:
@@ -46,7 +77,9 @@ def _add_purchase_details(connection: Connection) -> None:
         "warehouses": directory,
         "purchases": {"invoice_date": "DATE", "paid": "NUMERIC(14,2)", "prior_balance": "NUMERIC(18,2)",
                       "supplier_name": "VARCHAR(100)", "supplier_contact": "VARCHAR(100)", "warehouse_name": "VARCHAR(100)"},
-        "purchase_lots": {"invoice_name": "VARCHAR(500)", "invoice_barcode": "VARCHAR(120)"},
+        "purchase_lots": {"invoice_name": "VARCHAR(500)", "invoice_barcode": "VARCHAR(120)",
+                          "pharmacy_price": "NUMERIC(12,2)", "discount_percent": "NUMERIC(5,2)",
+                          "vat_percent": "NUMERIC(5,2)", "vat_amount": "NUMERIC(12,2)"},
     }.items():
         existing = {c["name"] for c in inspect(connection).get_columns(table)}
         for name, definition in fields.items():
@@ -110,7 +143,19 @@ def _index_compositions(connection: Connection) -> None:
     connection.exec_driver_sql("CREATE INDEX ix_medicines_composition ON medicines (composition)")
 
 
+def _add_delivery_fields(connection: Connection) -> None:
+    columns = {c["name"] for c in inspect(connection).get_columns("sales")}
+    if "delivery_address" not in columns:
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN delivery_address VARCHAR(300)")
+    if "delivery_fee" not in columns:
+        connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN delivery_fee NUMERIC(12, 2) NOT NULL DEFAULT 0")
+
+
 def _add_customer_accounts(connection: Connection) -> None:
+    known = {c["name"] for c in inspect(connection).get_columns("customers")}
+    for column in ("opening_balance", "opening_due"):
+        if column not in known:
+            connection.exec_driver_sql(f"ALTER TABLE customers ADD COLUMN {column} NUMERIC(12, 2) NOT NULL DEFAULT 0")
     columns = {c["name"] for c in inspect(connection).get_columns("sales")}
     if "checkout_key" not in columns:
         connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN checkout_key VARCHAR(36)")
@@ -121,6 +166,32 @@ def _add_customer_accounts(connection: Connection) -> None:
         connection.exec_driver_sql("CREATE INDEX ix_sales_customer_id ON sales (customer_id)")
     if "balance_due" not in columns:
         connection.exec_driver_sql("ALTER TABLE sales ADD COLUMN balance_due NUMERIC(12, 2) NOT NULL DEFAULT 0")
+
+
+def _reserve_customer_numbers(connection: Connection) -> None:
+    """Never reissue a printed customer number, even after deleting an unused account."""
+    if connection.dialect.name != "sqlite":
+        return
+    ddl = connection.exec_driver_sql("SELECT sql FROM sqlite_master WHERE type='table' AND name='customers'").scalar_one()
+    if "AUTOINCREMENT" in ddl.upper():
+        return
+
+    from sqlalchemy.schema import CreateTable
+    from app.operations_models import Customer
+
+    # SQLite only allows adding AUTOINCREMENT at creation. Preserve every ID
+    # used by sales and collections inside create_schema's single transaction.
+    table = Customer.__table__
+    if {c["name"] for c in inspect(connection).get_columns("customers")} != set(table.columns.keys()):
+        raise RuntimeError("Unexpected customer schema. No data was changed.")
+    new_ddl = str(CreateTable(table).compile(connection)).replace("CREATE TABLE customers", "CREATE TABLE numbered_customers", 1)
+    connection.exec_driver_sql(new_ddl)
+    fields = ", ".join(c.name for c in table.columns)
+    connection.exec_driver_sql(f"INSERT INTO numbered_customers ({fields}) SELECT {fields} FROM customers")
+    connection.exec_driver_sql("DROP TABLE customers")
+    connection.exec_driver_sql("ALTER TABLE numbered_customers RENAME TO customers")
+    for index in table.indexes:
+        index.create(connection)
 
 
 def _add_lot_retail_price(connection: Connection) -> None:
