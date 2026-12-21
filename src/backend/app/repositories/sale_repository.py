@@ -32,7 +32,9 @@ class SQLAlchemySaleRepository:
                     Customer.id == sale.customer_id, Customer.pharmacy_id == pharmacy_id, Customer.active.is_(True)).with_for_update())
                 if customer is None:
                     raise DomainError(404, "Customer was not found.")
-                sale.customer_name, sale.customer_phone = customer.name, customer.phone or None
+                sale.customer_name = customer.name
+                if not sale.delivery_address:
+                    sale.customer_phone = customer.phone or None
             lines = {}
             for item in sale.items:
                 lines.setdefault(item.medicine_id, []).append(item)
