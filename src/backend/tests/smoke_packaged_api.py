@@ -425,6 +425,25 @@ def supplier_account_checks(base, token, item, day):
     assert not api(customer_url, method="DELETE")["archived"]
 
 
+def delivery_checks(base, admin):
+    item = request(base, "/medicines", dict(name="QA delivery", unit_price=60, stock_quantity=1,
+        min_stock=0, dosage_form="Tablet", strips_per_pack=3, pieces_per_strip=10,
+        expiry_date=(date.today()+timedelta(days=100)).isoformat()), admin)
+    data = dict(payment_method="CASH", amount_received=50, checkout_key=str(uuid4()),
+                delivery_fee=12, delivery_address="Test address", customer_phone="01000000000",
+                items=[dict(medicine_id=item["id"], quantity=1, sale_unit="strip"),
+                       dict(medicine_id=item["id"], quantity=3, sale_unit="piece")])
+    sale = request(base, "/sales", data, admin)
+    assert sale["total"] == 38 and sale["change_due"] == 12
+    assert request(base, "/sales", data, admin)["id"] == sale["id"]
+    printed = request(base, f"/sales/{sale['id']}/receipt", token=admin)["sale"]
+    assert printed["delivery_fee"] == 12 and printed["delivery_address"] == "Test address"
+    inventory = request(base, "/medicines?search=" + item["barcode"], token=admin)[0]
+    assert (inventory["stock_quantity"], inventory["loose_units"]) == (0, 17)
+    overview = request(base, "/dashboard/summary", token=admin)
+    assert all("delivery_address" not in entry for entry in overview["recent_sales"])
+
+
 def main(executable):
     with tempfile.TemporaryDirectory(prefix="PharmaSys smoke ") as directory:
         secret = secrets.token_urlsafe(40)
@@ -486,6 +505,7 @@ def main(executable):
             return_checks(base, token, cashier, day)
             selling_unit_checks(base, token)
             supplier_account_checks(base, token, item, day)
+            delivery_checks(base, token)
         # Restore the verified backup as the live database of this disposable installation.
         recovery = Path(directory) / "Recovered pharmacy"
         recovery.mkdir()
@@ -498,7 +518,7 @@ def main(executable):
             inventory = request(base, "/medicines/inventory?limit=1", token=token)
             assert inventory["count"] == 27618 and inventory["summary"]["units"] == 3
     print(
-        "Packaged API passed username login, checkout, barcode lots, receiving, transfers, stocktake, supplier accounts, settlements, returns, treasury, permissions and backup restore."
+        "Packaged API passed username login, checkout, delivery, barcode lots, receiving, transfers, stocktake, supplier accounts, settlements, returns, treasury, permissions and backup restore."
     )
 
 

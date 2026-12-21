@@ -22,6 +22,8 @@ from app.api.operations import (
     transfer,
 )
 from app.api.returns import ReturnRequest, Selection, detail, process
+from app.api.sales import checkout
+from app.schemas import SaleCreate
 from app.core.clock import pharmacy_day_bounds_utc, pharmacy_today
 from app.core.errors import DomainError
 from app.db import _add_purchase_details
@@ -163,6 +165,75 @@ async def test_saved_invoice_original_values_and_partial_return(session, method,
 
 
 @pytest.mark.asyncio
+async def test_purchase_pack_is_shared_by_lots_and_used_for_sales(session):
+    db, user = session
+    user.role = "ADMIN"
+    vendor = await directory("suppliers", Named(name="Supplier"), user, db)
+    store = await directory("warehouses", Named(name="Store"), user, db)
+    product = Medicine(pharmacy_id="p", name="Tablets", barcode="TAB", dosage_form="", unit_price=0, stock_quantity=0)
+    db.add(product)
+    await db.commit()
+    original = dict(dosage_form="", strips_per_pack=1, pieces_per_strip=1)
+    split = dict(dosage_form="Tablet", strips_per_pack=2, pieces_per_strip=10)
+    item = dict(medicine_id=product.id, batch="B1", quantity=3, cost=60, retail_price=100,
+                expires=pharmacy_today()+timedelta(days=300), pack=dict(expected=original, updated=split))
+    receipt = Receipt(supplier_id=vendor["id"], warehouse_id=store["id"], reference="PACK1", method="CASH",
+                      lines=[item, dict(item, batch="B2")])
+    result = await receive(receipt, user, db)
+    assert result["total"] == 360
+    assert (product.dosage_form, product.strips_per_pack, product.pieces_per_strip) == ("Tablet", 2, 10)
+    assert (product.stock_quantity, product.unit_price) == (0, 100)
+    lots = (await stock(user, db))["lots"]
+    assert [lot["remaining"] for lot in lots] == [3, 3]
+    await transfer(lots[0]["id"], Transfer(request_id=uuid4(), quantity=1), user, db)
+    sale = await checkout(SaleCreate(payment_method="CASH", amount_received=55, items=[
+        dict(medicine_id=product.id, sale_unit=kind, quantity=1) for kind in ("strip", "piece")
+    ]), user, db)
+    assert [i.unit_price for i in sale.items] == [50, 5]
+    assert (product.stock_quantity, product.loose_units) == (0, 9)
+    receipt.reference = "PACK2"
+    with pytest.raises(DomainError, match="Pack details changed"):
+        await receive(receipt, user, db)
+    for line in receipt.lines:
+        line.pack.expected = line.pack.updated.model_copy()
+        line.pack.updated.strips_per_pack = 3
+    with pytest.raises(DomainError, match="loose units"):
+        await receive(receipt, user, db)
+    for line in receipt.lines:
+        line.pack = None
+    await receive(receipt, user, db)
+    assert (product.strips_per_pack, product.pieces_per_strip, product.loose_units) == (2, 10, 9)
+
+
+@pytest.mark.asyncio
+async def test_purchase_rejects_conflicting_or_unauthorized_pack_changes(session):
+    db, user = session
+    vendor = await directory("suppliers", Named(name="Supplier"), user, db)
+    store = await directory("warehouses", Named(name="Store"), user, db)
+    product = Medicine(pharmacy_id="p", name="Capsules", barcode="CAP", dosage_form="Capsule", unit_price=10, stock_quantity=0)
+    db.add(product)
+    await db.commit()
+    saved = dict(dosage_form="Capsule", strips_per_pack=1, pieces_per_strip=1)
+    proposed = dict(saved, strips_per_pack=2, pieces_per_strip=10)
+    item = dict(medicine_id=product.id, batch="A", expires=pharmacy_today()+timedelta(days=180),
+                cost=40, retail_price=60, quantity=2, pack=dict(expected=saved, updated=proposed))
+    data = Receipt(supplier_id=vendor["id"], warehouse_id=store["id"], reference="PACK", method="CASH",
+                   lines=[item, dict(item, batch="B", pack=dict(expected=saved, updated=dict(proposed, strips_per_pack=3)))])
+    user.permission_overrides = ["purchasing"]
+    with pytest.raises(DomainError, match="permission"):
+        await receive(data, user, db)
+    user.permission_overrides = ["purchasing", "inventory_manage"]
+    with pytest.raises(DomainError, match="one pack"):
+        await receive(data, user, db)
+    data.lines.pop()
+    data.lines[0].pack.updated.dosage_form = "Tablet"
+    with pytest.raises(DomainError):
+        await receive(data, user, db)
+    assert (product.unit_price, product.strips_per_pack, product.pieces_per_strip) == (10, 1, 1)
+    assert not (await stock(user, db))["purchases"]
+
+
+@pytest.mark.asyncio
 async def test_drawer_running_balance_carries_across_cairo_midnight(session):
     db, user = session
     today = pharmacy_today()
@@ -273,3 +344,109 @@ async def test_unused_directories_and_customer_accounts(session):
     assert (await find_customers(user,db))[0]["balance"]==0
     other=await new_customer(NewCustomer(name="Empty"),user,db)
     assert not (await remove_customer(other["id"],user,db))["archived"]
+
+
+@pytest.mark.asyncio
+async def test_purchase_month_pharmacy_price_vat_and_return(session):
+    db, user = session
+    vendor = (await directory("suppliers", NewDirectory(name="Supplier"), user, db))["id"]
+    store = (await directory("warehouses", NewDirectory(name="Store"), user, db))["id"]
+    drug = Medicine(pharmacy_id="p", name="QA", barcode="m1", unit_price=50, stock_quantity=0)
+    db.add(drug)
+    await db.flush()
+    fields = dict(medicine_id=drug.id, quantity=2, cost=80, retail_price=100, discount_percent=20, expires="2032-02")
+    line = Line(**fields, vat_percent=14, price_basis="discount")
+    assert line.expires.isoformat() == "2032-02-29"
+    assert Line(**fields).purchase_cost() == 80
+    assert Line(**fields, vat_amount="3.50").purchase_cost() == Decimal("83.50")
+    with pytest.raises(DomainError):
+        Line(**fields, vat_percent=14, vat_amount=5).purchase_cost()
+    with pytest.raises(DomainError):
+        line.model_copy(update={"cost": Decimal(81)}).purchase_cost()
+    data = Receipt(warehouse_id=store, supplier_id=vendor, method="CASH", reference="P1", paid=0, lines=[line])
+    bill = await receive(data, user, db)
+    assert bill["balance"] == bill["total"] == Decimal("182.40")
+    lot = (await stock(user, db))["lots"][0]
+    assert (lot["batch"], lot["pharmacy_price"], lot["cost"], lot["discount_percent"], lot["vat_percent"]) == (
+        "", 80, Decimal("91.20"), 20, 14)
+    request = ReturnRequest(request_id=uuid4(), lines=[Selection(line_id=lot["id"], quantity=1)],
+                            expected_total=Decimal("91.20"))
+    await process("purchases", bill["id"], "post", request, user, db)
+    assert (await statement(vendor, user, db))["balance"] == Decimal("91.20")
+
+
+@pytest.mark.asyncio
+async def test_opening_debt_partial_sale_and_collections(session):
+    from app.api.customers import (NewCustomer, Payment, collect_opening, find_customers, new_customer,
+                                   open_invoices, receive_payment, remove_customer)
+    from sqlalchemy import select
+
+    db, user = session
+    customer = await new_customer(NewCustomer(name="QA", phone="01000", opening_balance=50), user, db)
+    key = customer["id"]
+    assert (await find_customers(user, db, q="010"))[0]["balance"] == 50
+    assert await db.scalar(select(Sale.id)) is None
+    date = pharmacy_today()
+    assert (await movement_report(db, "p", date, date))["closing"] == 0
+    with pytest.raises(DomainError):
+        await remove_customer(key, user, db)
+    sale = await checkout(SaleCreate(payment_method="CREDIT", customer_id=key, amount_received=30,
+                                    items=[dict(sale_unit="cash", cash_price=100, quantity=1)]), user, db)
+    assert (await open_invoices(key, user, db))["balance"] == 120
+    pay = Payment(request_id=uuid4(), amount=15)
+    for _ in range(2):
+        assert (await collect_opening(key, pay, user, db))["balance_due"] == 35
+    with pytest.raises(DomainError):
+        await collect_opening(key, Payment(request_id=uuid4(), amount=36), user, db)
+    await receive_payment(key, sale.id, Payment(request_id=uuid4(), amount=20), user, db)
+    summary = await open_invoices(key, user, db)
+    assert (summary["opening_balance"], summary["opening_due"], summary["balance"]) == (50, 35, 85)
+    assert summary["invoices"][0]["balance_due"] == 50
+    assert (await movement_report(db, "p", date, date))["closing"] == 65
+    tomorrow = date + timedelta(days=1)
+    assert (await movement_report(db, "p", tomorrow, tomorrow))["opening"] == 65
+
+
+@pytest.mark.asyncio
+async def test_customer_lookup_number_has_priority_without_reusing_deleted_numbers(session):
+    from app.api.customers import NewCustomer, find_customers, new_customer, remove_customer
+
+    db, user = session
+    for i in range(31):
+        await new_customer(NewCustomer(name=f"Buyer {i}", phone="0100032"), user, db)
+    target = await new_customer(NewCustomer(name="Exact number"), user, db)
+    assert target["id"] == 32
+    page = await find_customers(user, db, "32")
+    assert page[0]["name"] == "Exact number"
+    rest = await find_customers(user, db, "32", after=page[-1]["id"])
+    assert len(page + rest) == len({c["id"] for c in page + rest}) == 32
+    assert [c["id"] for c in await find_customers(user, db, "#0032")] == [32]
+    assert not await find_customers(User(pharmacy_id="other"), db, "32")
+    sale = await checkout(SaleCreate(payment_method="CREDIT", customer_id=32, amount_received=25,
+                                    items=[dict(sale_unit="cash", cash_price=100, quantity=1)]), user, db)
+    assert sale.customer_id == 32 and sale.customer_name == "Exact number"
+    assert (await find_customers(user, db, "#32"))[0]["balance"] == 75
+    unused = await new_customer(NewCustomer(name="Unused"), user, db)
+    await remove_customer(unused["id"], user, db)
+    new = await new_customer(NewCustomer(name="New"), user, db)
+    assert new["id"] > unused["id"]
+
+
+def test_customer_number_upgrade_keeps_ids_balances_and_foreign_keys():
+    engine = create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("""CREATE TABLE customers (
+            id INTEGER PRIMARY KEY, active BOOLEAN NOT NULL, pharmacy_id VARCHAR NOT NULL,
+            name VARCHAR NOT NULL, phone VARCHAR, opening_balance NUMERIC, opening_due NUMERIC)""")
+        conn.exec_driver_sql("INSERT INTO customers VALUES (8,1,'p','Old','0123',50,35)")
+        conn.exec_driver_sql("CREATE TABLE receipts (customer_id INTEGER REFERENCES customers(id))")
+        conn.exec_driver_sql("INSERT INTO receipts VALUES (8)")
+        database._reserve_customer_numbers(conn)
+        database._reserve_customer_numbers(conn)
+        assert conn.exec_driver_sql("SELECT id,phone,opening_due FROM customers").one() == (8, "0123", 35)
+        assert not conn.exec_driver_sql("PRAGMA foreign_key_check").all()
+        for expected in (9,10):
+            result = conn.exec_driver_sql("INSERT INTO customers (pharmacy_id,name,phone) VALUES ('p','new','')")
+            assert result.lastrowid == expected
+            conn.exec_driver_sql("DELETE FROM customers WHERE name='new'")
+    engine.dispose()
