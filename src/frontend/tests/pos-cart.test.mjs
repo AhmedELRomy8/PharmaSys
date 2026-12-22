@@ -112,4 +112,28 @@ test("Selling-unit dropdown preserves the pack price and shares one stock balanc
       }
     },
   );
+
+  const { paymentIssue, hasDeliveryContact, isExpired } = await server.ssrLoadModule("/src/pos/saleRules.ts");
+  await t.test("Partial payment, discount and delivery guards keep their priority", () => {
+    const valid = {
+      cart: [], subtotal: 100, discountAmount: 0, delivery: false,
+      deliveryFee: 0, difference: 0, onAccount: false,
+    };
+    assert.equal(paymentIssue(valid), "");
+    assert.equal(paymentIssue({ ...valid, difference: -0.01 }), "Cash received is below the total.");
+    assert.equal(paymentIssue({ ...valid, difference: -0.01, onAccount: true }), "");
+    assert.equal(paymentIssue({ ...valid, discountAmount: 100 }), "");
+    assert.equal(paymentIssue({ ...valid, discountAmount: 100.01 }), "Check the discount.");
+    assert.equal(paymentIssue({ ...valid, delivery: true, deliveryFee: -1 }), "Check the delivery fee.");
+    assert.match(paymentIssue({ ...valid, cart: [{ saleUnit: "cash", salePrice: 0 }] }), /valid price/);
+    assert.equal(hasDeliveryContact(" ", "1234567"), false);
+    assert.equal(hasDeliveryContact("Street", "123 456"), false);
+    assert.equal(hasDeliveryContact("Street", "(123) 4567"), true);
+  });
+
+  await t.test("Expiry is exclusive on the pharmacy calendar day", () => {
+    assert.equal(isExpired({ expiry_date: "2028-02-29" }, "2028-02-28"), false);
+    assert.equal(isExpired({ expiry_date: "2028-02-29" }, "2028-02-29"), true);
+    assert.equal(isExpired({ expiry_date: null }, "2028-02-29"), false);
+  });
 });

@@ -5,6 +5,7 @@ import { request } from "../api";
 import { formatCurrency, formatDateTime } from "../format";
 import { unitLabel } from "../packageUnits";
 import { bi } from "../preferences";
+import type { Voucher } from "../returnTypes";
 import type { Sale } from "../types";
 import { SaleReceipt, PrintableReturn } from "../components/ThermalReceipt";
 import { Modal, cents, currency } from "../components/OperationsUI";
@@ -30,26 +31,6 @@ type Line = {
   warehouse: number;
   batch: string | null;
   expires: string | null;
-};
-export type Voucher = {
-  cash_refund?: number | null;
-  id: number;
-  number: string;
-  total: number;
-  net: number;
-  reason: string;
-  method: string;
-  operator: string;
-  created_at: string;
-  lines: {
-    batch?: string | null;
-    unit_label?: string;
-    name: string;
-    quantity: number;
-    counter_quantity: number;
-    non_stock?: boolean;
-    amount: number;
-  }[];
 };
 type Invoice = { reference: string; total: number; delivery_fee?: number; method: string; lines: Line[]; history: Voucher[] };
 type Pick = { quantity: number; counter_quantity: number; expires: string };
