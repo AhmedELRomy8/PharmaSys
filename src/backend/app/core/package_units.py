@@ -1,6 +1,7 @@
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from app.core.errors import DomainError
+from app.core.money import money
 
 PIECES = {
     "tablet": "Tablet",
@@ -45,4 +46,4 @@ def sale_unit(medicine, kind):
 
 
 def price_for(pack_price, factor, size):
-    return (pack_price * Decimal(factor) / size).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return money(pack_price * Decimal(factor) / size)

@@ -17,7 +17,7 @@ def test_dependency_direction():
     forbidden = {
         "repositories": ("app.services", "app.api", "fastapi"),
         "services": ("app.api", "fastapi", "sqlite3"),
-        "commands": ("app.api", "fastapi", "sqlalchemy"),
+        "commands": ("app.api", "app.services", "app.repositories", "fastapi", "sqlalchemy"),
         "api": ("sqlite3", "sqlalchemy.orm", "sqlalchemy.dialects"),
     }
     errors = []

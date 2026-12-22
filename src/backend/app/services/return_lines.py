@@ -4,11 +4,9 @@ from decimal import Decimal
 from app.commands.returns import Kind
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
-from app.operations_models import (
-    InvoiceReturnLine,
-)
+from app.core.money import allocation, money
 from app.core.package_units import available_pieces, pack_size, sale_unit
-from app.services.sale_service import allocation, money
+from app.operations_models import InvoiceReturnLine
 
 
 @dataclass

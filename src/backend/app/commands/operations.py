@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
-from app.services.sale_service import money
+from app.core.money import money
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Amount = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]

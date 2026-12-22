@@ -6,9 +6,9 @@ from app.api.dependencies import DB, CurrentUser
 from app.commands.returns import Kind, ReturnRequest
 from app.commands.returns import Selection as Selection
 from app.core.errors import DomainError
+from app.core.money import allocation as allocation
 from app.models import User
 from app.services import returns
-from app.services.sale_service import allocation as allocation
 
 router = APIRouter(prefix="/returns", tags=["Invoice returns"])
 
