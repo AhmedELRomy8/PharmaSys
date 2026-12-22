@@ -16,7 +16,7 @@ from app.operations_models import (
 )
 from app.repositories import purchase_repository as stock
 from app.repositories.directory_repository import lock_directory, supplier_balance
-from app.services.package_units import PIECES, validate_pack
+from app.core.package_units import PIECES, validate_pack
 from app.services.transactions import posting
 
 

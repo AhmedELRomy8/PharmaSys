@@ -14,7 +14,7 @@ def main():
         issue()
         return
     if len(sys.argv) == 4 and sys.argv[1] == "--snapshot":
-        from app.services.sqlite_backup import write_snapshot
+        from app.repositories.sqlite_backup import write_snapshot
 
         write_snapshot(Path(sys.argv[2]), Path(sys.argv[3]), os.environ.get("PHARMASYS_DEFAULT_PHARMACY_ID", "damanhour-university-hospital"))
         return

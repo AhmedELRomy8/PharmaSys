@@ -7,7 +7,7 @@ from app.core.errors import DomainError
 from app.models import Medicine, User
 from app.operations_models import PurchaseLot, StocktakeEntry
 from app.repositories import stocktake_repository as counts
-from app.services.package_units import pack_size, sale_unit
+from app.core.package_units import pack_size, sale_unit
 from app.services.transactions import save
 
 

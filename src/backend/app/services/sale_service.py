@@ -7,7 +7,7 @@ from app.core.errors import DomainError
 from app.models import Sale, SaleItem, User
 from app.repositories.contracts import MedicineRepository, SaleRepository
 from app.schemas import SaleCreate
-from app.services.package_units import available_pieces, pack_size, price_for, sale_unit
+from app.core.package_units import available_pieces, pack_size, price_for, sale_unit
 
 CENT = Decimal("0.01")
 

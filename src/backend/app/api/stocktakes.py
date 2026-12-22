@@ -11,7 +11,6 @@ router = APIRouter(prefix="/stocktakes", tags=["Stocktake"])
 
 @router.post("", status_code=201)
 async def post_count(data: Count, user: StockEditor, db: DB):
-    # Acquire the product write lock before reading either counter or lot quantities.
     return await stocktakes.post_count(data, user, db)
 
 

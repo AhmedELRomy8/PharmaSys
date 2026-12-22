@@ -7,7 +7,7 @@ from app.core.errors import DomainError
 from app.operations_models import (
     InvoiceReturnLine,
 )
-from app.services.package_units import available_pieces, pack_size, sale_unit
+from app.core.package_units import available_pieces, pack_size, sale_unit
 from app.services.sale_service import allocation, money
 
 

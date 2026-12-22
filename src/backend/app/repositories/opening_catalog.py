@@ -6,7 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from sqlalchemy.engine import Connection
-from app.services.composition import composition_key
+from app.core.composition import composition_key
 
 
 def install_opening_catalog(connection: Connection, pharmacy: str) -> None:
