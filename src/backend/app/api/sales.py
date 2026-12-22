@@ -7,11 +7,9 @@ from app.api.dependencies import SalesUser
 from app.core.config import settings
 from app.db import get_session
 from app.schemas import CheckoutSettingsRead, SaleCreate, SaleRead
+from app.services import checkout_service
 
 router = APIRouter(prefix="/sales", tags=["Point of sale"])
-
-
-from app.services import checkout_service
 
 
 @router.get("/settings", response_model=CheckoutSettingsRead)

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query
 from sqlalchemy import select
 
 from app.api.dependencies import InventoryUser
-from app.api.operations import DB
+from app.api.dependencies import DB
 from app.core.clock import PHARMACY_TIME_ZONE, pharmacy_day_bounds_utc, pharmacy_today
 from app.core.errors import DomainError
 from app.models import Medicine, Sale, SaleItem

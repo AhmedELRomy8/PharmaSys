@@ -10,7 +10,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import CurrentUser
-from app.api.operations import DB, lock_directory
+from app.api.dependencies import DB
+from app.repositories.directory_repository import lock_directory
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError
 from app.models import Medicine, Sale, SaleItem, Shift, User

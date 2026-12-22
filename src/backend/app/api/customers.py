@@ -3,10 +3,10 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.api.dependencies import DB, SalesUser
-
-router = APIRouter(prefix="/customers", tags=["Customer accounts"])
 from app.commands.customers import NewCustomer, Payment
 from app.services import customers
+
+router = APIRouter(prefix="/customers", tags=["Customer accounts"])
 
 
 @router.get("")

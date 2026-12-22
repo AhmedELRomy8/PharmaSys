@@ -8,7 +8,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 
 from app.api.dependencies import StockEditor
-from app.api.operations import Amount, DB, Name, save
+from app.commands.operations import Amount, Name
+from app.api.dependencies import DB
+from app.services.transactions import save
 from app.core.errors import DomainError
 from app.services.package_units import pack_size, sale_unit
 from app.models import Medicine, User

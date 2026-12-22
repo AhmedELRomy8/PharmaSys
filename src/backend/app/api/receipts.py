@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.api.dependencies import SettingsAdmin, require_access
-from app.api.operations import DB
+from app.api.dependencies import DB
 from app.models import User
 from app.operations_models import ReceiptLayout
 

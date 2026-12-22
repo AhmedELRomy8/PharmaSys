@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import DomainError
 from app.models import Sale, Shift, User
 from app.schemas import StaffWorkingTime
-from app.services.treasury import drawer_account_cash, drawer_refunds
+from app.repositories.treasury import drawer_account_cash, drawer_refunds
 
 
 class SQLAlchemyShiftRepository:
