@@ -33,7 +33,7 @@ async def staff_worked_hours(
     admin: ShiftAdmin,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> list[StaffWorkingTime]:
-    return await SQLAlchemyShiftRepository(session).worked_hours(admin.pharmacy_id)
+    return await ShiftService(SQLAlchemyShiftRepository(session)).worked_hours(admin)
 
 
 @router.post("/start", response_model=ShiftRead, status_code=201)

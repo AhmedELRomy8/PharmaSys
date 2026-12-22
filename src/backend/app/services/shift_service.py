@@ -4,7 +4,7 @@ from decimal import Decimal
 from app.core.errors import DomainError
 from app.models import Shift, User
 from app.repositories.contracts import ShiftRepository
-from app.schemas import ShiftRead
+from app.schemas import ShiftRead, StaffWorkingTime
 
 
 class ShiftService:
@@ -44,6 +44,9 @@ class ShiftService:
         if report is None:
             raise DomainError(500, "The shift was closed but its summary could not be loaded.")
         return self._read(report)
+
+    async def worked_hours(self, admin: User) -> list[StaffWorkingTime]:
+        return await self.shifts.worked_hours(admin.pharmacy_id)
 
     async def list_for_admin(self, admin: User) -> list[ShiftRead]:
         reports = await self.shifts.list_for_pharmacy(admin.pharmacy_id)

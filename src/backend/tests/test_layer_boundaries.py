@@ -32,6 +32,10 @@ def test_dependency_direction():
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                     if layer == "api" and ast.unparse(node.func.value) in {"db", "session"}:
                         errors.append((source.name, node.lineno, node.func.attr))
+                    if layer == "api" and isinstance(node.func.value, ast.Call):
+                        constructor = ast.unparse(node.func.value.func)
+                        if constructor.endswith("Repository"):
+                            errors.append((source.name, node.lineno, constructor))
                     if layer == "services" and node.func.attr in {"execute", "scalar", "scalars", "stream"}:
                         errors.append((source.name, node.lineno, node.func.attr))
     assert errors == []

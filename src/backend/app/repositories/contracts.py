@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.models import Medicine, Sale, Shift, User
+from app.schemas import StaffWorkingTime
 
 
 class UserRepository(Protocol):
@@ -42,6 +43,7 @@ class DashboardRepository(Protocol):
 
 
 class ShiftRepository(Protocol):
+    async def worked_hours(self, pharmacy_id: str) -> list[StaffWorkingTime]: ...
     async def active_for_user(self, pharmacy_id: str, user_id: int) -> Shift | None: ...
     async def by_id(self, shift_id: int) -> Shift | None: ...
     async def add(self, shift: Shift) -> Shift: ...

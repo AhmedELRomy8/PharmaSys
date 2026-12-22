@@ -10,7 +10,8 @@ import pytest_asyncio
 from app import db as database
 from app.core.config import settings
 from app.main import app
-from app.models import Medicine, Sale
+from app.models import Medicine, Sale, User
+from app.operations_models import InvoiceReturn, Purchase, PurchaseLot, SupplierEntry
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -196,3 +197,83 @@ async def test_failed_second_line_keeps_first_line(client):
     response = await client.post("/api/sales", json=body)
     assert response.status_code == 404
     assert await state(item) == (64, 0)
+
+
+async def test_permission_revocation_applies_on_next_request(client):
+    # Keep the same signed token throughout the test.
+    assert (await client.get("/api/operations/stock")).status_code == 200
+    async with database.SessionFactory() as db:
+        user = (await db.scalars(select(User))).one()
+        user.permission_overrides = ["pos"]
+        await db.commit()
+    assert (await client.get("/api/customers")).status_code == 200
+    for endpoint in ("operations/stock", "returns/sales", "returns/purchases", "shifts/worked-hours"):
+        response = await client.get("/api/" + endpoint)
+        assert (response.status_code, response.json()) == (
+            403,
+            {"detail": "You do not have permission for this action."},
+        )
+
+
+async def test_confirmation_rechecks_and_rolls_back_restock(client):
+    item = await product(client)
+    bill = (await client.post("/api/sales", json=cash(item, 50))).json()
+    route = f"/api/returns/sales/{bill['id']}"
+    line = (await client.get(route)).json()["lines"][0]
+    body = {
+        "request_id": str(uuid4()),
+        "lines": [{"line_id": line["id"], "quantity": 1, "counter_quantity": 1}],
+    }
+    preview = await client.post(route + "/preview", json=body)
+    assert preview.status_code == 200
+    assert await state(item) == (63, 1)
+    rejected = await client.post(route + "/post", json={**body, "expected_total": 41})
+    assert rejected.status_code == 409
+    assert await state(item) == (63, 1)
+    async with database.SessionFactory() as db:
+        assert await db.scalar(select(func.count(InvoiceReturn.id))) == 0
+    body["expected_total"] = preview.json()["total"]
+    posted = await client.post(route + "/post", json=body)
+    replay = await client.post(route + "/post", json=body)
+    assert posted.status_code == replay.status_code == 200
+    assert posted.json()["id"] == replay.json()["id"]
+    assert await state(item) == (64, 1)
+
+
+async def test_duplicate_supplier_reference_keeps_stock_ledger_and_price(client):
+    item = await product(client)
+
+    async def create(kind):
+        response = await client.post("/api/operations/directories/" + kind, json={"name": "Test " + kind})
+        assert response.status_code == 201
+        return response.json()["id"]
+
+    supplier = await create("suppliers")
+    warehouse = await create("warehouses")
+    line = {
+        "medicine_id": item,
+        "expires": (date.today() + timedelta(days=366)).isoformat()[:7],
+        "quantity": 3,
+        "cost": "35.00",
+        "retail_price": "50.00",
+        "vat_amount": "0.25",
+    }
+    invoice = {
+        "supplier_id": supplier,
+        "warehouse_id": warehouse,
+        "reference": "fixture-1",
+        "method": "CASH",
+        "paid": "5.75",
+        "lines": [line],
+    }
+    result = await client.post("/api/operations/purchases", json=invoice)
+    assert result.status_code == 201
+    assert Decimal(str(result.json()["balance"])) == Decimal("100.00")
+    line["retail_price"] = "90.00"
+    duplicate = await client.post("/api/operations/purchases", json=invoice)
+    assert duplicate.status_code == 409
+    async with database.SessionFactory() as db:
+        for model in (Purchase, PurchaseLot, SupplierEntry):
+            assert await db.scalar(select(func.count(model.id))) == 1
+        assert (await db.get(Medicine, item)).unit_price == Decimal("50.00")
+        assert await db.scalar(select(SupplierEntry.change)) == Decimal("100.00")
