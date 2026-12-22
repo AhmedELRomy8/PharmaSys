@@ -1,19 +1,18 @@
-import csv
-import io
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
+from app.core.clock import PHARMACY_TIME_ZONE as REPORT_TIMEZONE
+from app.core.clock import pharmacy_day_bounds_utc
 from app.core.errors import DomainError
+from app.core.money import allocation, money
 from app.models import User
 from app.repositories.contracts import ReportingRepository, SalesReportRow
 from app.schemas import DailySalesReport, SalesReportRead, WeeklySalesReport
-from app.services.sale_service import allocation
+from app.services.report_csv import sales_report_csv as sales_report_csv
 
-CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
-REPORT_TIMEZONE = ZoneInfo("Africa/Cairo")
+
 MAX_REPORT_DAYS = 366
 
 
@@ -88,8 +87,7 @@ class SalesReportService:
         if end_date > datetime.now(REPORT_TIMEZONE).date():
             raise DomainError(422, "End date cannot be in the future.")
 
-        start_at = datetime.combine(start_date, time.min, tzinfo=REPORT_TIMEZONE).astimezone(timezone.utc)
-        end_at = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=REPORT_TIMEZONE).astimezone(timezone.utc)
+        start_at, end_at = pharmacy_day_bounds_utc(start_date, end_date)
         daily_totals = {
             start_date + timedelta(days=offset): _Totals()
             for offset in range((end_date - start_date).days + 1)
@@ -177,7 +175,7 @@ class SalesReportService:
             timezone_name=REPORT_TIMEZONE.key,
             total_revenue=float(totals.total_revenue),
             invoice_count=totals.invoice_count,
-            average_invoice=float(_money(totals.total_revenue / totals.invoice_count)) if totals.invoice_count else 0.0,
+            average_invoice=float(money(totals.total_revenue / totals.invoice_count)) if totals.invoice_count else 0.0,
             cash_revenue=float(totals.cash_revenue),
             card_revenue=float(totals.card_revenue),
             gross_profit=totals.reported_profit,
@@ -187,82 +185,6 @@ class SalesReportService:
             daily=daily,
             weekly=weekly,
         )
-
-
-def sales_report_csv(report: SalesReportRead) -> str:
-    output = io.StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow(
-        [
-            "period_type",
-            "period_start",
-            "period_end",
-            "partial_period",
-            "total_revenue_egp",
-            "invoice_count",
-            "cash_revenue_egp",
-            "card_revenue_egp",
-            "gross_profit_egp",
-            "costed_invoice_count",
-            "uncosted_invoice_count",
-            "profit_coverage_percent",
-            "on_account_net_egp",
-        ]
-    )
-    writer.writerow(
-        [
-            "summary",
-            report.start_date.isoformat(),
-            report.end_date.isoformat(),
-            "",
-            _csv_money(report.total_revenue),
-            report.invoice_count,
-            _csv_money(report.cash_revenue),
-            _csv_money(report.card_revenue),
-            _csv_optional_money(report.gross_profit),
-            report.costed_invoice_count,
-            report.uncosted_invoice_count,
-            f"{report.profit_coverage_percent:.2f}",
-            _csv_money(report.total_revenue - report.cash_revenue - report.card_revenue),
-        ]
-    )
-    for period in report.daily:
-        writer.writerow(
-            [
-                "daily",
-                period.report_date.isoformat(),
-                period.report_date.isoformat(),
-                "false",
-                _csv_money(period.total_revenue),
-                period.invoice_count,
-                _csv_money(period.cash_revenue),
-                _csv_money(period.card_revenue),
-                _csv_optional_money(period.gross_profit),
-                period.costed_invoice_count,
-                period.uncosted_invoice_count,
-                f"{period.profit_coverage_percent:.2f}",
-                _csv_money(period.total_revenue - period.cash_revenue - period.card_revenue),
-            ]
-        )
-    for period in report.weekly:
-        writer.writerow(
-            [
-                "weekly",
-                period.start_date.isoformat(),
-                period.end_date.isoformat(),
-                str(period.is_partial).lower(),
-                _csv_money(period.total_revenue),
-                period.invoice_count,
-                _csv_money(period.cash_revenue),
-                _csv_money(period.card_revenue),
-                _csv_optional_money(period.gross_profit),
-                period.costed_invoice_count,
-                period.uncosted_invoice_count,
-                f"{period.profit_coverage_percent:.2f}",
-                _csv_money(period.total_revenue - period.cash_revenue - period.card_revenue),
-            ]
-        )
-    return output.getvalue()
 
 
 def _daily_read(report_date: date, totals: _Totals) -> DailySalesReport:
@@ -306,17 +228,5 @@ def _coverage_percent(totals: _Totals) -> float:
     return round(100 * totals.costed_invoice_count / totals.invoice_count, 2)
 
 
-def _money(value: Decimal) -> Decimal:
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
-
-
 def _as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
-
-
-def _csv_money(value: float) -> str:
-    return f"{value:.2f}"
-
-
-def _csv_optional_money(value: float | None) -> str:
-    return "" if value is None else _csv_money(value)

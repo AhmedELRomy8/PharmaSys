@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,3 +53,9 @@ class SQLAlchemyUserRepository:
             raise DomainError(409, "An account with this username already exists.") from error
         await self.session.refresh(user)
         return user
+
+
+async def refresh_locked_manager(admin: User, session: AsyncSession) -> None:
+    # A manager may lose access while another account change is committing.
+    await session.execute(update(User).where(User.id == admin.id).values(id=User.id))
+    await session.refresh(admin)

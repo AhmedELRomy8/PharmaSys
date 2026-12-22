@@ -1,0 +1,86 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam defaultFontColor #173248
+skinparam titleFontSize 20
+skinparam titleFontColor #12374D
+skinparam arrowColor #3B6175
+skinparam arrowFontColor #234860
+skinparam arrowFontSize 13
+skinparam roundcorner 12
+skinparam dpi 128
+skinparam padding 4
+skinparam packageStyle rectangle
+skinparam packageBorderColor #AAC1CC
+skinparam packageBackgroundColor #F7FAFC
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F1F9FC
+skinparam classBorderColor #376981
+skinparam classHeaderBackgroundColor #D6EEF0
+skinparam componentBackgroundColor #E4F4F2
+skinparam componentBorderColor #307573
+skinparam usecaseBackgroundColor #EAF4F9
+skinparam usecaseBorderColor #4B8098
+skinparam stateBackgroundColor #EAF4F9
+skinparam stateBorderColor #4B8098
+skinparam activityBackgroundColor #EBF7F5
+skinparam activityBorderColor #307573
+skinparam participantBackgroundColor #E4F4F2
+skinparam participantBorderColor #307573
+skinparam sequenceLifeLineBorderColor #779DAB
+skinparam sequenceGroupBodyBackgroundColor #FFFFFF
+skinparam sequenceGroupBackgroundColor #D9EBF3
+skinparam noteBackgroundColor #FFF5DC
+skinparam noteBorderColor #DCB760
+title PharmaSys   /   Return against an original invoice
+
+hide footbox
+autonumber
+actor Operator
+boundary "Returns screen" as UI
+control "Returns API" as API
+control "services.returns" as svc
+control "return_lines" as rules
+entity "Return and account\nrepositories" as repo
+database "SQLAlchemy / SQLite" as db
+Operator -> UI : Choose original sale or purchase
+UI -> API : GET /api/returns/{kind}/{id}
+API -> API : Check permissions for kind
+API -> svc : detail
+svc -> repo : Load invoice, earlier credits and transfers
+repo -> db : Scoped invoice and ordered lines
+svc -> rules : describe_lines
+svc --> API : Remaining quantities and voucher history
+API --> UI : 200
+loop Preview, then confirm with expected amounts and request ID
+  UI -> API : POST /api/returns/{kind}/{id}/{action}
+  API -> svc : process
+  svc -> repo : Load invoice, lock for post only
+  opt Posting
+    repo -> db : Serialize invoice writers, read retry reference
+    break Matching retry or conflict
+      svc --> API : Existing voucher or conflict
+      API --> UI : 200 or 409
+    end
+  end
+  svc -> repo : Read lines, matching products and earlier returns
+  svc -> rules : calculate quantities, allocation and recoverable costs
+  alt Preview
+    svc --> API : Total, net and any cash refund
+    API --> UI : Review amounts
+  else Stale or invalid
+    svc --> API : DomainError
+    API --> UI : No commit
+  else Valid post
+    svc -> db : Flush voucher and eligible inventory changes
+    opt Customer credit
+      svc -> repo : Post excess refund after reducing debt
+    end
+    svc -> db : Add lines and any supplier entry, commit once
+    svc --> API : Saved voucher
+    API --> UI : 200 · print or reprint
+  end
+end
+@enduml

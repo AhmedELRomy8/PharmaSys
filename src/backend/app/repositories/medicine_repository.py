@@ -141,7 +141,7 @@ class SQLAlchemyMedicineRepository:
         return await self._commit(medicine)
 
     async def _commit(self, medicine: Medicine) -> Medicine:
-        from app.services.composition import composition_key
+        from app.core.composition import composition_key
         medicine.composition = composition_key(medicine.generic_name)
         try:
             await self.session.commit()

@@ -1,15 +1,13 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models import Medicine
 
 from app.api.dependencies import StockEditor
-from app.core.errors import DomainError
 from app.db import get_session
 from app.repositories.medicine_repository import SQLAlchemyMedicineRepository
 from app.schemas import MedicineCreate, MedicineRead, MedicineUpdate
+from app.services import catalog_queries
 from app.services.medicine_service import MedicineService
 
 router = APIRouter(prefix="/medicines", tags=["Medicine catalog"])
@@ -32,9 +30,7 @@ async def update_medicine(
     user: StockEditor,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> MedicineRead:
-    await session.execute(update(Medicine).where(Medicine.id == medicine_id, Medicine.pharmacy_id == user.pharmacy_id).values(id=Medicine.id))
-    medicine = await MedicineService(SQLAlchemyMedicineRepository(session)).update(user, medicine_id, request)
-    return MedicineRead.model_validate(medicine)
+    return await catalog_queries.update_medicine(medicine_id, request, user, session)
 
 
 @router.delete("/{medicine_id}", status_code=204)
@@ -53,14 +49,4 @@ async def reactivate_medicine(
     user: StockEditor,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> MedicineRead:
-    item = await session.scalar(
-        update(Medicine).where(
-            Medicine.id == medicine_id, Medicine.pharmacy_id == user.pharmacy_id,
-            Medicine.is_active.is_(False),
-        ).values(is_active=True).returning(Medicine)
-    )
-    if item is None:
-        raise DomainError(404, "Medicine was not found in this pharmacy.")
-    result = MedicineRead.model_validate(item)
-    await session.commit()
-    return result
+    return await catalog_queries.reactivate_medicine(medicine_id, user, session)

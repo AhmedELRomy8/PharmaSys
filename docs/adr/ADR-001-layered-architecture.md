@@ -6,6 +6,23 @@
 
 ---
 
+## Current implementation
+
+[ADR-003](ADR-003-workflow-boundaries.md) describes the completed migration of operational endpoints to service workflows and repository queries. The original proposal and earlier implementation review below remain as course evidence.
+
+## Implementation review · v0.2.0 · 15 December 2026
+
+The four tiers describe the intended separation of responsibilities. [Sign-in](../../src/backend/app/services/auth_service.py) and [checkout](../../src/backend/app/services/sale_service.py) use service and repository interfaces. The [sale repository](../../src/backend/app/repositories/sale_repository.py) commits stock and invoice changes together.
+
+Some FastAPI handlers also coordinate SQLAlchemy queries and transactions directly. Examples include [purchases](../../src/backend/app/api/operations.py), [stocktakes](../../src/backend/app/api/stocktakes.py), [returns](../../src/backend/app/api/returns.py) and the customer retry check in [sales](../../src/backend/app/api/sales.py). The React client reaches business data through HTTP. Desktop-only functions use an Electron bridge.
+
+The current deployment is a single workstation or a local network with one main computer. Pharmacy identifiers scope records. Hosted tenant administration remains outside this release.
+
+[Current component diagram](../diagrams/exports/component-architecture.png) · [Deployment diagram](../diagrams/exports/deployment.png) · [Walkthrough](../APP-WALKTHROUGH.md)
+
+<details>
+<summary>Original decision, rationale and trade-offs · 30 October 2026</summary>
+
 ## 1. Context
 
 PharmaSys is a multi-tenant pharmacy management platform serving the Damanhour University Hospital Pharmacy. The core business involves mission-critical transactions: barcode point-of-sale scanning, atomic stock decrements, expiry date enforcement, shift drawer balancing, and regulatory financial audits.
@@ -65,3 +82,5 @@ Persistence Layer (SQLAlchemy ORM + Database / Hardware Drivers)
 ### Negative & Trade-offs (Accepted Costs):
 * **Boilerplate Overhead:** Requires creating explicit DTOs, interface protocols, and mapper functions across layers for even simple CRUD operations.
 * **File Proliferation:** More files per feature (Router + Service + Repository + Model + Schema), requiring strict naming conventions and directory organization.
+
+</details>

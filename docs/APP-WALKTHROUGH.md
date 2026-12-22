@@ -1,193 +1,114 @@
 # PharmaSys application walkthrough
 
-This guide follows the running application from a user's action to the data store. Each team member owns a vertical slice, and all three should be able to explain the full request path.
+[Run locally](../README.md#run-from-source) · [Operational guide](../README.md#a-day-in-the-pharmacy) · [HTTP API](api.md) · [Diagram gallery](diagrams/README.md) · [Data dictionary](diagrams/database.md#data-dictionary)
+
+Start with one package. Record how it entered the pharmacy, follow it to the counter, sell one unit, then check the invoice, physical balance and cash movement. This guide links each step to the files that implement it.
 
 ## Start a development session
 
-[Run the API and web interface from source](../README.md#run-from-source). The Windows installer has a separate first-run flow that creates the workstation administrator.
+Follow the [two-terminal setup](../README.md#run-from-source). The API starts in `src/backend` and uses `./pharmasys.db` by default. [Application startup](../src/backend/app/main.py) initializes the database and checks whether to seed it. Changing the working directory can change which relative database file you see.
 
 ### Development demo accounts
 
-| Role | Username | Password |
-|---|---|---|
-| Admin | admin | Pharmacy123! |
-| Staff | cashier | Pharmacy123! |
+| Account | Username | Password | Default starting access |
+| --- | --- | --- | --- |
+| Administrator | `admin` | `Pharmacy123!` | All permissions |
+| Staff | `cashier` | `Pharmacy123!` | POS, inventory lookup, own shifts, settings |
 
-These credentials and the default signing key are for local development only. Replace them before deploying the application.
+These accounts come from the [development seed](../src/backend/app/seed.py). Use an isolated test database. A packaged workstation disables this seed and creates its own first administrator. For a repeatable test with no real records, follow [Try a sale](../README.md#try-a-sale).
 
-## Sign-in request, end to end
+### Configuration boundaries
 
-1. **LoginPage.tsx** collects the username and password and calls **login()** in **src/frontend/src/api.ts**.
-2. The API client sends JSON to **POST /api/auth/login**.
-3. **src/backend/app/api/auth.py** validates the request with **LoginRequest** and hands it to **AuthService**.
-4. **AuthService** asks **SQLAlchemyUserRepository** for the account. It checks the submitted password against the stored bcrypt hash and rejects incorrect or deactivated accounts.
-5. On success, the service issues a signed, expiring JWT. The API returns the token and the user's role.
-6. The window keeps the token in session storage until it closes. Later API calls add it as a Bearer token.
-7. **get_current_user** verifies the token, reloads the account, and lets protected routes apply their role rule.
+[Backend settings](../src/backend/app/core/config.py) read environment variables prefixed with `PHARMASYS_` and an optional local `.env`. Keep secrets and pharmacy records outside version control.
 
-The layers have distinct jobs:
+| Setting suffix | Development default | Desktop host behavior |
+| --- | --- | --- |
+| `DATABASE_URL` | SQLite in the working directory | `pharmasys.db` in the desktop data directory |
+| `SEED_DEMO_DATA` | true | false |
+| `PRELOAD_INVENTORY` | false | true, with [revision tracking](../src/backend/app/repositories/opening_catalog.py) |
+| `ALLOW_INITIAL_ADMIN_SETUP` | false | true for an empty installation |
+| `ALLOW_LOCAL_BACKUP` | false | true, with administrator and database restrictions |
+| `SECRET_KEY` | Development value | Supplied by the desktop process |
+| `CORS_ORIGINS` | Local Vite origins on port 5173 | Application origin |
 
-| Layer | Example | Job |
-|---|---|---|
-| Presentation | LoginPage.tsx | Collect input and show progress or errors |
-| HTTP/API | src/backend/app/api/auth.py | Validate the request and shape the response |
-| Service | src/backend/app/services/auth_service.py | Apply sign-in and account-status rules |
-| Repository | src/backend/app/repositories/user_repository.py | Read the account from SQLAlchemy |
-| Persistence | src/backend/app/models.py, src/backend/app/db.py | Describe the table and open database sessions |
+By default [api.ts](../src/frontend/src/api.ts) sends browser requests to `http://127.0.0.1:8000/api`. A local Vite override, `VITE_API_URL`, must include the `/api` prefix. If the web origin changes, include it in `PHARMASYS_CORS_ORIGINS` on the backend. Restart the affected development server after a configuration change. Electron provides its own API URL.
 
-In the sign-in flow, the router calls the authentication service and the service uses the user repository. Other modules, including purchasing and returns, coordinate their database transactions in their API handlers.
+## Sign-in and team access
 
-## Questions to use in a team walkthrough
+1. [App.tsx](../src/frontend/src/App.tsx) selects setup, login or the workspace. [LoginPage](../src/frontend/src/components/LoginPage.tsx) submits credentials through the [API client](../src/frontend/src/api.ts).
+2. The [auth router](../src/backend/app/api/auth.py) delegates to [AuthService](../src/backend/app/services/auth_service.py). The service looks up the user, verifies bcrypt and checks activation. Unknown credentials produce 401. An inactive account with the correct password receives 403.
+3. The client keeps the returned token in session storage. [Security helpers](../src/backend/app/core/security.py) sign and verify the expiring token. [Dependencies](../src/backend/app/api/dependencies.py) reload the user for protected requests. Account changes therefore affect the next server check.
+4. At sign-in, [LoginShiftPrompt](../src/frontend/src/components/LoginShiftPrompt.tsx) checks for an existing shift when the account has shift access. With no active shift, the user can start now or defer. The client opens the POS if granted, then falls back to the first permitted screen or an empty-access message. Nine screen permissions and three action permissions are listed in [access.py](../src/backend/app/core/access.py).
+5. [StaffPage](../src/frontend/src/pages/StaffPage.tsx) lets authorized operators view the team. Editing needs administrator status plus staff access. [StaffService](../src/backend/app/services/staff_service.py) checks unique usernames, protects the signed-in administrator and validates dependent permissions. Inventory management requires inventory. Each return grant requires its parent invoice screen.
 
-- What happens if the password is wrong? Which layer chooses the HTTP status?
-- Why is the database storing a bcrypt hash instead of the original password?
-- Which code verifies the token on a later request?
-- Where would an admin-only rule be enforced, and why must it be enforced by the API as well as the UI?
+## Products, counts and purchasing
 
-All three members should trace this flow in the code, explain the answer in their own words, then change one small behavior and explain how they checked it.
+| Step | Interface | Server behavior |
+| --- | --- | --- |
+| Identify a package | [Inventory](../src/frontend/src/pages/InventoryPage.tsx) | [Lookup](../src/backend/app/api/workstation.py) helps prefill details. Check the actual pack. The [medicine service](../src/backend/app/services/medicine_service.py) generates a PS code for a blank barcode. A duplicate in the same pharmacy is rejected. |
+| Record opening stock | [Stocktake](../src/frontend/src/pages/StocktakePage.tsx) | [Counts](../src/backend/app/api/stocktakes.py) compare the expected balance with current stock and record before and after values. An opening count creates no supplier debt. |
+| Suggest an order | [Purchasing](../src/frontend/src/pages/PurchasingPage.tsx) | [Operations](../src/backend/app/api/operations.py) subtracts valid whole packs at the counter and in reserve from the minimum. A positive shortfall becomes a draft. Loose units do not make a whole pack. |
+| Receive goods | Purchasing | Select supplier and warehouse, then enter reference, expiry month, retail price, pharmacy price or discount, VAT and payment. The saved purchase creates lots and a supplier ledger entry. A repeated supplier reference is rejected. |
+| Replenish the counter | Purchasing | Transfer available, unexpired whole packs from a lot. While the counter holds stock, a different expiry stays in reserve. The transfer records the operator and adjusts both balances. |
+| Reconcile the supplier | Purchasing | A purchase of EGP 1,000 with EGP 600 paid adds EGP 400 to the balance. A later payment of EGP 150 leaves EGP 250 owed. A supplier credit allows collection in the opposite direction. |
 
-## Staff accounts, end to end
+An edited draft can be exported to CSV or copied into an invoice editor. Neither action receives stock. To demonstrate the distinction, compare the lot balance before copying and after confirming the invoice.
 
-1. An admin opens **Staff** and requests **GET /api/staff**. The route checks team-screen access and scopes results to the signed-in pharmacy. Changing accounts requires an administrator with team-management access.
-2. **Add team member** collects a username, display name, and initial password of at least eight characters. **POST /api/staff** validates the input and stores only a bcrypt password hash.
-3. **PATCH /api/staff/{id}** updates the selected account. Passwords can be reset without reading the old password, and a member can be deactivated without deleting past sale records.
-4. The service rejects changes outside the admin's pharmacy, duplicate usernames, and deactivating or demoting the final active administrator.
-5. `get_current_user` checks `is_active` on each request, so deactivated accounts lose access immediately even if a browser still has an unexpired token.
+For labels, choose the correct lot or counter expiry and preview Code 128 on the selected paper. The [printing utility](../src/frontend/src/printing.ts) and the desktop printer selection handle output. Test the physical dimensions and scan the printed result on the target device.
 
-### Staff account walkthrough questions
+## Checkout and retry
 
-- Why does the API enforce the admin role when the staff navigation does not show this page?
-- How can an account password be changed without exposing its current password?
-- What happens to a deactivated account's existing token on its next request?
-- Why does the service prevent the last active administrator from being deactivated?
+[Checkout sequence](diagrams/exports/sequence-sale.png) · [Invoice lifecycle](diagrams/exports/state-sale.png) · [Sale tables](diagrams/database.md#sales-and-customer-credit)
 
-## Staff shifts and drawer reconciliation
+1. [PointOfSalePage](../src/frontend/src/pages/PointOfSalePage.tsx) accepts a search or scan. [Catalog routes](../src/backend/app/api/catalog.py) scope results to the pharmacy. A keyboard scanner submits the barcode like typed input. Choose a selling unit if several are enabled.
+2. [Unit conversion](../src/backend/app/core/package_units.py) expresses stock in the smallest available unit. With two strips of ten pieces per pack, two complete packs and three loose pieces represent 43 pieces. Selling one strip and two pieces consumes 12, leaving one pack and 11 loose pieces.
+3. Payment stays in the sale panel. F10 submits the invoice. The [sale service](../src/backend/app/services/sale_service.py) aggregates demand across units of the same product, checks availability and expiry against the pharmacy day, and verifies expected prices and factors when provided. An administrator can subtract a fixed amount before tax. Monetary values are rounded to two decimals.
+4. Cash requires enough money received. The API can represent card payments. The current till offers cash or an account balance. Delivery requires full payment. Customer credit requires a selected account and an initial payment below the total. A sale of EGP 100 with EGP 30 paid creates EGP 70 due.
+5. The [payment hook](../src/frontend/src/pos/usePayment.ts) associates each checkout attempt with a UUID and keeps it for an unchanged retry. The [checkout workflow](../src/backend/app/services/checkout_service.py) checks the stored request hash, pharmacy and cashier on a retry. A matching key and request return the saved invoice. Reusing the key for a different request causes a conflict.
+6. [SaleRepository](../src/backend/app/repositories/sale_repository.py) checks the latest balances, package configuration and prices again. It updates whole and loose quantities, saves the invoice and line snapshots, assigns the final invoice number and records any initial credit payment in one transaction. If validation fails before commit, the changes roll back together.
+7. The [receipt component](../src/frontend/src/components/ThermalReceipt.tsx) uses the saved result. A printer failure leaves the invoice intact. Reprint the saved receipt. If an unkeyed checkout lost its response, look for the invoice before attempting another sale.
 
-1. A staff member opens **My shift** and records the cash float in the drawer. `POST /api/shifts/start` creates an attendance record for that signed-in user and pharmacy.
-2. The shift screen shows cash sales and the expected drawer amount. The expected amount is the opening cash plus cash sale totals during the shift; card transactions do not add to the drawer.
-3. When work ends, the staff member counts the drawer and submits `POST /api/shifts/{id}/end`. The API records the end time and counted cash, then calculates the difference from the expected amount.
-4. Admins can review the latest 100 staff shift records and their cash differences. Staff can read and close only their own shift, and all queries are scoped to the current pharmacy.
-5. A database partial unique index and a service check prevent a team member from opening a second shift before ending the first one.
+## Customer accounts and returns
 
-### Shift walkthrough questions
+[Customer workflows](../src/backend/app/services/customers.py) support opening balances, list outstanding invoices and apply collections to one invoice at a time. Collecting EGP 20 against the EGP 70 balance above leaves EGP 50. [Account cash](../src/backend/app/repositories/account_cash.py) links the movement to the operator and an open shift when applicable.
 
-- Why is the opening cash float included in expected drawer cash?
-- Why are card sales excluded from the drawer calculation?
-- Which layer checks that staff can close only their own shift?
-- How does the database protect against two simultaneous open shifts for one person?
+[ReturnsPage](../src/frontend/src/pages/ReturnsPage.tsx) starts from the original invoice. [Return processing](../src/backend/app/services/returns.py) checks the appropriate permission pair, subtracts earlier vouchers and previews the financial result. The operator confirms the expected values. A changed balance or excessive quantity requires review.
 
-## POS checkout, end to end
+- **Customer** · Separate the refunded quantity from the quantity physically restored. A credit return reduces outstanding debt first. Only the excess becomes a cash refund.
+- **Supplier** · Identify eligible quantities in the original lot and at the counter. Confirm how the value is settled. The supplier statement and stock movement reflect the return.
+- **Audit trail** · The voucher has its own ID, lines and request reference. The original invoice stays available. Use the same reference and payload for a retry.
 
-1. The POS search field receives either a typed query or a barcode scanner's keyboard input. Pressing Enter searches exact barcodes first, then presents name and generic-name matches.
-2. Before an item enters the cart, the interface blocks products that are expired or have no stock. The backend repeats those checks; browser state is never trusted to authorize a sale.
-3. The cart computes quantities, discount eligibility, configured tax, and the displayed total. The F2 shortcut opens payment review.
-4. The browser sends medicine IDs and quantities to **POST /api/sales**. It does not send a price to trust.
-5. **SaleService** reloads the current medicine prices, verifies expiry and stock, enforces admin-only discounts, calculates totals, and checks that cash covers the amount due.
-6. **SQLAlchemySaleRepository** conditionally decrements each stock row and inserts the invoice in one database transaction. If any update fails, it rolls the transaction back so no partial sale is saved.
-7. A successful response includes the invoice number and saved line-item prices. The browser displays the receipt and can open the system print dialog.
+## Shifts, safe and reports
 
-The demo catalog contains ordinary, low-stock, and expired records so the team can see the different states. For example, barcode **6229988776655** resolves to Cataflam; **6229012345678** is an expired demo item and must be rejected.
+[ShiftPage](../src/frontend/src/pages/ShiftPage.tsx) opens a drawer with a float. [Shift queries](../src/backend/app/repositories/shift_repository.py) match cash sales by pharmacy, cashier and shift interval. The [shift service](../src/backend/app/services/shift_service.py) calculates expected cash and variance.
 
-### POS walkthrough questions
+| Event | Expected drawer with EGP 20 opening |
+| --- | ---: |
+| One EGP 42 cash sale, EGP 50 tendered and EGP 8 returned | 62 |
+| An additional EGP 15 card sale | 62 |
+| A cash refund of EGP 5 on that shift | 57 |
+| Close with EGP 56 | 57 expected, variance −1 |
 
-- Why does the API accept a medicine ID and quantity instead of a unit price from the browser?
-- Which condition in the SQL update protects stock when two cashiers try to sell the last unit?
-- What does the rollback protect if one cart item succeeds but a later item is unavailable?
-- Why does the admin discount control disappear for a staff account, and where is the real permission check?
-- Which steps should the cashier be able to complete without moving a mouse?
+[Treasury](../src/frontend/src/pages/TreasuryPage.tsx) separates the safe, handovers and card movements. [Movement calculations](../src/backend/app/services/treasury.py) include outside-shift cash and signed account entries. A treasury operator can record cash in or out and review each closed shift once. Administrators with shifts access can inspect all shifts and worked hours.
 
-## Inventory management, end to end
+[Overview](../src/frontend/src/pages/DashboardPage.tsx) summarizes the pharmacy day. [Reports](../src/frontend/src/pages/ReportsPage.tsx) use [Cairo date boundaries](../src/backend/app/core/clock.py). The [report service](../src/backend/app/services/report_service.py) uses recorded costs and shows coverage where costs are missing. Editing the current cost leaves old invoice lines intact. Printed item sections and CSV serve different needs. Current stock reflects quantities now, even if the selected reporting period ends earlier.
 
-1. An admin opens **Inventory** and the page requests **GET /api/medicines**. The catalog router scopes the result to the signed-in user's pharmacy.
-2. Search and the **All medicines**, **Low stock**, and **Expiring soon** filters work over the returned catalog. Expired products remain visible with an explicit status, but they are excluded from sellable stock and the low-stock totals.
-3. **Add medicine** collects barcode, name, form, package, price, starting quantity, threshold, and expiry date.
-4. **POST /api/medicines** requires an admin token. **MedicineService** rejects an expiry date that is today or earlier and builds the record for the admin's pharmacy.
-5. **SQLAlchemyMedicineRepository** saves the record. The pharmacy/barcode uniqueness rule becomes a useful conflict response instead of a database traceback.
-6. The page reloads the catalog after a successful save, so the summary, filters, and table all show the same persisted record.
-7. **Edit** sends **PATCH /api/medicines/{id}**. The API validates changed fields and rejects an expiry date that is today or earlier.
-8. **Discontinue** sends **DELETE /api/medicines/{id}**, which sets `is_active` to false. Inactive medicines disappear from inventory search and checkout, while invoice line snapshots remain stored.
-9. The optional **Unit cost** is the purchase cost per package. When the medicine is sold, **SaleService** snapshots that value on each sale item, so a later catalog edit cannot rewrite the cost of an older invoice. Existing invoices with no recorded cost remain unknown and must not be treated as zero-cost sales.
+[Stock insights](../src/backend/app/services/stock_insights.py) compare recorded ingredients and estimate depletion from up to 56 completed days of counter withdrawals, adjusted for units and restocked returns. [Forecasting](../src/backend/app/services/demand.py) can report insufficient history. Ingredient matches require pharmacist review.
 
-Inventory supports a `/` keyboard shortcut to focus search and Escape to clear and leave the search field. Expiry comparisons use the same calendar-day rule as checkout: an item is expired starting on its expiry date.
+## Windows desktop and recovery
 
-### Inventory walkthrough questions
+- [Settings](../src/frontend/src/pages/SettingsPage.tsx) exposes language, appearance and printer choices. [Preferences](../src/frontend/src/preferences.ts) belong to the station. The [shared layout](../src/backend/app/api/receipts.py) belongs to the pharmacy. A receipt can use a different language from the interface.
+- [Station setup](../src/frontend/desktop/setup/StationSetup.cs) handles the device license and workstation choices. [Electron](../src/frontend/desktop/main.cjs) starts the [bundled backend](../src/backend/run_desktop.py) on loopback for standalone and main installations. The default desktop data folder is `%APPDATA%\PharmaSys`, overridable by `PHARMASYS_DATA_DIR`.
+- [Station linking](../src/frontend/desktop/station-link.cjs) gives a paired counter a local forwarding service. It connects over HTTPS to the main computer on port 47861. If that host is unavailable, restore connectivity to resume shared transactions.
+- [Backup scheduling](../src/frontend/desktop/setup/BackupSchedule.cs) and [backup handling](../src/frontend/desktop/setup/StationBackup.cs) run on the computer holding the database. [Drive transport](../src/backend/desktop_drive.py) handles upload and verification. Protect plain SQLite copies, encrypted backups and the separately stored recovery password.
+- Before replacing live data, test recovery on isolated data, verify the latest invoices and stock, close the application and preserve the current database. Follow the [recovery procedure](DEPLOYMENT.md#restore-a-copy) and [Windows build guide](../release/README.md).
 
-- Which dependency prevents a staff token from adding a medicine, and why is hiding the button alone insufficient?
-- How do catalog search and the checkout stock update prevent a discontinued medicine from being sold?
-- Why does discontinuation update `is_active` instead of deleting the row?
-- Where does the service reject a past or same-day expiry date?
-- How does the database enforce a unique barcode within one pharmacy?
-- Why do expired units stay visible in the table but not count as sellable stock?
-- Why does checkout keep a cost snapshot on the sale item instead of reading the medicine's current cost later?
+## Questions for a live demonstration
 
-### Barcode label printing, end to end
+1. Which check catches a pack change between a barcode scan and checkout? Which method rolls back the earlier lines?
+2. Why can a receipt be reprinted after a paper jam? When can a checkout request be repeated safely?
+3. Why does an order draft leave inventory untouched? Where does the product first become sellable?
+4. How does a refund affect debt, cash and physical stock differently?
+5. Why might the cashier see inventory and still receive 403 for an edit? What changes if an administrator removes a permission while that user is signed in?
 
-1. An admin can leave the barcode blank when adding a medicine. **MedicineService** assigns a random pharmacy-internal value with a `PS` prefix and persists it under the same pharmacy/barcode uniqueness constraint as a supplied barcode.
-2. Staff can open the read-only inventory view. The staff view exposes catalog search and label printing, while add, edit, and discontinue actions remain admin-only.
-3. Choosing **Label** renders the saved barcode as Code 128 with **JsBarcode**, shows a preview, and lets staff choose up to 24 copies.
-4. **Print** uses the paper size from Settings. A4 fits 24 labels in 3 columns × 8 rows, each 64 × 34 mm. Roll printers use one label per page. Desktop jobs go to the selected system printer or open the print dialog when no queue is selected.
-5. Scanning the printed value in the POS follows the existing exact-barcode lookup path because the internal value is stored in the medicine catalog.
-
-### Barcode label walkthrough questions
-
-- Which layer assigns an internal barcode, and why is it persisted before printing?
-- Which staff actions remain unavailable in the inventory view, and where does the API enforce admin permissions?
-- Why does the label use Code 128, and how does the scanner's keyboard input resolve the printed value?
-- What printer scaling option should be selected to align labels on the documented sheet layout?
-
-## Admin dashboard, end to end
-
-1. The **Overview** page requests **GET /api/dashboard/summary** and the current medicine catalog. It refreshes automatically once a minute and can be refreshed manually.
-2. The dashboard router requires the admin role before it calls **DashboardService**.
-3. The service asks **SQLAlchemyDashboardRepository** for sellable unit, low-stock, and upcoming-expiry counts. It asks **SQLAlchemySaleRepository** for today's revenue, order count, and latest invoices. The day starts and ends at Africa/Cairo midnight, converted to UTC for invoice queries.
-4. The repository performs the counts and sums in SQLite. The API returns one typed **DashboardSummary**, then the page renders metric cards, recent sales, and links to inventory follow-up.
-5. “Expiring soon” means after today and within 90 days. Expired products do not increase sellable-stock or low-stock figures. Empty loading and failed-request states stay distinct from a real zero-sales result.
-
-### Dashboard walkthrough questions
-
-- Which numbers come from a database aggregate, and which list is calculated from the catalog in the browser?
-- How does the date range in **totals_for_day** avoid including tomorrow's sales?
-- Why are dashboard and inventory routes restricted to admins even if staff cannot see those navigation items?
-- What would change if the dashboard needed a date range instead of “today”?
-
-## Windows desktop installer
-
-The desktop package runs the same React interface inside Electron and starts a local FastAPI process from a bundled PyInstaller executable. Each launch selects an unused loopback port, waits for `/api/health`, then opens the secure `app://pharmasys` origin. The backend binds only to `127.0.0.1`.
-
-### Install or build the Windows app
-
-[Download the latest Windows release](https://github.com/AhmedELRomy8/PharmaSys/releases/latest). To build it from this checkout, follow the [Windows build and verification guide](../release/README.md).
-
-Select the signed license for the displayed device and choose the backup destination, frequency and retention. Setup installs under Program Files by default. On first launch, create the initial administrator. Pharmacy data and the local session secret live in `%APPDATA%\PharmaSys` and survive uninstall. The publisher keeps the signing key on a separate computer. [Activation and backup guide](ACTIVATION-AND-BACKUPS-AR.md)
-
-The installer is currently unsigned, so Windows may show its normal publisher verification prompt. The desktop build stores data locally and supports local checkout; automatic synchronization with a cloud service and production database migrations are separate unfinished requirements.
-
-### Desktop walkthrough questions
-
-- Why does the app choose a free loopback port instead of assuming port 8000 is unused?
-- Which files remain after uninstall, and where would a backup/restore flow fit?
-- Why does the desktop install use an initial-admin setup screen instead of the development demo accounts?
-- Which renderer settings keep application JavaScript from accessing Node.js directly?
-
-## Team learning sequence
-
-- **Ahmed:** trace sign-in through the password hash, JWT, `get_current_user`, and role dependencies. Explain the boundary between frontend navigation and backend authorization.
-- **Ali:** trace barcode search through `CatalogService`, then a sale through `SaleService` and the atomic stock update. Explain rollback and the race-safe stock condition.
-- **Abdelrahman:** trace admin medicine creation and the dashboard aggregate queries. Explain the barcode uniqueness constraint and the expiry-day rule.
-
-After each walkthrough, each member should switch to another member's slice, identify the route, service, repository, UI component, and a test, then make a small reviewed change. AI helped with implementation; the team should be able to explain, test, and refactor each layer before evaluation.
-
-## Sales reports, end to end
-
-1. An admin opens **Sales reports**, selects the first and last pharmacy-local dates, and applies the range. The API rejects future dates, reversed ranges, ranges longer than one year, and non-admin users.
-2. **GET /api/reports/sales** streams the matching invoices for the signed-in admin's pharmacy. Date boundaries are converted from Africa/Cairo to UTC so invoices near midnight land on the correct pharmacy day.
-3. The service groups collected invoice totals and cash/card payments by local day, then rolls the same values into Monday-to-Sunday weeks. The report page shows daily revenue, weekly summaries, and a CSV export.
-4. Gross profit uses the unit-cost snapshot saved on each sold line, not today's inventory cost. An invoice counts toward profit only when every line has a recorded cost; uncosted invoices remain visible in revenue and are shown in the coverage count.
-5. The additive startup migration adds nullable cost columns for older SQLite databases. Existing medicines and historical sale lines keep an unknown cost until a cost is entered or new sales are recorded.
-
-### Sales report walkthrough questions
-
-- Why is the sale-line cost copied at checkout instead of reading the medicine's current cost later?
-- How does the API keep one pharmacy's sales out of another pharmacy's report?
-- Why can an invoice contribute to revenue while being excluded from gross profit?
-- What happens to a sale recorded just before local midnight in Cairo?
+Use the [team practice guide](team/ORAL-PRACTICE.md) and [verification record](FINAL-REPORT.md#verification-and-open-work) to rehearse with synthetic data.

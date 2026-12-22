@@ -1,40 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Check, ChevronDown, Phone, Store, Truck, UserRound } from "lucide-react";
-import { createSale } from "../api";
 import { englishDigits } from "../digits";
 import { formatCurrency } from "../format";
 import { t } from "../i18n";
-import { checkoutPayment, paymentTotals, saleLines, type CartLine } from "../posCart";
 import { bi } from "../preferences";
-import type { Sale, User } from "../types";
-import type { Customer } from "./CustomerAccounts";
 import { SaleCustomerPicker } from "./SaleCustomerPicker";
+import { usePayment, type PaymentProps } from "../pos/usePayment";
 
-interface Props {
-  cart: CartLine[];
-  customer: Customer | null;
-  setCustomer: (customer: Customer | null) => void;
-  focusScanner: () => void;
-  user: User;
-  taxRate: number | null;
-  blocked: boolean;
-  busy: boolean;
-  setBusy: (value: boolean) => void;
-  onComplete: (sale: Sale) => void;
-}
-
-export function PaymentPanel({
-  cart,
-  customer,
-  setCustomer,
-  focusScanner,
-  user,
-  taxRate,
-  blocked,
-  busy,
-  setBusy,
-  onComplete,
-}: Props) {
+export function PaymentPanel(props: PaymentProps) {
+  const { customer, setCustomer, user, busy, taxRate, focusScanner } = props;
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerWasOpen = useRef(false);
   const [contact, setContact] = useState(false);
@@ -45,102 +19,15 @@ export function PaymentPanel({
   const [fee, setFee] = useState("");
   const [discount, setDiscount] = useState("");
   const [paid, setPaid] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const form = useRef<HTMLFormElement>(null);
-  const attempt = useRef({ key: "", signature: "" });
-  const posting = useRef(false);
   // Wait until the modal has closed and released focus, including async Enter selection.
   useEffect(() => {
     if (pickerWasOpen.current && !pickerOpen) focusScanner();
     pickerWasOpen.current = pickerOpen;
   }, [pickerOpen, focusScanner]);
-
-  const discountAmount = user.role === "ADMIN" ? Number(discount) : 0;
-  const deliveryFee = delivery ? Number(fee) : 0;
-  const { subtotal, taxAmount, amountDue } = paymentTotals(
-    cart,
-    discountAmount,
-    taxRate ?? 0,
-    Math.max(0, deliveryFee),
-  );
-  const { canCharge, defaultPaid, received, difference, onAccount } = checkoutPayment(
-    amountDue,
-    paid,
-    !!customer,
-    delivery,
-  );
-  const method = onAccount ? "CREDIT" : "CASH";
-  const enabled = !blocked && !busy && !!cart.length && taxRate !== null && !pickerOpen;
-  const invalid = cart.some((line) => line.saleUnit === "cash" && line.salePrice <= 0)
-    ? bi("Enter a valid price for كاش مني.", "اكتب سعر صحيح لكاش مني، زي 12.50.")
-    : discountAmount > subtotal || discountAmount < 0
-      ? bi("Check the discount.", "راجع قيمة الخصم.")
-      : delivery && deliveryFee < 0
-        ? bi("Check the delivery fee.", "راجع رسوم التوصيل.")
-        : difference < 0 && !onAccount
-          ? bi("Cash received is below the total.", "المستلم أقل من المطلوب.")
-          : "";
-  useEffect(() => {
-    function shortcut(event: KeyboardEvent) {
-      if (event.key !== "F10" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      event.preventDefault();
-      if (
-        enabled &&
-        !event.repeat &&
-        !event.isComposing &&
-        !document.querySelector("dialog[open],.modal-backdrop")
-      ) {
-        form.current?.requestSubmit();
-      }
-    }
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, [enabled]);
-
-  async function completeSale(event: FormEvent) {
-    event.preventDefault();
-    if (!enabled || posting.current || invalid) return;
-    if (delivery && (!address.trim() || phone.replace(/\D/g, "").length < 7)) {
-      setError(t("Enter a delivery address and a valid phone number."));
-      return;
-    }
-    posting.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      const lines = saleLines(cart);
-      const shipment = delivery ? { address: address.trim(), fee: deliveryFee } : undefined;
-      const contactPhone = !delivery && customer ? customer.phone : phone.trim();
-      const signature = JSON.stringify([
-        lines,
-        method,
-        received,
-        discountAmount,
-        customer?.id,
-        name,
-        contactPhone,
-        shipment,
-      ]);
-      if (attempt.current.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
-      const sale = await createSale(
-        lines,
-        method,
-        received,
-        discountAmount,
-        name.trim(),
-        contactPhone,
-        customer?.id,
-        attempt.current.key,
-        shipment,
-      );
-      onComplete(sale);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Sale could not be completed."));
-    } finally {
-      posting.current = false;
-      setBusy(false);
-    }
-  }
+  const {
+    form, completeSale, enabled, error, setError, invalid,
+    subtotal, taxAmount, amountDue, canCharge, defaultPaid, received, difference, onAccount,
+  } = usePayment(props, { pickerOpen, name, phone, delivery, address, fee, discount, paid });
 
   return (
     <>

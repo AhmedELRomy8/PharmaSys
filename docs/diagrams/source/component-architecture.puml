@@ -1,125 +1,80 @@
 @startuml
-skinparam componentStyle uml2
-skinparam handwritten false
-skinparam monochrome false
+skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName Arial
-skinparam roundcorner 8
+skinparam defaultFontSize 14
+skinparam defaultFontColor #173248
+skinparam titleFontSize 20
+skinparam titleFontColor #12374D
+skinparam arrowColor #3B6175
+skinparam arrowFontColor #234860
+skinparam arrowFontSize 13
+skinparam roundcorner 12
+skinparam dpi 128
+skinparam padding 4
+skinparam packageStyle rectangle
+skinparam packageBorderColor #AAC1CC
+skinparam packageBackgroundColor #F7FAFC
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F1F9FC
+skinparam classBorderColor #376981
+skinparam classHeaderBackgroundColor #D6EEF0
+skinparam componentBackgroundColor #E4F4F2
+skinparam componentBorderColor #307573
+skinparam usecaseBackgroundColor #EAF4F9
+skinparam usecaseBorderColor #4B8098
+skinparam stateBackgroundColor #EAF4F9
+skinparam stateBorderColor #4B8098
+skinparam activityBackgroundColor #EBF7F5
+skinparam activityBorderColor #307573
+skinparam participantBackgroundColor #E4F4F2
+skinparam participantBorderColor #307573
+skinparam sequenceLifeLineBorderColor #779DAB
+skinparam sequenceGroupBodyBackgroundColor #FFFFFF
+skinparam sequenceGroupBackgroundColor #D9EBF3
+skinparam noteBackgroundColor #FFF5DC
+skinparam noteBorderColor #DCB760
+title PharmaSys   /   Application components
 
-skinparam package {
-    BackgroundColor #F8F9F9
-    BorderColor #2C3E50
-    FontColor #2C3E50
-    FontSize 13
+skinparam componentStyle rectangle
+skinparam nodesep 28
+skinparam ranksep 42
+package "Client" {
+  [React / TypeScript\nPages, components and POS hooks] as ui
+  [API client\nBearer session] as http
+  [Print document] as printing
+  ui --> http
+  ui --> printing
 }
-
-skinparam component {
-    BackgroundColor #EBF5FB
-    BorderColor #2980B9
-    FontColor #1B4F72
-    FontSize 11
+package "Desktop only" {
+  [Electron main / preload\nStation and printer controls] as shell
+  [Windows print queues] as printer
+  [StationSetup.exe\nActivation and backup] as helper
+  shell --> printer
+  shell --> helper
 }
-
-skinparam interface {
-    BackgroundColor #FCF3CF
-    BorderColor #D68910
+package "One FastAPI process" {
+  [Routers and permissions\napi/dependencies.py] as api
+  [Services\nCheckout, purchasing, returns,\nstocktakes, accounts, reports] as svc
+  [Repositories\nQueries and write locks] as repo
+  [SQLAlchemy session\nORM models and migrations] as db
+  [Domain values\nPack units and composition] as rules
+  api --> svc
+  svc --> repo
+  repo --> db
+  svc ..> rules
+  repo ..> rules
 }
-
-title Architecture Diagram: 4-Tier Layered Architecture for PharmaSys
-
-package "Client & Devices Tier" {
-    [React SPA Web App\n(Vite + TypeScript + Tailwind)] as WebUI
-    [Desktop Wrapper\n(Electron / Windows Shell)] as DesktopUI
-    [Barcode Scanner\n(USB HID / Keyboard emulation)] as ScannerHW
-    [Thermal Receipt Printer\n(ESC/POS 80mm)] as PrinterHW
-}
-
-package "Presentation Layer (FastAPI Routers)" #EBF5FB {
-    [AuthRouter] as AuthCtrl
-    [SalesRouter\n(Default Screen Endpoint)] as SalesCtrl
-    [MedicineRouter] as MedCtrl
-    [ReportsRouter] as ReportCtrl
-    [ShiftRouter] as ShiftCtrl
-}
-
-package "Service Layer (Business Logic)" #FCF3CF {
-    interface "IAuthService" as IAuthSvc
-    interface "ISaleService" as ISaleSvc
-    interface "IInventoryService" as IInvSvc
-    interface "IReportingService" as IRepSvc
-    
-    [AuthService] as AuthSvc
-    [SaleService] as SaleSvc
-    [InventoryService] as InvSvc
-    [ReportingService] as RepSvc
-    
-    IAuthSvc <|.. AuthSvc
-    ISaleSvc <|.. SaleSvc
-    IInvSvc <|.. InvSvc
-    IRepSvc <|.. RepSvc
-}
-
-package "Repository Layer (Data Access & Abstractions)" #D5F5E3 {
-    interface "IUserRepository" as IUserRepo
-    interface "ISaleRepository" as ISaleRepo
-    interface "IMedicineRepository" as IMedRepo
-    interface "IShiftRepository" as IShiftRepo
-    
-    [UserRepository] as UserRepo
-    [SaleRepository] as SaleRepo
-    [MedicineRepository] as MedRepo
-    [ShiftRepository] as ShiftRepo
-    
-    IUserRepo <|.. UserRepo
-    ISaleRepo <|.. SaleRepo
-    IMedRepo <|.. MedRepo
-    IShiftRepo <|.. ShiftRepo
-}
-
-package "Persistence & Infrastructure Layer" #FADBD8 {
-    [SQLAlchemy ORM 2.0 Engine] as ORMEngine
-    database "SQLite / PostgreSQL\n(Hospital Pharmacy DB)" as Database
-    [Hardware Integration Service\n(WebHID / Serial COM)] as HWService
-}
-
-' Downward dependency flows
-WebUI --> AuthCtrl : HTTP / JSON
-WebUI --> SalesCtrl : HTTP / JSON
-WebUI --> MedCtrl : HTTP / JSON
-WebUI --> ReportCtrl : HTTP / JSON
-WebUI --> ShiftCtrl : HTTP / JSON
-DesktopUI ..> WebUI : embeds
-
-ScannerHW --> WebUI : Keyboard buffer / HID
-PrinterHW <-- HWService : ESC/POS commands
-
-AuthCtrl --> IAuthSvc
-SalesCtrl --> ISaleSvc
-MedCtrl --> IInvSvc
-ReportCtrl --> IRepSvc
-ShiftCtrl --> ISaleSvc
-
-AuthSvc --> IUserRepo
-SaleSvc --> ISaleRepo
-SaleSvc --> IMedRepo
-SaleSvc --> IShiftRepo
-SaleSvc --> HWService : trigger print
-InvSvc --> IMedRepo
-RepSvc --> ISaleRepo
-RepSvc --> IMedRepo
-
-UserRepo --> ORMEngine
-SaleRepo --> ORMEngine
-MedRepo --> ORMEngine
-ShiftRepo --> ORMEngine
-
-ORMEngine --> Database : SQL queries & transactions
-
-note right of "Service Layer (Business Logic)"
-  **Layering Rule Enforced:**
-  Dependencies point strictly downwards.
-  Routers never access Repositories or DB directly.
-  Services are unit-testable using Mock Repositories.
+database "SQLite\npharmasys.db" as sqlite
+[Bundled backend helper modes\nSnapshot, Drive, certificate] as tools
+http --> api : /api · local or paired
+printing --> shell : Desktop IPC
+printing --> [Browser print] : Web
+helper --> tools : Run snapshot or upload
+db --> sqlite
+tools ..> sqlite : SQLite backup
+note bottom of svc
+  One session per request. Services coordinate postings.
+  create_atomic owns the sale commit and rollback.
 end note
-
 @enduml
