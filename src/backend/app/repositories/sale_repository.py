@@ -11,7 +11,7 @@ from app.core.errors import DomainError
 from app.core.clock import pharmacy_day_bounds_utc
 from app.models import Medicine, Sale
 from app.operations_models import Customer, InvoiceReturn
-from app.services.account_cash import post_account_cash
+from app.repositories.account_cash import post_account_cash
 from app.services.package_units import available_pieces, pack_size, price_for, sale_unit
 
 

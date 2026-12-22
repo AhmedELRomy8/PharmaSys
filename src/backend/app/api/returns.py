@@ -24,7 +24,7 @@ from app.operations_models import (
     Supplier,
     SupplierEntry,
 )
-from app.services.account_cash import post_account_cash
+from app.repositories.account_cash import post_account_cash
 from app.services.package_units import available_pieces, pack_size, sale_unit
 from app.services.sale_service import allocation, money
 
