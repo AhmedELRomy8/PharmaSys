@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { checkoutSettings } from "../api";
-import type { Customer } from "../components/CustomerAccounts";
+import type { Customer } from "../customers";
 import { CartProduct } from "../components/CartProduct";
 import { Modal } from "../components/OperationsUI";
 import { PaymentPanel } from "../components/PaymentPanel";

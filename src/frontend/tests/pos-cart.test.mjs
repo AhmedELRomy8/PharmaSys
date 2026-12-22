@@ -136,4 +136,18 @@ test("Selling-unit dropdown preserves the pack price and shares one stock balanc
     assert.equal(isExpired({ expiry_date: "2028-02-29" }, "2028-02-29"), true);
     assert.equal(isExpired({ expiry_date: null }, "2028-02-29"), false);
   });
+
+  await t.test("Purchase returns share counter availability across lots", async () => {
+    const { selectRemaining, selectedLines } = await server.ssrLoadModule("/src/returnSelection.ts");
+    const shared = { medicine_id: 3, counter: 4, counter_stock: 4, remaining: 5, warehouse: 2 };
+    const lots = [{ ...shared, id: 1 }, { ...shared, id: 2 }];
+    const supplier = selectRemaining(lots, false);
+    assert.deepEqual(selectedLines(lots, supplier), [
+      { line_id: 1, quantity: 5, counter_quantity: 3, expires: null },
+      { line_id: 2, quantity: 3, counter_quantity: 1, expires: null },
+    ]);
+    const customer = selectRemaining(lots, true);
+    assert.deepEqual(customer[2], { quantity: 5, counter_quantity: 0, expires: "" });
+    assert.deepEqual(selectedLines(lots, {}), []);
+  });
 });

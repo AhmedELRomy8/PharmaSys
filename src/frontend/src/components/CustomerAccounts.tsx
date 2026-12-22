@@ -4,14 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { request } from "../api";
 import { bi } from "../preferences";
 import { formatCurrency } from "../format";
+import { findCustomers, type Customer } from "../customers";
 
-export interface Customer {
-  id: number;
-  name: string;
-  phone: string;
-  balance: number;
-  opening_due: number;
-}
 interface Invoice {
   id: number;
   invoice_number: string;
@@ -44,10 +38,7 @@ export function CustomerAccounts() {
     setLoading(true);
     const timer = setTimeout(
       () =>
-        request<Customer[]>(
-          "/customers?q=" + encodeURIComponent(query) + "&after=" + after + "&archived=" + archived,
-          { signal: c.signal },
-        )
+        findCustomers(query, after, c.signal, archived)
           .then((v) => {
             if (!c.signal.aborted) setRows(v);
           })
@@ -230,7 +221,7 @@ export function CustomerAccounts() {
     setError("");
     try {
       // A partial phone hit must never attach a sale to another customer.
-      const [exact] = await request<Customer[]>("/customers?q=%23" + numberQuery);
+      const [exact] = await findCustomers("#" + numberQuery);
       if (!exact || exact.id !== Number(numberQuery)) {
         setError(bi("No active customer with this number.", "مفيش عميل نشط بالرقم ده."));
       } else showCustomer(exact);

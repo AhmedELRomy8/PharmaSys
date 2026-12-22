@@ -16,7 +16,8 @@ import {
   type Stock,
 } from "../purchasing";
 import { PurchaseEditor } from "../components/PurchaseEditor";
-import { DirectoryForm, DirectoryList, InvoicePaper, InvoiceRegister } from "../components/PurchaseRecords";
+import { InvoicePaper } from "../components/PurchaseInvoicePaper";
+import { DirectoryForm, DirectoryList, InvoiceRegister } from "../components/PurchaseRecords";
 import { WarehouseBalances } from "../components/WarehouseBalances";
 import { PaperPreview } from "../components/OperationsUI";
 import { standardLayout, type Layout } from "../components/ThermalReceipt";

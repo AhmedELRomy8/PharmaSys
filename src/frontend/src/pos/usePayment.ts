@@ -3,7 +3,7 @@ import { createSale } from "../api";
 import { t } from "../i18n";
 import { checkoutPayment, paymentTotals, saleLines, type CartLine } from "../posCart";
 import type { Sale, User } from "../types";
-import type { Customer } from "../components/CustomerAccounts";
+import type { Customer } from "../customers";
 import { hasDeliveryContact, paymentIssue } from "./saleRules";
 
 export interface PaymentProps {

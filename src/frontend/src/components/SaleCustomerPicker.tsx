@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, Search, UserRound } from "lucide-react";
-import { request } from "../api";
 import { englishDigits } from "../digits";
 import { bi } from "../preferences";
-import type { Customer } from "./CustomerAccounts";
+import { findCustomers, type Customer } from "../customers";
 import { Modal } from "./OperationsUI";
 
 type Props = {
@@ -38,10 +37,7 @@ export function SaleCustomerPicker({ selected, onChoose, onClose }: Props) {
     const timer = window.setTimeout(
       async () => {
         try {
-          const matches = await request<Customer[]>(
-            "/customers?q=" + encodeURIComponent(query.trim()) + "&after=" + after,
-            { signal: controller.signal },
-          );
+          const matches = await findCustomers(query.trim(), after, controller.signal);
           if (controller.signal.aborted) return;
           setRows((old) => (after ? [...old, ...matches] : matches));
           setMore(matches.length === 30);
