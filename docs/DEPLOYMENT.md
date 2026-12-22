@@ -2,6 +2,10 @@
 
 [Release](../release/README.md) · [Activation sequence](../README.md#how-the-key-generator-works) · [Backup diagram](diagrams/exports/backup-recovery.png) · [Station link](../src/frontend/desktop/station-link.cjs)
 
+## Build verification
+
+The [deployment view](diagrams/exports/deployment.png) shows the existing station roles. The refactor keeps one Python backend on each database owner. Its snapshot and catalog adapters are packaged from the repository layer. The activation helper, pairing protocol, installer settings and printer IPC remain unchanged. For local build evidence and the clean-machine release checklist see [Testing](TESTING.md).
+
 ## Select a station
 
 | Deployment | Owner of the records | What to test |

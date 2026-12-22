@@ -66,7 +66,12 @@ class SaleItem {
  unit_cost
  sold_expiry
 }
-class Customer
+class Customer {
+ opening_balance
+ opening_due
+ active
+}
+class OpeningPayment
 class AccountCash
 class Medicine {
  barcode
@@ -79,7 +84,11 @@ class PurchaseLot {
  expires
  remaining
 }
-class Purchase
+class Purchase {
+ reference
+ paid
+ prior_balance
+}
 class Warehouse
 class Supplier
 class SupplierEntry
@@ -89,8 +98,7 @@ class TreasuryEntry
 class HandoverReview
 class InvoiceReturn
 class InvoiceReturnLine
-class ReceiptLayout
-class SupplierPack
+Customer "1" -- "0..*" OpeningPayment
 User "1" -- "0..*" Shift
 Shift "1" -- "0..1" HandoverReview
 User "1" -- "0..*" TreasuryEntry
@@ -103,7 +111,7 @@ Purchase "0..1" -- "0..*" InvoiceReturn
 InvoiceReturn "1" *-- "1..*" InvoiceReturnLine
 SaleItem "0..1" -- "0..*" InvoiceReturnLine
 PurchaseLot "0..1" -- "0..*" InvoiceReturnLine
-SaleItem "0..*" -- "1" Medicine
+SaleItem "0..*" -- "0..1" Medicine : stock lines
 Supplier "1" -- "0..*" Purchase
 Supplier "1" -- "0..*" SupplierEntry
 Warehouse "1" -- "0..*" Purchase
@@ -117,7 +125,7 @@ together {
 }
 legend bottom
   Selected associations. Each return targets one sale or purchase.
-  Opening lots belong directly to a warehouse. Receipt layouts and
+  Manual sale lines have no medicine. Opening lots belong directly to a warehouse. Receipt layouts and
   supplier barcode references are scoped by pharmacy identifier.
   See database.md for the full foreign-key map.
 endlegend

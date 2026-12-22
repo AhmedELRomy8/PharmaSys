@@ -39,15 +39,15 @@ title PharmaSys   /   Windows workstation roles
 skinparam componentStyle rectangle
 node "Connected counter(s)" as client {
   [Electron client] as ui
-  [Local forwarding service] as proxy
+  [station-link.cjs\nLocal forwarding service] as proxy
   ui --> proxy : Loopback
 }
 node "Main computer" as host {
   [Electron host] as main
   [HTTPS station listener] as tls
-  [FastAPI on loopback] as api
+  [PharmaSysBackend.exe\nFastAPI on loopback] as api
   database "Shared SQLite" as db
-  [Main backup policy] as policy
+  [StationSetup.exe\nMain backup policy] as policy
   main --> api
   tls --> api
   api --> db
@@ -55,9 +55,9 @@ node "Main computer" as host {
 }
 node "Standalone PC" as standalone {
   [Electron] as local
-  [Local FastAPI] as lone
+  [PharmaSysBackend.exe\nLocal FastAPI] as lone
   database "Independent SQLite" as sqlite
-  [Local backup policy] as off
+  [StationSetup.exe\nLocal backup policy] as off
   local --> lone
   lone --> sqlite
   sqlite ..> off : Snapshot

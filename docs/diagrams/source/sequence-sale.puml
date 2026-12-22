@@ -41,58 +41,53 @@ autonumber
 actor Cashier
 boundary "React POS" as UI
 control "FastAPI" as API
+control "Catalog / checkout\nservices" as workflow
 control SaleService as S
-entity "SQLAlchemy\nrepositories" as R
+entity "Repositories" as R
 database SQLite as DB
-== Search and build a local cart ==
 Cashier -> UI : Scan or type, then Enter
 UI -> API : GET /api/medicines?search=...&limit=8
-API -> R : CatalogService.search
-R -> DB : Active products in this pharmacy
-DB --> R : Exact match first or results
-R --> API : Products
+API -> workflow : CatalogService.search
+workflow -> R : list_for_pharmacy
+R -> DB : Read active products
+R --> workflow : Matching products
+workflow --> API : Products
 API --> UI : 200 · product list
-alt Unavailable or expired
-  UI --> Cashier : Review alternatives or search again
-else Valid product
-  UI -> UI : Choose unit and update local cart
-end
-== Review and confirm a nonempty cart ==
-Cashier -> UI : F2, tender and confirm
-UI -> API : POST /api/sales · lines, payment and customer
-opt Account checkout key supplied
-  API -> DB : Check account and prior request
+Cashier -> UI : Select selling unit and confirm with F10
+UI -> API : POST /api/sales
+API -> workflow : checkout(request, user, session)
+opt Checkout key supplied
+  workflow -> R : Lock customer or operator
+  R -> DB : Scoped write and prior sale lookup
+  workflow -> workflow : Compare fingerprint, cashier and pharmacy
   break Identical retry or conflicting reference
-    API --> UI : Original invoice or 409
+    workflow --> API : Saved invoice or conflict
+    API --> UI : 201 or 409
   end
 end
-API -> S : checkout(user, request)
-S -> R : Load products for this pharmacy
-R -> DB : Read current products
-DB --> R : Balances and unit prices
-R --> S : Products
-S -> S : Validate units, expiry, discount and tender
-alt #FEECE9 Invalid cart or payment
-  S --> API : Domain error
-  API --> UI : 403, 404, 409 or 422 · keep cart
-else #E5F6EF Valid sale
-  S -> R : create_atomic(sale, quantities, ...)
-  R -> DB : Recheck stock, price and pack size
-  alt Stock changed or write failed
-    R -> DB : ROLLBACK
-    R --> API : Propagate failure through service
-    API --> UI : Sale failed
-  else Success
-    R -> DB : Update packs and loose units, insert invoice,\nlines and any initial account cash
-    R -> DB : COMMIT
+workflow -> S : checkout(user, request, checkout_hash)
+S -> R : Load medicines in pharmacy
+S -> S : Check units, expiry, prices, tax and tender
+alt Validation error
+  S --> workflow : DomainError
+  workflow --> API : Propagate error
+  API --> UI : Keep cart for correction
+else Valid sale
+  S -> R : create_atomic
+  R -> DB : Lock and recheck price, configuration and stock
+  alt Conflict or failed write
+    R -> DB : Roll back
+    R --> S : Error
+    S --> workflow : Error
+    workflow --> API : Error
+    API --> UI : Keep cart
+  else Successful write
+    R -> DB : Commit stock, sale, lines and any account cash
     R --> S : Saved sale
-    S --> API : Sale
-    API --> UI : 201 · SaleRead
-    UI --> Cashier : Clear cart and show receipt
-    opt Automatic or manual print
-      UI -> UI : Browser or Electron print
-      note right of UI : Retry printing independently of checkout.
-    end
+    S --> workflow : Sale
+    workflow --> API : SaleRead
+    API --> UI : 201
+    UI --> Cashier : Clear cart and offer receipt
   end
 end
 @enduml

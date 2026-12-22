@@ -34,6 +34,12 @@ The POS sends cash or credit. Server support for card payments remains available
 
 The [sale service](../src/backend/app/services/sale_service.py) recalculates prices. Units are `pack`, `strip` and `piece` where supported. Send the expected price, unit factor and pack factor to detect changes since selection. The server checks all lines of the same product together. A positive discount requires an administrator. `CARD` records the full total. `CREDIT` requires a selected customer and an initial payment strictly below the total.
 
+## Contract verification
+
+The [operation inventory](../src/backend/tests/http-contract.txt) records each method, path, operation ID and declared response codes. [compare_contracts.py](../tools/qa/compare_contracts.py) compares complete OpenAPI documents in two isolated processes. It includes parameters, body schemas, defaults, security and response definitions. The [HTTP tests](../src/backend/tests/test_http_workflows.py) exercise runtime errors as well as successes. FastAPI does not list every domain error in OpenAPI.
+
+The request types for operations, customer payments, stocktakes, receipts and returns live in [commands](../src/backend/app/commands/). Paths and wire names are unchanged. A request with a checkout key first passes through [checkout_service](../src/backend/app/services/checkout_service.py). It checks the cashier, pharmacy and payload fingerprint against any prior sale before calling SaleService. Preserve the same key and payload when retrying after a lost response.
+
 ## Authorization and errors
 
 The [dependency checks](../src/backend/app/api/dependencies.py) read the current account. `ADMIN + settings` requires both role and permission. `or` permits any listed permission. Initial setup is limited to installations that require a first administrator. An operator can have explicit permissions overriding [role defaults](../src/backend/app/core/access.py).

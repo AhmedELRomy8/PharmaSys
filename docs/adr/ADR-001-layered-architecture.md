@@ -6,6 +6,10 @@
 
 ---
 
+## Current implementation
+
+[ADR-003](ADR-003-workflow-boundaries.md) describes the completed migration of operational endpoints to service workflows and repository queries. The original proposal and earlier implementation review below remain as course evidence.
+
 ## Implementation review · v0.2.0 · 15 December 2026
 
 The four tiers describe the intended separation of responsibilities. [Sign-in](../../src/backend/app/services/auth_service.py) and [checkout](../../src/backend/app/services/sale_service.py) use service and repository interfaces. The [sale repository](../../src/backend/app/repositories/sale_repository.py) commits stock and invoice changes together.

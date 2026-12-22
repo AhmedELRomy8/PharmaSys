@@ -26,7 +26,7 @@ The actors represent jobs. One account can perform several jobs. Planned cases U
 
 ## Application components
 
-Follow calls from React through the API. Core services use repositories. Some operational routes use the database session directly.
+Follow calls from React through the API. Routers delegate operations to services. Repository modules perform queries and locking, while services coordinate changes in the same request session. See [ADR-003](../adr/ADR-003-workflow-boundaries.md).
 
 [![Application components](exports/component-architecture.png)](exports/component-architecture.png)
 
@@ -62,7 +62,7 @@ A draft can produce CSV or prefill a purchase. Receiving creates reserve lots. A
 
 ## Checkout transaction
 
-The server rechecks the complete basket. A keyed customer retry can retrieve an earlier invoice. Printing follows the commit.
+The server rechecks the complete basket. A keyed checkout retry can retrieve an earlier invoice. Printing follows the commit.
 
 [![Checkout transaction](exports/sequence-sale.png)](exports/sequence-sale.png)
 

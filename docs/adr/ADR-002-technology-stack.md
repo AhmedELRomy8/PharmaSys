@@ -6,6 +6,10 @@
 
 ---
 
+## Maintenance update
+
+The layered refactoring retains the technologies and desktop deployment model. [Verification](../TESTING.md) distinguishes application dependencies from the optional Playwright comparison tool. [ADR-003](ADR-003-workflow-boundaries.md) records how the async session is shared.
+
 ## Implementation review · v0.2.0 · 15 December 2026
 
 The [web project](../../src/frontend/package.json) uses React 19, TypeScript, Vite 8, Tailwind integration and CSS. [Windows CI](../../.github/workflows/windows.yml) uses Python 3.13 and Node.js 24 on Windows Server 2022. FastAPI accesses SQLite through async SQLAlchemy and aiosqlite.

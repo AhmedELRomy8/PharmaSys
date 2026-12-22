@@ -40,7 +40,7 @@ skinparam componentStyle rectangle
 skinparam nodesep 28
 skinparam ranksep 42
 package "Client" {
-  [React / TypeScript\nPages and components] as ui
+  [React / TypeScript\nPages, components and POS hooks] as ui
   [API client\nBearer session] as http
   [Print document] as printing
   ui --> http
@@ -53,17 +53,17 @@ package "Desktop only" {
   shell --> printer
   shell --> helper
 }
-package "FastAPI process" {
-  [Routers and dependencies\nPydantic input / access checks] as api
-  [Services\nAuth, sales, shifts, reports] as svc
-  [Repository protocols\nSQLAlchemy implementations] as repo
-  [Operational handlers\nPurchases, counts, returns, accounts] as ops
-  [SQLAlchemy async session] as db
+package "One FastAPI process" {
+  [Routers and permissions\napi/dependencies.py] as api
+  [Services\nCheckout, purchasing, returns,\nstocktakes, accounts, reports] as svc
+  [Repositories\nQueries and write locks] as repo
+  [SQLAlchemy session\nORM models and migrations] as db
+  [Domain values\nPack units and composition] as rules
   api --> svc
   svc --> repo
   repo --> db
-  api --> ops
-  ops --> db
+  svc ..> rules
+  repo ..> rules
 }
 database "SQLite\npharmasys.db" as sqlite
 [Bundled backend helper modes\nSnapshot, Drive, certificate] as tools
@@ -72,9 +72,9 @@ printing --> shell : Desktop IPC
 printing --> [Browser print] : Web
 helper --> tools : Run snapshot or upload
 db --> sqlite
-tools ..> sqlite : Online backup
-note bottom of ops
-  Some routes coordinate SQL directly.
-  See ADR-001 for the original design.
+tools ..> sqlite : SQLite backup
+note bottom of svc
+  One session per request. Services coordinate postings.
+  create_atomic owns the sale commit and rollback.
 end note
 @enduml

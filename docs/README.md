@@ -10,6 +10,8 @@
 
 ## Development and delivery
 
+[Refactoring report](REFACTORING.md) · [Workflow boundaries](adr/ADR-003-workflow-boundaries.md) · [Regression checks](TESTING.md) · [Changed files](refactoring-files.md)
+
 | Task | Guide |
 | --- | --- |
 | Start the API and web interface | [Run from source](../README.md#run-from-source) and [demo accounts](APP-WALKTHROUGH.md#development-demo-accounts) |

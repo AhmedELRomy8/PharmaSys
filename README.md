@@ -144,7 +144,6 @@ flowchart LR
     API --> Services["Domain services"]
     Services --> Repos["Repositories"]
     Repos --> ORM["SQLAlchemy"]
-    API -->|Operational transactions| ORM
     ORM --> DB[("SQLite")]
     API -->|Saved invoice| UI
     UI -->|After commit| Print["Windows printer"]
@@ -154,13 +153,17 @@ flowchart LR
 
 | Layer | Responsibility and code to inspect |
 | --- | --- |
-| Interface | [React screens](src/frontend/src/pages/) own navigation and drafts. [PaymentPanel](src/frontend/src/components/PaymentPanel.tsx) determines the payment request. [posCart](src/frontend/src/posCart.ts) handles unit choices, amounts and totals. |
+| Interface | [React screens](src/frontend/src/pages/) own navigation and drafts. [PaymentPanel](src/frontend/src/components/PaymentPanel.tsx) owns the editable form. [POS hooks](src/frontend/src/pos/) handle suggestions, scanner input, shortcuts and submission. [posCart](src/frontend/src/posCart.ts) handles unit choices, amounts and totals. |
 | API | [FastAPI](src/backend/app/main.py) exposes [65 operations](docs/api.md). Pydantic validates inputs. The server checks the account, pharmacy scope and permissions. Password hashes use bcrypt. The default JWT lifetime is eight hours. |
-| Business rules | The [sale service](src/backend/app/services/sale_service.py) aggregates demand in the smallest selling unit, checks availability and expiration, calculates discounts and validates prices. [Return handlers](src/backend/app/api/returns.py) consult earlier vouchers. |
+| Business rules | The [sale service](src/backend/app/services/sale_service.py) aggregates demand in the smallest selling unit, checks availability and expiration, calculates discounts and validates prices. [Return services](src/backend/app/services/returns.py) check earlier vouchers and coordinate [line allocation](src/backend/app/services/return_lines.py). |
 | Persistence | The [sale repository](src/backend/app/repositories/sale_repository.py) rechecks stock and pricing inside the transaction. SQLAlchemy and aiosqlite persist [21 mapped tables with 37 foreign keys](docs/diagrams/database.md). A separate import marker tracks the opening catalog. |
 | Desktop | [Electron](src/frontend/desktop/main.cjs) starts the bundled Python API on a standalone or main workstation. [Pairing](src/frontend/desktop/station-link.cjs) connects additional counters. C# helpers manage installation, activation and backups. PyInstaller and NSIS produce the Windows package. |
 
+See the [refactoring report](docs/REFACTORING.md) for the previous architecture, current dependency paths, file inventory and verification limits. [ADR-003](docs/adr/ADR-003-workflow-boundaries.md) records transaction ownership.
+
 ### Transaction boundaries
+
+The routers preserve request types and permission dependencies. Services scope work to the signed-in pharmacy. Repositories issue queries and acquire locks using the same request session. Receiving a purchase flushes its header to get an ID, then commits the supplier entry, stock lots and price changes together. A transfer decrements a lot conditionally and updates the counter in that transaction.
 
 A sale stores the invoice, line quantities, conversion factors, price and available cost snapshots alongside the stock update and initial customer payment. An error before commit rolls back the transaction. A matching keyed retry can return the saved invoice. Reusing a checkout key with different data raises a conflict. After a lost response, check the invoice register before repeating an unkeyed request.
 
@@ -176,6 +179,11 @@ A standalone station keeps its own database. Connected counters require the main
 
 | Directory | Contents |
 | --- | --- |
+| [api](src/backend/app/api/) and [commands](src/backend/app/commands/) | HTTP contracts, permissions and validated application inputs |
+| [services](src/backend/app/services/) and [core](src/backend/app/core/) | Workflows, transaction coordination, value rules and configuration |
+| [repositories](src/backend/app/repositories/) | Queries, write locks, persistence and SQLite maintenance |
+| [POS](src/frontend/src/pos/) and [treasury](src/frontend/src/treasury/) | Feature-specific hooks, dialogs and calculation helpers |
+| [tools/qa](tools/qa/) | Compare two source revisions and capture a disposable browser workflow |
 | [src/backend](src/backend/) | API, services, SQLAlchemy models, repositories, reference data and desktop entry points |
 | [src/frontend](src/frontend/) | React application, styles, desktop host, printer integration and Windows setup |
 | [Backend tests](src/backend/tests/) · [Frontend tests](src/frontend/tests/) | Domain, API, pricing, reporting and integration checks |
@@ -215,6 +223,8 @@ npm.cmd --prefix src/frontend run desktop:backend
 node --test src/frontend/tests/*.test.mjs src/frontend/desktop/*.test.cjs
 .\src\backend\.venv\Scripts\python.exe src/backend/tests/smoke_packaged_api.py src/backend/dist/PharmaSysBackend/PharmaSysBackend.exe
 ```
+
+The [refactoring verification](docs/TESTING.md) covers 113 Python tests, 10 Node tests, 20 browser states, contract comparison and the packaged Windows backend. The table below preserves earlier release evidence. Hardware and workstation checks from the release candidate have their own scope.
 
 | Verification on the 0.2.9 release candidate | Result |
 | --- | --- |
