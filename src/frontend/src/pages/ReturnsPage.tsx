@@ -5,6 +5,8 @@ import { request } from "../api";
 import { formatCurrency, formatDateTime } from "../format";
 import { unitLabel } from "../packageUnits";
 import { bi } from "../preferences";
+import type { Voucher, ReturnInvoice as Invoice, ReturnLine as Line, ReturnPick as Pick } from "../returnTypes";
+import { selectRemaining, selectedLines } from "../returnSelection";
 import type { Sale } from "../types";
 import { SaleReceipt, PrintableReturn } from "../components/ThermalReceipt";
 import { Modal, cents, currency } from "../components/OperationsUI";
@@ -16,43 +18,7 @@ type ReturnProps = (
   | { kind: "purchases"; onBusyChange?: never; onBack: () => void; stock: Stock; initialId: string; onSaved: () => void }
 );
 type Summary = { id: number; reference: string; party: string | null; created_at: string; total: number };
-type Line = {
-  unit_label?: string;
-  id: number;
-  name: string;
-  unit_price: number;
-  quantity: number;
-  returned: number;
-  remaining: number;
-  medicine_id: number | null;
-  counter_stock: number;
-  counter: number;
-  warehouse: number;
-  batch: string | null;
-  expires: string | null;
-};
-export type Voucher = {
-  cash_refund?: number | null;
-  id: number;
-  number: string;
-  total: number;
-  net: number;
-  reason: string;
-  method: string;
-  operator: string;
-  created_at: string;
-  lines: {
-    batch?: string | null;
-    unit_label?: string;
-    name: string;
-    quantity: number;
-    counter_quantity: number;
-    non_stock?: boolean;
-    amount: number;
-  }[];
-};
-type Invoice = { reference: string; total: number; delivery_fee?: number; method: string; lines: Line[]; history: Voucher[] };
-type Pick = { quantity: number; counter_quantity: number; expires: string };
+
 const empty: Pick = { quantity: 0, counter_quantity: 0, expires: "" };
 
 export function ReturnsPage({ kind, onBusyChange, onBack, stock, initialId = "", onSaved }: ReturnProps) {
@@ -133,27 +99,7 @@ export function ReturnsPage({ kind, onBusyChange, onBack, stock, initialId = "",
     if (!invoice) return;
     setQuote(null);
     setError("");
-    const reserved = new Map<number | null, number>();
-    setPicks(
-      Object.fromEntries(
-        invoice.lines.map((l) => {
-          // Lots of one product can share the same pool of whole packs at the counter.
-          const used = reserved.get(l.medicine_id) ?? 0;
-          const counter = sales
-            ? 0
-            : Math.min(l.counter, Math.max(0, l.counter_stock - used), Math.max(0, l.remaining - l.warehouse));
-          reserved.set(l.medicine_id, used + counter);
-          return [
-            l.id,
-            {
-              quantity: sales ? l.remaining : Math.min(l.remaining, l.warehouse + counter),
-              counter_quantity: counter,
-              expires: "",
-            },
-          ];
-        }),
-      ),
-    );
+    setPicks(selectRemaining(invoice.lines, sales));
   }
   const originalBill=stock?.purchases.find(b=>b.id===Number(selected));
   const destination=refund || (originalBill && Number(originalBill.paid??originalBill.total)<Number(originalBill.total)
@@ -164,14 +110,7 @@ export function ReturnsPage({ kind, onBusyChange, onBack, stock, initialId = "",
     setBusy(true);
     setError("");
     const id = quote?.id ?? crypto.randomUUID();
-    const lines = invoice.lines
-      .filter((l) => picks[l.id]?.quantity > 0)
-      .map((l) => ({
-        line_id: l.id,
-        quantity: picks[l.id].quantity,
-        counter_quantity: picks[l.id].counter_quantity,
-        expires: picks[l.id].expires || null,
-      }));
+    const lines = selectedLines(invoice.lines, picks);
     const options = {
       method: "POST",
       body: JSON.stringify({

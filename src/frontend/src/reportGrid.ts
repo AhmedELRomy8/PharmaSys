@@ -1,7 +1,7 @@
 import { englishDigits } from "./digits";
 import { formatCurrency, formatDateTime, formatReceiptDateTime } from "./format";
 import { bi, prefs } from "./preferences";
-import type { ReportSection } from "./reportPrinting";
+import type { ReportSection } from "./reportSections";
 
 // Keep currency in piastres until display so totals can be recomputed after filtering.
 export type ReportCell = string | number | { piastres: number } | { stamp: string } | { costed: number; invoices: number };

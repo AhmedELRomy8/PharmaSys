@@ -39,6 +39,8 @@ Use an isolated desktop database and synthetic data. Assume zero tax, no discoun
 
 ## Verification and open work
 
+The release evidence below is historical. The subsequent [refactoring report](REFACTORING.md) and [test matrix](TESTING.md) cover the maintenance branch separately.
+
 The release review used isolated synthetic records. The packaged 0.2.9 application was subsequently installed as an upgrade. No pharmacy database or personal license is distributed with the release.
 
 | Check | Evidence | Scope |

@@ -3,11 +3,8 @@ import {
   lazy,
   Suspense,
   useEffect,
-  useEffectEvent,
   useRef,
   useState,
-  type FormEvent,
-  type KeyboardEvent as InputKeyEvent,
 } from "react";
 import {
   AlertTriangle,
@@ -21,41 +18,39 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { checkoutSettings, listMedicines } from "../api";
-import { packageBarcode } from "../barcodes";
-import type { Customer } from "../components/CustomerAccounts";
+import { checkoutSettings } from "../api";
+import type { Customer } from "../customers";
 import { CartProduct } from "../components/CartProduct";
-import { Modal, today } from "../components/OperationsUI";
+import { Modal } from "../components/OperationsUI";
 import { PaymentPanel } from "../components/PaymentPanel";
 import { POSAlternatives } from "../components/POSAlternatives";
 import { SaleReceipt } from "../components/ThermalReceipt";
 import { englishDigits } from "../digits";
 import { formatCurrency } from "../format";
 import { t } from "../i18n";
-import { balanceText, reservedPieces, stockPieces } from "../packageUnits";
-import { cashLine, cashName, lineKey, putUnit, unitKeys, unitsFor, type CartLine } from "../posCart";
+import { reservedPieces, stockPieces } from "../packageUnits";
+import { cashLine, lineKey, putUnit, unitsFor, type CartLine } from "../posCart";
 import { bi, prefs } from "../preferences";
 import type { Medicine, Sale, SaleUnit, User } from "../types";
+
+import { useMedicineSearch } from "../pos/useMedicineSearch";
+import { useSaleShortcuts } from "../pos/useSaleShortcuts";
+import { MedicineResults } from "../pos/MedicineResults";
+import { isExpired } from "../pos/saleRules";
 
 const ReturnsPage = lazy(() => import("./ReturnsPage").then((m) => ({ default: m.ReturnsPage })));
 
 export function PointOfSalePage({ user }: { user: User }) {
   const [returnsOpen, setReturnsOpen] = useState(false);
   const [returnBusy, setReturnBusy] = useState(false);
-  const [catalog, setCatalog] = useState<{ query: string; items: Medicine[] } | null>(null);
-  const [highlight, setHighlight] = useState(0);
-  const resultsList = useRef<HTMLDivElement>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [selection, setSelection] = useState<string | null>(null);
   const [newLine, setNewLine] = useState(false);
   const [alternativeSource, setAlternativeSource] = useState<Medicine | null>(null);
   const [taxRate, setTaxRate] = useState<number | null>(null);
-  const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [alert, setAlert] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [pendingScans, setPendingScans] = useState(0);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [preview, setPreview] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -66,15 +61,9 @@ export function PointOfSalePage({ user }: { user: User }) {
   const newLineInput = useRef<HTMLInputElement>(null);
   const cashSequence = useRef(0);
   const cartRef = useRef<CartLine[]>([]);
+  const { search, setSearch, searching, pendingScans, scanOrSearch, searchProps, results } =
+    useMedicineSearch({ busy, revision, setAlert, problem, addCash, addToCart });
   const frozen = busy || pendingScans > 0;
-  const searching = !!search.trim();
-  const cashQuery = search.trim().toLowerCase();
-  const cashMatch =
-    cashQuery.length >= 2 && [cashName, "كاش منى", "cash money"].some((s) => s.startsWith(cashQuery));
-  // Ignore a previous query immediately, even before the debounce effect runs.
-  const visibleMedicines = catalog?.query === search ? catalog.items : [];
-  const resultCount = visibleMedicines.length + Number(cashMatch);
-  const highlighted = Math.min(highlight, resultCount - 1);
   const focusScanner = () =>
     requestAnimationFrame(() => (newLineInput.current ?? scannerInput.current)?.focus());
 
@@ -103,32 +92,6 @@ export function PointOfSalePage({ user }: { user: User }) {
     loadSettings();
     scannerInput.current?.focus();
   }, []);
-  useEffect(() => {
-    setCatalog(null);
-    setHighlight(0);
-    if (!search.trim()) {
-      setLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setLoading(true);
-    const timer = window.setTimeout(() => {
-      listMedicines(packageBarcode(search), 8, controller.signal)
-        .then((items) => {
-          if (!controller.signal.aborted) setCatalog({ query: search, items });
-        })
-        .catch((e) => {
-          if (!controller.signal.aborted) setAlert(String(e));
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false);
-        });
-    }, 140);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [search, revision]);
 
   function problem(text: string) {
     setAlert(text);
@@ -179,58 +142,6 @@ export function PointOfSalePage({ user }: { user: User }) {
     setMessage("");
     if (clearSearch) setSearch("");
     focusScanner();
-  }
-
-  useEffect(() => {
-    const list = resultsList.current;
-    if (!list || highlighted < 0) return;
-    if (highlighted === 0) list.scrollTop = 0;
-    else list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [highlighted, catalog]);
-
-  function navigateResults(event: InputKeyEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.key === "Enter" && event.repeat) event.preventDefault();
-    if (!searching || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
-    event.preventDefault();
-    const last = catalog?.query === search ? Math.max(0, resultCount - 1) : 7 + Number(cashMatch);
-    setHighlight((current) => Math.max(0, Math.min(last, current + (event.key === "ArrowDown" ? 1 : -1))));
-  }
-  const searchProps = {
-    role: "combobox",
-    "aria-autocomplete": "list" as const,
-    "aria-controls": searching ? "pos-results" : undefined,
-    "aria-expanded": searching,
-    "aria-activedescendant": highlighted >= 0 ? "pos-option-" + highlighted : undefined,
-    onKeyDown: navigateResults,
-  };
-
-  async function scanOrSearch(event: FormEvent) {
-    event.preventDefault();
-    const query = packageBarcode(search);
-    if (!query || busy) return;
-    if (cashMatch && highlight === 0) {
-      addCash();
-      return;
-    }
-    const index = Math.max(0, highlight - Number(cashMatch));
-    // Use exactly the highlighted row. A fast barcode scanner may submit before
-    // suggestions arrive, so resolve that query separately without clearing later scans.
-    if (catalog?.query === search && visibleMedicines.length) {
-      addToCart(visibleMedicines[Math.min(index, visibleMedicines.length - 1)]);
-      return;
-    }
-    setPendingScans((n) => n + 1);
-    setSearch("");
-    try {
-      const matches = await listMedicines(query, 8);
-      if (matches.length) addToCart(matches[Math.min(index, matches.length - 1)], false);
-      else problem(t("No medicine found. Check the barcode or try another name."));
-    } catch (e) {
-      problem(String(e));
-    } finally {
-      setPendingScans((n) => n - 1);
-    }
   }
 
   function changeQuantity(line: CartLine, next: number) {
@@ -305,93 +216,11 @@ export function PointOfSalePage({ user }: { user: User }) {
   }
 
   const showReturns = returnsOpen && user.permissions.includes("sale_returns");
-  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (
-      showReturns ||
-      event.defaultPrevented ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey ||
-      event.isComposing
-    )
-      return;
-    const key = event.key;
-    const unit = unitKeys[key];
-    if (!unit && !["F1", "F12", "Escape", "ArrowUp", "ArrowDown", "+", "-", "Delete"].includes(key)) return;
-    if (event.shiftKey && key !== "+") return;
-    if (unit || key === "F1" || key === "F12") event.preventDefault();
-    if (
-      frozen ||
-      alternativeSource ||
-      preview ||
-      printing ||
-      document.querySelector("dialog[open],.modal-backdrop") ||
-      event.repeat
-    )
-      return;
-    if (key === "F1" || key === "F12") {
-      const inline = key === "F12";
-      setNewLine(inline);
-      setAlert("");
-      if (inline) {
-        if (!newLine) setSearch("");
-        setSelection(null);
-        setMessage("");
-      }
-      requestAnimationFrame(() => {
-        const field = inline ? newLineInput.current : scannerInput.current;
-        field?.focus();
-        field?.select();
-      });
-      return;
-    }
-    const index = cart.findIndex((line) => lineKey(line) === selection);
-    const selected = cart[index];
-    if (unit) {
-      if (selected) switchUnit(selected, unit);
-      else problem(bi("Select a product first.", "اختار صنف من الفاتورة الأول."));
-      return;
-    }
-    const target = event.target;
-    const scanner = target === scannerInput.current || target === newLineInput.current;
-    if (
-      !scanner &&
-      target instanceof HTMLElement &&
-      target.closest("input,textarea,select,[contenteditable=true]")
-    )
-      return;
-    if (key === "Escape") {
-      setNewLine(false);
-      setSearch("");
-      setSelection(null);
-      setAlert("");
-      focusScanner();
-      return;
-    }
-    if (!cart.length || searching || newLine) return;
-    if (key === "ArrowUp" || key === "ArrowDown") {
-      event.preventDefault();
-      const next =
-        key === "ArrowUp"
-          ? index < 0
-            ? cart.length - 1
-            : Math.max(0, index - 1)
-          : Math.min(cart.length - 1, index + 1);
-      setSelection(lineKey(cart[next]));
-      setAlert("");
-    } else if (selected && ["+", "-", "Delete"].includes(key)) {
-      event.preventDefault();
-      changeQuantity(
-        selected,
-        key === "Delete" ? 0 : Math.max(1, selected.quantity + (key === "+" ? 1 : -1)),
-      );
-    }
+  useSaleShortcuts({
+    showReturns, blocked: frozen || !!alternativeSource || preview || printing,
+    newLine, searching, selection, cart, scannerInput, newLineInput,
+    setNewLine, setAlert, setSearch, setMessage, setSelection, problem, focusScanner, switchUnit, changeQuantity,
   });
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => handleShortcut(event);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
 
   return (
     <div className="pos-page page-stack" data-registered={!!customer && !showReturns}>
@@ -518,83 +347,14 @@ export function PointOfSalePage({ user }: { user: User }) {
               </button>
             )}
             {searching && (
-              <section className="sale-results" ref={resultsList} aria-label={t("Search results")}>
-                <h2>{t("Search results")}</h2>
-                <div id="pos-results" role="listbox" aria-label={t("Search results")}>
-                  {cashMatch && (
-                    <div
-                      className="sale-result"
-                      role="option"
-                      aria-selected={highlighted === 0}
-                      id="pos-option-0"
-                    >
-                      <strong>{cashName}</strong>
-                      <span>{bi("Manual price", "سعر يدوي")}</span>
-                      <button
-                        type="button"
-                        className="button button-small button-secondary"
-                        onClick={addCash}
-                        disabled={frozen}
-                      >
-                        {t("Add")}
-                      </button>
-                    </div>
-                  )}
-                  {loading ? (
-                    <p role="status">{t("Loading medicines…")}</p>
-                  ) : !visibleMedicines.length && !cashMatch ? (
-                    <p>{t("No matching medicine")}</p>
-                  ) : (
-                    visibleMedicines.map((medicine, index) => {
-                      const position = index + Number(cashMatch);
-                      const available = stockPieces(medicine) - reservedPieces(cart, medicine.id);
-                      const expired = isExpired(medicine);
-                      return (
-                        <div
-                          className="sale-result"
-                          key={medicine.id}
-                          role="option"
-                          id={"pos-option-" + position}
-                          aria-selected={position === highlighted}
-                        >
-                          <div>
-                            <strong>
-                              <bdi>{medicine.name}</bdi>
-                            </strong>
-                            <small>
-                              <bdi>{medicine.barcode}</bdi> ·{" "}
-                              {available <= 0
-                                ? bi("Out of stock", "نفد من الكاونتر")
-                                : expired
-                                  ? bi("Expired", "منتهي الصلاحية")
-                                  : balanceText(medicine, available)}
-                            </small>
-                          </div>
-                          <b>{medicine.unit_price ? formatCurrency(medicine.unit_price) : "—"}</b>
-                          {available <= 0 || expired ? (
-                            <button
-                              className="button button-small button-secondary"
-                              type="button"
-                              onClick={() => setAlternativeSource(medicine)}
-                            >
-                              {bi("View alternatives", "عرض البدائل")}
-                            </button>
-                          ) : (
-                            <button
-                              className="button button-small button-secondary"
-                              type="button"
-                              disabled={!medicine.expiry_date || !medicine.unit_price}
-                              onClick={() => addToCart(medicine)}
-                            >
-                              {t("Add")}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </section>
+              <MedicineResults
+                results={results}
+                cart={cart}
+                frozen={frozen}
+                addCash={addCash}
+                addToCart={addToCart}
+                setAlternativeSource={setAlternativeSource}
+              />
             )}
             {(!searching || !!cart.length || newLine) && (
               <section className="sale-lines-panel" aria-label={t("Current sale")}>
@@ -763,8 +523,4 @@ export function PointOfSalePage({ user }: { user: User }) {
       </Activity>
     </div>
   );
-}
-
-function isExpired(medicine: Medicine) {
-  return !!medicine.expiry_date && medicine.expiry_date <= today();
 }

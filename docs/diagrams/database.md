@@ -413,4 +413,4 @@ SQLAlchemy column types and nullability are shown below. A key spanning two colu
 
 ### Opening import marker
 
-[Opening catalog import](../../src/backend/app/services/opening_catalog.py) creates `inventory_catalog_imports` directly in SQLite when the catalog is preloaded. Its composite primary key is (`pharmacy_id TEXT`, `revision TEXT`). Both columns are required. This technical table records which revision has been processed for each pharmacy and sits outside the 21 ORM mappings.
+[Opening catalog import](../../src/backend/app/repositories/opening_catalog.py) creates `inventory_catalog_imports` directly in SQLite when the catalog is preloaded. Its composite primary key is (`pharmacy_id TEXT`, `revision TEXT`). Both columns are required. This technical table records which revision has been processed for each pharmacy and sits outside the 21 ORM mappings.

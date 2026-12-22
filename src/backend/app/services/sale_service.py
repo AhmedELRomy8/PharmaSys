@@ -1,24 +1,15 @@
 from datetime import datetime, timezone
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
-from app.core.config import settings
 from app.core.clock import pharmacy_today
+from app.core.config import settings
 from app.core.errors import DomainError
+from app.core.money import allocation as allocation
+from app.core.money import money as money
+from app.core.package_units import available_pieces, pack_size, price_for, sale_unit
 from app.models import Sale, SaleItem, User
 from app.repositories.contracts import MedicineRepository, SaleRepository
 from app.schemas import SaleCreate
-from app.services.package_units import available_pieces, pack_size, price_for, sale_unit
-
-CENT = Decimal("0.01")
-
-
-def money(value: Decimal) -> Decimal:
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def allocation(target: Decimal, subtotal: Decimal, start: Decimal, end: Decimal) -> Decimal:
-    # Use the same cumulative rounding for sales and refunds, including partial quantities.
-    return money(target * end / subtotal) - money(target * start / subtotal) if subtotal else Decimal(0)
 
 
 class SaleService:

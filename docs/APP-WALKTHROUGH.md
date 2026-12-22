@@ -25,7 +25,7 @@ These accounts come from the [development seed](../src/backend/app/seed.py). Use
 | --- | --- | --- |
 | `DATABASE_URL` | SQLite in the working directory | `pharmasys.db` in the desktop data directory |
 | `SEED_DEMO_DATA` | true | false |
-| `PRELOAD_INVENTORY` | false | true, with [revision tracking](../src/backend/app/services/opening_catalog.py) |
+| `PRELOAD_INVENTORY` | false | true, with [revision tracking](../src/backend/app/repositories/opening_catalog.py) |
 | `ALLOW_INITIAL_ADMIN_SETUP` | false | true for an empty installation |
 | `ALLOW_LOCAL_BACKUP` | false | true, with administrator and database restrictions |
 | `SECRET_KEY` | Development value | Supplied by the desktop process |
@@ -61,18 +61,18 @@ For labels, choose the correct lot or counter expiry and preview Code 128 on the
 [Checkout sequence](diagrams/exports/sequence-sale.png) · [Invoice lifecycle](diagrams/exports/state-sale.png) · [Sale tables](diagrams/database.md#sales-and-customer-credit)
 
 1. [PointOfSalePage](../src/frontend/src/pages/PointOfSalePage.tsx) accepts a search or scan. [Catalog routes](../src/backend/app/api/catalog.py) scope results to the pharmacy. A keyboard scanner submits the barcode like typed input. Choose a selling unit if several are enabled.
-2. [Unit conversion](../src/backend/app/services/package_units.py) expresses stock in the smallest available unit. With two strips of ten pieces per pack, two complete packs and three loose pieces represent 43 pieces. Selling one strip and two pieces consumes 12, leaving one pack and 11 loose pieces.
+2. [Unit conversion](../src/backend/app/core/package_units.py) expresses stock in the smallest available unit. With two strips of ten pieces per pack, two complete packs and three loose pieces represent 43 pieces. Selling one strip and two pieces consumes 12, leaving one pack and 11 loose pieces.
 3. Payment stays in the sale panel. F10 submits the invoice. The [sale service](../src/backend/app/services/sale_service.py) aggregates demand across units of the same product, checks availability and expiry against the pharmacy day, and verifies expected prices and factors when provided. An administrator can subtract a fixed amount before tax. Monetary values are rounded to two decimals.
 4. Cash requires enough money received. The API can represent card payments. The current till offers cash or an account balance. Delivery requires full payment. Customer credit requires a selected account and an initial payment below the total. A sale of EGP 100 with EGP 30 paid creates EGP 70 due.
-5. For a selected customer the UI associates the attempt with a UUID. The [sales router](../src/backend/app/api/sales.py) checks the stored request hash, pharmacy and cashier on a retry. A matching key and request return the saved invoice. Reusing the key for a different request causes a conflict.
+5. The [payment hook](../src/frontend/src/pos/usePayment.ts) associates each checkout attempt with a UUID and keeps it for an unchanged retry. The [checkout workflow](../src/backend/app/services/checkout_service.py) checks the stored request hash, pharmacy and cashier on a retry. A matching key and request return the saved invoice. Reusing the key for a different request causes a conflict.
 6. [SaleRepository](../src/backend/app/repositories/sale_repository.py) checks the latest balances, package configuration and prices again. It updates whole and loose quantities, saves the invoice and line snapshots, assigns the final invoice number and records any initial credit payment in one transaction. If validation fails before commit, the changes roll back together.
 7. The [receipt component](../src/frontend/src/components/ThermalReceipt.tsx) uses the saved result. A printer failure leaves the invoice intact. Reprint the saved receipt. If an unkeyed checkout lost its response, look for the invoice before attempting another sale.
 
 ## Customer accounts and returns
 
-[Customer routes](../src/backend/app/api/customers.py) support opening balances, list outstanding invoices and apply collections to one invoice at a time. Collecting EGP 20 against the EGP 70 balance above leaves EGP 50. [Account cash](../src/backend/app/services/account_cash.py) links the movement to the operator and an open shift when applicable.
+[Customer workflows](../src/backend/app/services/customers.py) support opening balances, list outstanding invoices and apply collections to one invoice at a time. Collecting EGP 20 against the EGP 70 balance above leaves EGP 50. [Account cash](../src/backend/app/repositories/account_cash.py) links the movement to the operator and an open shift when applicable.
 
-[ReturnsPage](../src/frontend/src/pages/ReturnsPage.tsx) starts from the original invoice. [Return processing](../src/backend/app/api/returns.py) checks the appropriate permission pair, subtracts earlier vouchers and previews the financial result. The operator confirms the expected values. A changed balance or excessive quantity requires review.
+[ReturnsPage](../src/frontend/src/pages/ReturnsPage.tsx) starts from the original invoice. [Return processing](../src/backend/app/services/returns.py) checks the appropriate permission pair, subtracts earlier vouchers and previews the financial result. The operator confirms the expected values. A changed balance or excessive quantity requires review.
 
 - **Customer** · Separate the refunded quantity from the quantity physically restored. A credit return reduces outstanding debt first. Only the excess becomes a cash refund.
 - **Supplier** · Identify eligible quantities in the original lot and at the counter. Confirm how the value is settled. The supplier statement and stock movement reflect the return.
@@ -93,7 +93,7 @@ For labels, choose the correct lot or counter expiry and preview Code 128 on the
 
 [Overview](../src/frontend/src/pages/DashboardPage.tsx) summarizes the pharmacy day. [Reports](../src/frontend/src/pages/ReportsPage.tsx) use [Cairo date boundaries](../src/backend/app/core/clock.py). The [report service](../src/backend/app/services/report_service.py) uses recorded costs and shows coverage where costs are missing. Editing the current cost leaves old invoice lines intact. Printed item sections and CSV serve different needs. Current stock reflects quantities now, even if the selected reporting period ends earlier.
 
-[Stock insights](../src/backend/app/api/stock_insights.py) compare recorded ingredients and estimate depletion from up to 56 completed days of counter withdrawals, adjusted for units and restocked returns. [Forecasting](../src/backend/app/services/demand.py) can report insufficient history. Ingredient matches require pharmacist review.
+[Stock insights](../src/backend/app/services/stock_insights.py) compare recorded ingredients and estimate depletion from up to 56 completed days of counter withdrawals, adjusted for units and restocked returns. [Forecasting](../src/backend/app/services/demand.py) can report insufficient history. Ingredient matches require pharmacist review.
 
 ## Windows desktop and recovery
 

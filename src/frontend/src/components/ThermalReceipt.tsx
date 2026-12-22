@@ -8,7 +8,7 @@ import { formatCurrency, formatReceiptDateTime } from "../format";
 import { bi, locale, prefs, receiptText } from "../preferences";
 import { printDocument } from "../printing";
 import type { Sale } from "../types";
-import type { Voucher } from "../pages/ReturnsPage";
+import type { Voucher } from "../returnTypes";
 
 export const receiptLabels = {
   sale:["Sales invoice","فاتورة بيع"], customer_return:["Customer return","إيصال مرتجع بيع"], supplier_return:["Supplier return","إيصال مرتجع مورد"],

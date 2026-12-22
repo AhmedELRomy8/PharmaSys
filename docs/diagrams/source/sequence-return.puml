@@ -41,38 +41,46 @@ autonumber
 actor Operator
 boundary "Returns screen" as UI
 control "Returns API" as API
-database SQLite as DB
-Operator -> UI : Choose customer or supplier invoice
+control "services.returns" as svc
+control "return_lines" as rules
+entity "Return and account\nrepositories" as repo
+database "SQLAlchemy / SQLite" as db
+Operator -> UI : Choose original sale or purchase
 UI -> API : GET /api/returns/{kind}/{id}
-API -> API : Check screen and return permission
-API -> DB : Load original lines and previous returns
-DB --> API : Eligible quantities and history
-API --> UI : Remaining amounts by line
-Operator -> UI : Enter quantities and destination
-UI -> API : POST .../{id}/preview
-API -> API : Allocate amounts and check quantities
-API --> UI : Total, net and any cash refund
-Operator -> UI : Confirm preview
-UI -> API : POST .../{id}/post · request_id and expected amounts
-API -> DB : Lock invoice and check request ID
-alt Matching retry
-  DB --> API : Existing voucher
-  API --> UI : Return original voucher
-else Conflicting, stale or excessive request
-  API --> UI : Reject without posting
-else Fresh validated request
-  alt Customer sale
-    API -> DB : Restore eligible counter units only
-    opt Credit invoice
-      API -> DB : Reduce debt and post excess cash refund
+API -> API : Check permissions for kind
+API -> svc : detail
+svc -> repo : Load invoice, earlier credits and transfers
+repo -> db : Scoped invoice and ordered lines
+svc -> rules : describe_lines
+svc --> API : Remaining quantities and voucher history
+API --> UI : 200
+loop Preview, then confirm with expected amounts and request ID
+  UI -> API : POST /api/returns/{kind}/{id}/{action}
+  API -> svc : process
+  svc -> repo : Load invoice, lock for post only
+  opt Posting
+    repo -> db : Serialize invoice writers, read retry reference
+    break Matching retry or conflict
+      svc --> API : Existing voucher or conflict
+      API --> UI : 200 or 409
     end
-  else Supplier purchase
-    API -> DB : Reduce eligible lot or counter stock
-    API -> DB : Record supplier entry and settlement method
   end
-  API -> DB : Save return and lines, then commit
-  DB --> API : Voucher data
-  API --> UI : RET number and line amounts
-  UI --> Operator : Preview or reprint voucher
+  svc -> repo : Read lines, matching products and earlier returns
+  svc -> rules : calculate quantities, allocation and recoverable costs
+  alt Preview
+    svc --> API : Total, net and any cash refund
+    API --> UI : Review amounts
+  else Stale or invalid
+    svc --> API : DomainError
+    API --> UI : No commit
+  else Valid post
+    svc -> db : Flush voucher and eligible inventory changes
+    opt Customer credit
+      svc -> repo : Post excess refund after reducing debt
+    end
+    svc -> db : Add lines and any supplier entry, commit once
+    svc --> API : Saved voucher
+    API --> UI : 200 · print or reprint
+  end
 end
 @enduml

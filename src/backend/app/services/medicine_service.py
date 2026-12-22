@@ -1,6 +1,6 @@
 import secrets
 
-from app.services.package_units import validate_pack
+from app.core.package_units import validate_pack
 
 from app.core.clock import pharmacy_today
 from app.core.errors import DomainError

@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.errors import DomainError
 from app.db import SessionFactory, create_schema, engine
 from app.seed import seed_demo_data
-from app.services.opening_catalog import install_opening_catalog
+from app.repositories.opening_catalog import install_opening_catalog
 
 
 @asynccontextmanager

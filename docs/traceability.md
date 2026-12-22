@@ -4,6 +4,19 @@ Each story links to its current acceptance scenarios. The use-case catalog provi
 
 [Lab baseline](requirements-lab02.md) · [Design gallery](diagrams/README.md) · [Verification record](FINAL-REPORT.md#verification-and-open-work) · [Board](https://github.com/users/AhmedELRomy8/projects/1)
 
+## Implementation paths after refactoring
+
+| Stories | Code path | Regression evidence |
+| --- | --- | --- |
+| US-01, 02, 15 | API permissions, AuthService, manager refresh under lock | Auth and staff tests, HTTP permission revocation, packaged team checks |
+| US-03–07, 12, 23, 32 | Catalog queries, stock insights, POS search and alternative selection | Inventory, composition, alternatives and browser checks |
+| US-08–10, 18, 30 | Payment hook, checkout replay, SaleService, customer and return services | [HTTP cases](../src/backend/tests/test_http_workflows.py), [unit boundaries](../src/backend/tests/test_package_units.py), [cart tests](../src/frontend/tests/pos-cart.test.mjs) |
+| US-11, 13, 14, 16, 25, 33, 37 | ShiftService, report line queries, treasury ledger and report grids | Shift, dashboard, reporting, journal and Node report suites |
+| US-26, 28, 29, 35 | Purchasing, directories, stocktake services and lot locks | [Purchase journal](../src/backend/tests/test_purchase_journal.py), reorder, duplicate invoice and packaged stocktake tests |
+| US-19–21, 27, 31, 34, 36, 38 | Receipts, workstation, Electron, station link and backup worker | [Verification scope and manual device checks](TESTING.md) |
+
+## Original scenarios and implementation evidence
+
 The last column points to relevant checks. A test file can cover one part of a scenario. Manual, planned and physical-device checks are identified separately. **Local** marks a documented story without a corresponding GitHub issue at review time.
 
 ## Original backlog

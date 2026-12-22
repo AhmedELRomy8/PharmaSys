@@ -41,12 +41,15 @@ autonumber
 actor "Stock editor" as Editor
 boundary "Inventory page" as UI
 control "FastAPI routers" as API
+control "Workstation and receipt\nservices" as settings
 control MedicineService as Service
 entity "Medicine repository" as Repo
 database SQLite as DB
 opt Scan a package before entering details
   Editor -> UI : Type or scan barcode
   UI -> API : GET /api/workstation/packs?barcode=...
+  API -> settings : lookup\nInventory, supplier and bundled reference
+  settings --> API : Pack match or empty result
   API --> UI : Known package or manual entry
 end
 Editor -> UI : Confirm pack, prices, stock and expiry
@@ -78,6 +81,8 @@ else #E5F6EF Saved
   API --> UI : 201 · product with barcode
   opt Operator selects label
     UI -> API : Request label header and dated lots
+    API -> settings : Receipt header and catalog lot lookup
+    settings --> API : Allowed header and stock data
     API --> UI : Available label data
     UI -> UI : Render Code 128 preview
     UI --> Editor : Review and print copies

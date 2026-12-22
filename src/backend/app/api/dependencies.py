@@ -11,12 +11,14 @@ from app.models import User
 from app.repositories.user_repository import SQLAlchemyUserRepository
 from app.services.auth_service import AuthService
 
+DB = Annotated[AsyncSession, Depends(get_session)]
+
 bearer = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    session: Annotated[AsyncSession, Depends(get_session)],
+    session: DB,
 ) -> User:
     if credentials is None:
         raise DomainError(401, "Sign in to continue.")
@@ -32,6 +34,7 @@ def require_access(*permissions: Permission, admin: bool = False):
         if (admin and user.role != "ADMIN") or not any(key in user.permissions for key in permissions):
             raise DomainError(403, "You do not have permission for this action.")
         return user
+
     return check
 
 
